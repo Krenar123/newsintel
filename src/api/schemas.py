@@ -480,6 +480,19 @@ class ClientDailyBriefResponse(BaseModel):
     digest: Optional[dict] = None
 
 
+class AgencyTriageResponse(BaseModel):
+    """Which of an agency's accounts needs attention, most urgent first."""
+    client: ClientResponse
+    generated_at: datetime.datetime
+    window_days: int
+    accounts_tracked: int
+    accounts_with_coverage: int
+    needs_attention: int
+    headline: str
+    desks: list[dict]
+    note: str
+
+
 class ClientChatRequest(BaseModel):
     """Ask a grounded question against a client's permitted intelligence data."""
     question: str = Field(..., min_length=2, max_length=1200)
