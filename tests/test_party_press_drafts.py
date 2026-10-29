@@ -6,7 +6,10 @@ briefing PDF rendered every other section but not these.
 
 import pytest
 
-from src.api.main import _party_draft_outputs, _party_press_translations
+from src.intelligence.drafting import (
+    _party_press_translations,
+    party_draft_outputs,
+)
 from src.delivery.briefing_export import BriefingExportGenerator
 from src.i18n import LANGUAGE_NAMES
 
@@ -17,7 +20,7 @@ PUBLISHABLE = ("press_statement", "short_social_response")
 
 @pytest.fixture
 def drafts():
-    return _party_draft_outputs(
+    return party_draft_outputs(
         topic="tenderot",
         objective=None,
         audience=None,
