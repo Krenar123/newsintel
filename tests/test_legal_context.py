@@ -9,7 +9,7 @@ import datetime
 
 import pytest
 
-from src.api.main import _build_response_pack
+from src.intelligence.response_pack import build_response_pack
 from src.clock import utc_now
 from src.intelligence.legal_context import (
     _ALLEGATION_LEGAL_PROFILES,
@@ -234,7 +234,7 @@ def test_response_pack_passes_the_allegation_through(db):
     db.add(item)
     db.commit()
 
-    pack = _build_response_pack(
+    pack = build_response_pack(
         db,
         client,
         item,

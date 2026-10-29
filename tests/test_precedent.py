@@ -5,7 +5,7 @@ import datetime
 
 import pytest
 
-from src.api.main import (
+from src.intelligence.response_pack import (
     PRECEDENT_LOOKBACK_DAYS,
     _allegation_precedent,
     _archive_start,
