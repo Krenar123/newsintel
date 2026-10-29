@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     default_country: str = "mk"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000,http://127.0.0.1:3000"
     token_expiry_hours: int = 12
+    # Connections are created on demand, so these are ceilings, not a
+    # preallocation. The API caps its worker threads to their sum.
+    db_pool_size: int = 20
+    db_max_overflow: int = 10
+    db_pool_timeout_seconds: int = 30
     login_max_attempts: int = 5
     login_window_minutes: int = 15
     seed_admin_email: str = "admin@newsintel.local"

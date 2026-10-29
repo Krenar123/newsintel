@@ -978,10 +978,32 @@ class Subscription(Base):
 # Database engine & session factory
 # ---------------------------------------------------------------------------
 
-def get_engine(database_url: str):
+def get_engine(
+    database_url: str,
+    *,
+    pool_size: int = 20,
+    max_overflow: int = 10,
+    pool_timeout: int = 30,
+):
+    """Build the engine.
+
+    SQLAlchemy's own defaults are 5 connections plus 10 overflow, which is
+    well under the number of worker threads the API serves sync handlers on;
+    the surplus threads would block until pool_timeout and fail the request.
+    Connections open on demand, so a higher ceiling costs an idle process
+    nothing.
+    """
     options = {"echo": False, "pool_pre_ping": True}
     if database_url.startswith("sqlite"):
+        # SQLite picks its own pool class per URL, and an in-memory database
+        # uses one that takes none of the sizing arguments below.
         options["connect_args"] = {"timeout": 60}
+    else:
+        options["pool_size"] = pool_size
+        options["max_overflow"] = max_overflow
+        options["pool_timeout"] = pool_timeout
+        # Reconnect before a managed database drops an idle connection.
+        options["pool_recycle"] = 1800
     return create_engine(database_url, **options)
 
 

@@ -26,6 +26,7 @@ from typing import Optional
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
+import anyio.to_thread
 import yaml
 from fastapi import (
     FastAPI, Query, HTTPException, Depends, BackgroundTasks, Header, Request,
@@ -161,14 +162,35 @@ engine = None
 SessionFactory = None
 
 
+def _db_connection_ceiling() -> int:
+    return max(settings.db_pool_size + settings.db_max_overflow, 1)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize database on startup."""
     global engine, SessionFactory
-    engine = get_engine(settings.database_url)
+    engine = get_engine(
+        settings.database_url,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        pool_timeout=settings.db_pool_timeout_seconds,
+    )
     create_all_tables(engine)
     SessionFactory = get_session_factory(engine)
-    logger.info("database_initialized")
+
+    # Every route handler here is a sync def, so FastAPI runs it on anyio's
+    # worker threads. Allowing more of those than the pool can serve only
+    # moves the queue to pool_timeout, where waiting ends in a 500 instead.
+    limiter = anyio.to_thread.current_default_thread_limiter()
+    limiter.total_tokens = _db_connection_ceiling()
+
+    logger.info(
+        "database_initialized",
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        worker_threads=limiter.total_tokens,
+    )
     yield
     engine.dispose()
 
