@@ -944,8 +944,11 @@ export type PartyBriefing = {
   draft_outputs: {
     press_statement?: string;
     short_social_response?: string;
+    /** Guidance for the spokesperson, not text to publish. */
     attack_rebuttal?: string;
     qa_prep?: Array<{ question: string; answer: string }>;
+    /** Per-language versions of the two publishable drafts. */
+    translations?: Record<string, { press_statement?: string; short_social_response?: string }>;
     /** Only present once a grounded AI provider is configured. */
     ai_evidence_bound_opening?: {
       text: string;

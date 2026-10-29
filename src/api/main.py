@@ -8549,6 +8549,63 @@ def _party_briefing_strategy(
     }
 
 
+def _party_press_translations(
+    topic: str,
+    strongest: str,
+    source_name: str,
+    legal_area: Optional[str],
+) -> dict:
+    """Macedonian and Albanian versions of the two publishable drafts.
+
+    Written per language rather than translated from the English, for the
+    same reason the response templates are: a client approves one text and
+    publishes it, so a sentence must not borrow another language's wording.
+    Only the press statement and the social response are here. The rebuttal
+    and the Q&A are instructions to a spokesperson, not text to publish.
+
+    The topic, the strongest sourced claim and the source name are data and
+    pass through as they stand -- a claim stays in the language its source
+    wrote it in, which is the same rule the evidence quotes follow.
+
+    These strings still need a native speaker's review before a client
+    publishes them, as the Albanian response templates do.
+    """
+    mk_legal = (
+        f"\u041f\u0440\u0430\u0432\u043d\u0430 \u0440\u0435\u0444\u0435\u0440\u0435\u043d\u0446\u0430 \u0437\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430: {legal_area}."
+        if legal_area else
+        "\u041f\u0440\u0430\u0432\u043d\u0438\u043e\u0442 \u043a\u043e\u043d\u0442\u0435\u043a\u0441\u0442 \u043d\u0435 \u0435 \u043f\u043e\u0442\u0432\u0440\u0434\u0435\u043d \u0432\u043e \u043e\u0432\u043e\u0458 \u0431\u0440\u0438\u0444\u0438\u043d\u0433; \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u0442\u0435 \u0441\u043e \u043e\u0444\u0438\u0446\u0438\u0458\u0430\u043b\u043d\u0438 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0438 \u0438\u043b\u0438 \u0441\u043e \u0430\u0434\u0432\u043e\u043a\u0430\u0442."
+    )
+    sq_legal = (
+        f"Referenc\u00eb juridike p\u00ebr verifikim: {legal_area}."
+        if legal_area else
+        "Konteksti juridik nuk \u00ebsht\u00eb konfirmuar n\u00eb k\u00ebt\u00eb brifing; verifikojeni me dokumente zyrtare ose me avokat."
+    )
+    return {
+        "mk": {
+            "press_statement": (
+                f"\u041d\u0430\u0448\u0438\u043e\u0442 \u0441\u0442\u0430\u0432 \u0437\u0430 {topic} \u0441\u0435 \u0432\u043e\u0434\u0438 \u043e\u0434 \u0458\u0430\u0432\u043d\u0438\u043e\u0442 \u0438\u043d\u0442\u0435\u0440\u0435\u0441 \u0438 \u043e\u0434 \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u0438 \u0438\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u0438. "
+                f"\u0414\u043e\u0441\u0435\u0433\u0430\u0448\u043d\u0430\u0442\u0430 \u0438\u0437\u0432\u043e\u0440\u043d\u0430 \u0442\u0440\u0430\u0433\u0430 \u0432\u043a\u043b\u0443\u0447\u0443\u0432\u0430: {strongest} ({source_name}). "
+                "\u040c\u0435 \u0441\u0435 \u043f\u043e\u0442\u043f\u0438\u0440\u0430\u043c\u0435 \u043d\u0430 \u0444\u0430\u043a\u0442\u0438, \u0434\u0430\u0442\u0443\u043c\u0438 \u0438 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0438, \u0438 \u045c\u0435 \u043a\u043e\u0440\u0438\u0433\u0438\u0440\u0430\u043c\u0435 \u0441\u0435\u043a\u043e\u0458 \u043d\u0435\u043f\u043e\u0442\u043a\u0440\u0435\u043f\u0435\u043d \u043d\u0430\u0432\u043e\u0434."
+            ),
+            "short_social_response": (
+                f"\u0417\u0430 {topic}: \u045c\u0435 \u043e\u0434\u0433\u043e\u0432\u043e\u0440\u0438\u043c\u0435 \u0441\u043e \u0444\u0430\u043a\u0442\u0438, \u043d\u0435 \u0441\u043e \u0448\u043f\u0435\u043a\u0443\u043b\u0430\u0446\u0438\u0438. "
+                f"\u041d\u0430\u0448\u0438\u043e\u0442 \u0442\u0438\u043c \u0458\u0430 \u043f\u0440\u0435\u0433\u043b\u0435\u0434\u0443\u0432\u0430 \u0438\u0437\u0432\u043e\u0440\u043d\u0430\u0442\u0430 \u043f\u043e\u043a\u0440\u0438\u0435\u043d\u043e\u0441\u0442 \u0438 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0438\u0442\u0435. {mk_legal}"
+            ),
+        },
+        "sq": {
+            "press_statement": (
+                f"Q\u00ebndrimi yn\u00eb p\u00ebr {topic} udh\u00ebhiqet nga interesi publik dhe nga informacioni i verifikuar. "
+                f"Gjurma aktuale e burimeve p\u00ebrfshin: {strongest} ({source_name}). "
+                "Do t\u00eb mb\u00ebshtetemi n\u00eb fakte, data dhe dokumente, dhe do t\u00eb korrigjojm\u00eb \u00e7do pretendim t\u00eb pamb\u00ebshtetur."
+            ),
+            "short_social_response": (
+                f"P\u00ebr {topic}: do t\u00eb p\u00ebrgjigjemi me fakte, jo me spekulime. "
+                f"Ekipi yn\u00eb po shqyrton mbulimin e burimuar dhe dokumentet. {sq_legal}"
+            ),
+        },
+    }
+
+
 def _party_draft_outputs(
     topic: str,
     objective: Optional[str],
@@ -8600,8 +8657,16 @@ def _party_draft_outputs(
     return {
         "press_statement": press_statement,
         "short_social_response": social_response,
+        # Guidance for whoever speaks, not text to publish. The panel keeps
+        # these apart from the drafts for that reason.
         "attack_rebuttal": rebuttal,
         "qa_prep": qa_prep,
+        "translations": _party_press_translations(
+            topic=topic,
+            strongest=strongest,
+            source_name=source_name,
+            legal_area=legal_context[0].get("area") if legal_context else None,
+        ),
     }
 
 
