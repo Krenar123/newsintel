@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     anthropic_api_key: Optional[str] = None
     enable_ai_summaries: bool = False
     enable_ai_intelligence: bool = False
-    ai_model: str = "claude-haiku-4-5-20251001"
+    ai_model: str = "claude-haiku-5-5"
     ai_timeout_seconds: int = 45
     ai_max_output_tokens: int = 1400
     ai_grounding_required: bool = True

@@ -176,7 +176,6 @@ EVIDENCE
         response = client.messages.create(
             model=self.model,
             max_tokens=max_tokens or settings.ai_max_output_tokens,
-            temperature=0,
             system=(
                 "You are the NewsIntel evidence editor. Never add facts outside the "
                 "provided evidence and always obey the citation contract."
