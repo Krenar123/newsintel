@@ -49,7 +49,10 @@ class GroundedAI:
         self.enabled = settings.enable_ai_intelligence if enabled is None else enabled
         self.provider = (provider or settings.ai_provider or "anthropic").strip().lower()
         self.api_key = api_key or settings.ai_api_key or settings.anthropic_api_key
-        self.model = model or settings.ai_model
+        # Client-facing generation is worth a stronger model than the
+        # per-article summaries, which run on every ingested article.
+        self.model = model or settings.ai_response_model or settings.ai_model
+        self.bulk_model = model or settings.ai_model
 
     @property
     def available(self) -> bool:
@@ -63,12 +66,14 @@ class GroundedAI:
         evidence: list[dict[str, Any]],
         history: Optional[list[dict[str, str]]] = None,
         max_tokens: Optional[int] = None,
+        model: Optional[str] = None,
     ) -> GroundedGeneration:
+        model = model or self.model
         if not self.available:
             return GroundedGeneration(
                 accepted=False,
                 provider=self.provider,
-                model=self.model,
+                model=model,
                 reason="AI is disabled or no supported provider key is configured.",
             )
 
@@ -81,7 +86,7 @@ class GroundedAI:
             return GroundedGeneration(
                 accepted=False,
                 provider=self.provider,
-                model=self.model,
+                model=model,
                 reason="No labeled evidence was available.",
             )
 
@@ -114,14 +119,14 @@ EVIDENCE
 """.strip()
 
         try:
-            raw = self._call_anthropic(prompt, max_tokens=max_tokens)
+            raw = self._call_anthropic(prompt, max_tokens=max_tokens, model=model)
             payload = _parse_json_object(raw)
         except Exception as exc:
             logger.warning("grounded_ai_call_failed", provider=self.provider, error=str(exc))
             return GroundedGeneration(
                 accepted=False,
                 provider=self.provider,
-                model=self.model,
+                model=model,
                 reason=f"Provider call failed: {type(exc).__name__}",
             )
 
@@ -133,14 +138,14 @@ EVIDENCE
             return GroundedGeneration(
                 accepted=False,
                 provider=self.provider,
-                model=self.model,
+                model=model,
                 reason=error,
             )
         return GroundedGeneration(
             accepted=True,
             payload=payload,
             provider=self.provider,
-            model=self.model,
+            model=model,
             reason="All generated factual text and claims reference supplied evidence labels.",
         )
 
@@ -164,9 +169,12 @@ EVIDENCE
                 "content": text[:12000],
             }],
             max_tokens=600,
+            model=self.bulk_model,
         )
 
-    def _call_anthropic(self, prompt: str, max_tokens: Optional[int]) -> str:
+    def _call_anthropic(
+        self, prompt: str, max_tokens: Optional[int], model: Optional[str] = None
+    ) -> str:
         import anthropic
 
         client = anthropic.Anthropic(
@@ -174,7 +182,7 @@ EVIDENCE
             timeout=settings.ai_timeout_seconds,
         )
         response = client.messages.create(
-            model=self.model,
+            model=model or self.model,
             max_tokens=max_tokens or settings.ai_max_output_tokens,
             system=(
                 "You are the NewsIntel evidence editor. Never add facts outside the "

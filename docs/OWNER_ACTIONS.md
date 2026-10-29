@@ -39,9 +39,18 @@ provider. Put the key only in the production secret store:
 ```text
 AI_PROVIDER=anthropic
 AI_API_KEY=your-private-key
+AI_MODEL=claude-haiku-5-5
+AI_RESPONSE_MODEL=claude-opus-5-5
 ENABLE_AI_INTELLIGENCE=true
 AI_GROUNDING_REQUIRED=true
 ```
+
+Two models are configured on purpose. `AI_MODEL` summarizes every ingested
+article, so it is the cost driver and stays on the cheapest current model.
+`AI_RESPONSE_MODEL` writes the response drafts, press briefings, and chat
+answers a client actually reads, so it runs on the strongest one. Lower
+`AI_RESPONSE_MODEL` to `claude-sonnet-5-5` if you want to cut that cost; keep
+both on current model ids rather than dated snapshots.
 
 Then run:
 
