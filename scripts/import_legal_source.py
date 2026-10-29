@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import datetime
 import hashlib
 import io
 import re
@@ -17,6 +16,7 @@ from bs4 import BeautifulSoup
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.clock import utc_now
 from src.ingestion.rss_fetcher import _certifi_verify
 from src.models.database import LegalDocument, create_all_tables, get_engine, get_session_factory
 
@@ -64,8 +64,8 @@ def main() -> int:
         document.document_text = text
         document.content_hash = digest
         document.local_path = str(target.relative_to(settings.base_dir))
-        document.downloaded_at = datetime.datetime.utcnow()
-        document.date_accessed = datetime.datetime.utcnow()
+        document.downloaded_at = utc_now()
+        document.date_accessed = utc_now()
         document.notes = (
             ((document.notes or "").strip() + "\n")
             + "Exact source content imported automatically; qualified legal review is still required."

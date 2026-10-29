@@ -10,6 +10,7 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
+from src.clock import utc_now
 from src.i18n import draft_primary_label, draft_translations
 from reportlab.platypus import (
     HRFlowable,
@@ -116,7 +117,7 @@ class BriefingExportGenerator:
 
     def generate_party_briefing(self, client: Client, payload: dict) -> Path:
         topic = payload.get("topic") or "party_briefing"
-        timestamp = datetime.datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        timestamp = utc_now().strftime("%Y%m%d_%H%M%S")
         filepath = self.output_dir / f"party_briefing_{client.id}_{self._slug(topic)}_{timestamp}.pdf"
         doc = self._document(filepath, f"Party Briefing - {topic}")
 
@@ -149,7 +150,7 @@ class BriefingExportGenerator:
     def generate_response_pack(self, client: Client, payload: dict) -> Path:
         item = payload.get("watchlist_item") or {}
         title = item.get("label") or "response_pack"
-        timestamp = datetime.datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        timestamp = utc_now().strftime("%Y%m%d_%H%M%S")
         filepath = self.output_dir / f"response_pack_{client.id}_{self._slug(title)}_{timestamp}.pdf"
         doc = self._document(filepath, f"Response Pack - {title}")
 
@@ -180,7 +181,7 @@ class BriefingExportGenerator:
         return filepath
 
     def generate_client_daily_brief(self, client: Client, payload: dict) -> Path:
-        timestamp = datetime.datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        timestamp = utc_now().strftime("%Y%m%d_%H%M%S")
         filepath = self.output_dir / f"client_daily_brief_{client.id}_{self._slug(client.name)}_{timestamp}.pdf"
         doc = self._document(filepath, f"Client Daily Brief - {client.name}")
 
@@ -208,7 +209,7 @@ class BriefingExportGenerator:
     def generate_entity_briefing(self, payload: dict) -> Path:
         entity = self._as_dict(payload.get("entity") or {})
         entity_name = entity.get("name") or "entity"
-        timestamp = datetime.datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        timestamp = utc_now().strftime("%Y%m%d_%H%M%S")
         filepath = self.output_dir / f"entity_briefing_{self._slug(entity_name)}_{timestamp}.pdf"
         doc = self._document(filepath, f"Entity Dossier - {entity_name}")
 
@@ -246,7 +247,7 @@ class BriefingExportGenerator:
         )
 
     def _header(self, title: str, client: Client, subtitle: str | None) -> list:
-        generated_at = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+        generated_at = utc_now().strftime("%Y-%m-%d %H:%M UTC")
         plan = client.plan.value if hasattr(client.plan, "value") else str(client.plan)
         table = Table([
             ["Client", self._safe(client.name)],
@@ -274,7 +275,7 @@ class BriefingExportGenerator:
         ]
 
     def _entity_header(self, title: str, entity: dict, subtitle: str | None) -> list:
-        generated_at = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+        generated_at = utc_now().strftime("%Y-%m-%d %H:%M UTC")
         table = Table([
             ["Entity", self._safe(title)],
             ["Type", self._safe(entity.get("entity_type") or "unknown")],

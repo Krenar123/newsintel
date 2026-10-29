@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from src.clock import utc_now
 from src.models.database import (
     Article,
     Client,
@@ -80,7 +81,7 @@ class PoliticalRiskScorer:
         country_code: str = "mk",
         days: int = 7,
     ) -> RiskResult:
-        since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+        since = utc_now() - datetime.timedelta(days=days)
         articles = (
             self.session.query(Article)
             .join(Source, Source.id == Article.source_id)
@@ -107,7 +108,7 @@ class PoliticalRiskScorer:
         if not client:
             return RiskResult(0, "none", ["Client not found."], {}, {}, [], [], [])
 
-        since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+        since = utc_now() - datetime.timedelta(days=days)
         watchlist = (
             self.session.query(ClientWatchlistItem)
             .filter(ClientWatchlistItem.client_id == client_id)

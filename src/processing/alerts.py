@@ -33,6 +33,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session, Mapped, mapped_column, relationship
 
+from src.clock import utc_now
 from src.models.database import (
     Base, Article, Entity, EntityMention, ArticleCategory, Source,
     StoryCluster,
@@ -181,7 +182,7 @@ class AlertEngine:
             List of AlertEvaluation results (triggered and not).
         """
         if since is None:
-            since = datetime.datetime.utcnow() - datetime.timedelta(hours=1)
+            since = utc_now() - datetime.timedelta(hours=1)
 
         # Get all active alerts
         alerts = (
@@ -198,7 +199,7 @@ class AlertEngine:
                     alert.last_triggered_at
                     + datetime.timedelta(minutes=alert.cooldown_minutes)
                 )
-                if datetime.datetime.utcnow() < cooldown_until:
+                if utc_now() < cooldown_until:
                     continue
 
             evaluation = self._evaluate_alert(alert, since)
@@ -497,7 +498,7 @@ class AlertEngine:
         min_articles = alert.criteria.get("min_articles", 5)
         hours = alert.criteria.get("hours", 24)
 
-        window_start = datetime.datetime.utcnow() - datetime.timedelta(hours=hours)
+        window_start = utc_now() - datetime.timedelta(hours=hours)
 
         conditions = []
         for variant in search_variants(keyword):
@@ -596,7 +597,7 @@ class AlertEngine:
         hours = int(alert.criteria.get("window_hours", 24))
         status = alert.criteria.get("status")
         country_code = alert.country_code or alert.criteria.get("country_code") or "mk"
-        window_start = datetime.datetime.utcnow() - datetime.timedelta(hours=hours)
+        window_start = utc_now() - datetime.timedelta(hours=hours)
 
         query = self.session.query(StoryCluster).filter(
             StoryCluster.country_code == country_code,
@@ -645,7 +646,7 @@ class AlertEngine:
                 message="Missing or unsupported attack_category",
             )
 
-        window_start = datetime.datetime.utcnow() - datetime.timedelta(hours=hours)
+        window_start = utc_now() - datetime.timedelta(hours=hours)
         query = self.session.query(Article).filter(
             Article.ingested_at >= window_start,
             Article.is_processed == True,
@@ -679,7 +680,7 @@ class AlertEngine:
 
     def _record_trigger(self, alert: Alert, evaluation: AlertEvaluation):
         """Update alert trigger timestamp and create notification record."""
-        alert.last_triggered_at = datetime.datetime.utcnow()
+        alert.last_triggered_at = utc_now()
         alert.total_triggers += 1
 
         notification = AlertNotification(

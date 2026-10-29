@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.clock import utc_now
 from src.models.database import (
     get_engine, get_session_factory, Subscription, SubscriptionFrequency,
 )
@@ -64,8 +65,8 @@ def main():
     config = ReportConfig(
         country_name=country_names.get(args.country, args.country.upper()),
         country_code=args.country,
-        date_to=datetime.datetime.utcnow(),
-        date_from=datetime.datetime.utcnow() - datetime.timedelta(days=args.days),
+        date_to=utc_now(),
+        date_from=utc_now() - datetime.timedelta(days=args.days),
         categories=args.categories,
     )
 

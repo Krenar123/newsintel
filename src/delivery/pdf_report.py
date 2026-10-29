@@ -27,6 +27,7 @@ from reportlab.platypus import (
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 
+from src.clock import utc_now
 from src.models.database import (
     Article, Summary, Entity, EntityMention, ArticleCategory, SummaryType,
 )
@@ -146,7 +147,7 @@ class PDFReportGenerator:
         """
         # Default date range: last 7 days
         if not config.date_to:
-            config.date_to = datetime.datetime.utcnow()
+            config.date_to = utc_now()
         if not config.date_from:
             config.date_from = config.date_to - datetime.timedelta(days=7)
 
@@ -253,7 +254,7 @@ class PDFReportGenerator:
             self.styles["FooterStyle"],
         ))
         elements.append(Paragraph(
-            f"Report date: {datetime.datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}",
+            f"Report date: {utc_now().strftime('%Y-%m-%d %H:%M UTC')}",
             self.styles["FooterStyle"],
         ))
 

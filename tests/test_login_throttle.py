@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from config import settings
+from src.clock import utc_now
 from src.api import main
 from src.models.database import LoginAttempt, User, UserRole
 
@@ -65,7 +66,7 @@ def test_throttling_survives_a_restart(client):
     """Rows outlive the process, where an in-memory counter would not."""
     session = main.SessionFactory()
     try:
-        now = datetime.datetime.utcnow()
+        now = utc_now()
         for _ in range(settings.login_max_attempts):
             session.add(LoginAttempt(attempt_key="testclient:" + EMAIL, attempted_at=now))
         session.commit()
@@ -77,7 +78,7 @@ def test_throttling_survives_a_restart(client):
 def test_attempts_outside_the_window_do_not_count(client):
     session = main.SessionFactory()
     try:
-        stale = datetime.datetime.utcnow() - datetime.timedelta(
+        stale = utc_now() - datetime.timedelta(
             minutes=settings.login_window_minutes + 5
         )
         for _ in range(settings.login_max_attempts * 2):
@@ -103,7 +104,7 @@ def test_expired_rows_are_pruned_when_a_failure_is_recorded(client):
     try:
         session.add(LoginAttempt(
             attempt_key="someone-else",
-            attempted_at=datetime.datetime.utcnow() - datetime.timedelta(days=2),
+            attempted_at=utc_now() - datetime.timedelta(days=2),
         ))
         session.commit()
     finally:

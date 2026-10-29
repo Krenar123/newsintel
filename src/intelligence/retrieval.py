@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
+from src.clock import utc_now
 from src.search.normalization import normalize_text, search_variants
 
 
@@ -156,7 +157,7 @@ def rank_documents(
             if term in present:
                 document_frequency[term] += 1
 
-    current_time = now or datetime.datetime.utcnow()
+    current_time = now or utc_now()
     scored: list[RankedDocument] = []
     total_documents = len(prepared)
     for item in prepared:

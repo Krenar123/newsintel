@@ -10,7 +10,6 @@ Apply safe changes:
 """
 
 import argparse
-import datetime
 import sys
 from pathlib import Path
 
@@ -19,6 +18,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.clock import utc_now
 from src.models.database import (
     Article,
     Entity,
@@ -114,7 +114,7 @@ def main():
             print("\nDry run only. Add --apply to write these safe changes.")
             return
 
-        now = datetime.datetime.utcnow()
+        now = utc_now()
         for entity in hide:
             entity.status = EntityStatus.HIDDEN
             entity.review_notes = "Auto-hidden by entity cleanup quality filter"
@@ -202,7 +202,7 @@ def _merge_entities(session, source: Entity, target: Entity):
 
     source.status = EntityStatus.HIDDEN
     source.review_notes = f"Auto-merged into entity #{target.id}: {target.name}"
-    source.reviewed_at = datetime.datetime.utcnow()
+    source.reviewed_at = utc_now()
     source.total_mentions = 0
 
 

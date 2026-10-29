@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, case, select, or_, and_, union_all
 
 from config import settings
+from src.clock import utc_now
 from src.models.database import (
     LoginAttempt,
     get_engine, get_session_factory, create_all_tables,
@@ -286,7 +287,7 @@ def get_current_user(
         .filter(
             AuthToken.token_hash == token_hash,
             AuthToken.revoked_at.is_(None),
-            AuthToken.expires_at > datetime.datetime.utcnow(),
+            AuthToken.expires_at > utc_now(),
         )
         .first()
     )
@@ -442,7 +443,7 @@ def _merge_entity_records(db: Session, source: Entity, target: Entity):
 
     source.status = EntityStatus.HIDDEN
     source.review_notes = f"Merged into entity #{target.id}: {target.name}"
-    source.reviewed_at = datetime.datetime.utcnow()
+    source.reviewed_at = utc_now()
     target.status = EntityStatus.APPROVED
     _recompute_entity_totals(db, target)
     _recompute_entity_totals(db, source)
@@ -1097,7 +1098,7 @@ def update_entity_review(
     entity.entity_type = desired_type
     if request.status is not None:
         entity.status = EntityStatus(request.status)
-        entity.reviewed_at = datetime.datetime.utcnow()
+        entity.reviewed_at = utc_now()
     if request.review_notes is not None:
         entity.review_notes = request.review_notes
 
@@ -1117,7 +1118,7 @@ def update_entity_review(
     if not isinstance(history, list):
         history = []
     history.append({
-        "reviewed_at": metadata["reviewed_at"] or datetime.datetime.utcnow().isoformat(),
+        "reviewed_at": metadata["reviewed_at"] or utc_now().isoformat(),
         "reviewer_user_id": reviewer.id,
         "reviewer_email": reviewer.email,
         "before": before,
@@ -1157,7 +1158,7 @@ def bulk_hide_noise_entities(
         .all()
     )
     hidden = []
-    now = datetime.datetime.utcnow()
+    now = utc_now()
     for entity in candidates:
         reasons = EntityExtractor.entity_quality_reasons(entity.name, entity.entity_type.value)
         if not reasons:
@@ -1464,7 +1465,7 @@ def add_entity_to_lexicon(
                 "matched_lexicon_name": item.get("name"),
             }
 
-    stamp = datetime.datetime.utcnow().strftime("%Y%m%d-%H%M%S")
+    stamp = utc_now().strftime("%Y%m%d-%H%M%S")
     backup = None
     if path.exists():
         backup = _config_backup_dir() / f"{path.stem}-{stamp}.yaml"
@@ -1489,7 +1490,7 @@ def add_entity_to_lexicon(
     if request.approve_entity:
         entity.status = EntityStatus.APPROVED
         entity.review_notes = "Added to curated country entity lexicon."
-        entity.reviewed_at = datetime.datetime.utcnow()
+        entity.reviewed_at = utc_now()
         metadata = dict(entity.metadata_json or {})
         provenance = metadata.get("provenance") or []
         if isinstance(provenance, str):
@@ -1697,7 +1698,7 @@ def get_entity_briefing(
     if not is_client_publishable_entity(entity):
         raise HTTPException(status_code=404, detail="Entity not found")
 
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     date_column = func.coalesce(Article.published_at, Article.fetched_at, Article.ingested_at)
     rows = (
         db.query(EntityMention, Article, Source)
@@ -1792,7 +1793,7 @@ def get_entity_briefing(
     copy_text = _entity_brief_copy_text(entity.name, summary, evidence_brief, related, recommended_actions)
     return {
         "entity": _entity_to_response(entity),
-        "generated_at": datetime.datetime.utcnow(),
+        "generated_at": utc_now(),
         "period_days": days,
         "headline": headline,
         "summary": summary,
@@ -1827,7 +1828,7 @@ def generate_entity_briefing_report(
     payload = jsonable_encoder(get_entity_briefing(entity_id, days, db))
     generator = BriefingExportGenerator(settings.reports_dir)
     filepath = generator.generate_entity_briefing(payload)
-    date_to = datetime.datetime.utcnow()
+    date_to = utc_now()
     date_from = date_to - datetime.timedelta(days=days)
     article_count = len(payload.get("source_articles") or payload.get("evidence_brief") or [])
     report = Report(
@@ -1885,7 +1886,7 @@ def get_topic_briefing(
     _: User = Depends(get_current_user),
 ):
     """Research view for a topic across dates, sources, entities, and evidence."""
-    date_to = datetime.datetime.utcnow()
+    date_to = utc_now()
     date_from = date_to - datetime.timedelta(days=days)
     search = SearchEngine(db)
     result = search.search_articles(SearchFilters(
@@ -1986,7 +1987,7 @@ def get_topic_briefing(
 
     return {
         "query": q,
-        "generated_at": datetime.datetime.utcnow(),
+        "generated_at": utc_now(),
         "period_days": days,
         "country_code": country_code,
         "headline": headline,
@@ -2026,7 +2027,7 @@ def get_narratives(
     user: User = Depends(get_current_user),
 ):
     """Detect high-level political narratives across articles/posts."""
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     date_column = func.coalesce(
         Article.published_at, Article.fetched_at, Article.ingested_at
     )
@@ -2112,7 +2113,7 @@ def list_story_clusters(
     _: User = Depends(get_current_user),
 ):
     """List same-story clusters with cross-source validation signals."""
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     query = (
         db.query(StoryCluster)
         .filter(StoryCluster.country_code == country_code)
@@ -2144,7 +2145,7 @@ def list_story_spread(
     _: User = Depends(get_current_user),
 ):
     """Rank stories by original-source spread and aggregator amplification."""
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     clusters = (
         db.query(StoryCluster)
         .filter(StoryCluster.country_code == country_code)
@@ -2185,7 +2186,7 @@ def list_story_spread(
     return {
         "country_code": country_code,
         "period_days": days,
-        "generated_at": datetime.datetime.utcnow().isoformat(),
+        "generated_at": utc_now().isoformat(),
         "stories": rows[:limit],
         "summary": {
             "validated": len([row for row in rows if row["status"] == "validated"]),
@@ -2225,7 +2226,7 @@ def get_daily_intelligence_brief(
     _: User = Depends(get_current_user),
 ):
     """One-page daily intelligence brief for dashboards, email, and PDF."""
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     risk = PoliticalRiskScorer(db).country_risk(country_code=country_code, days=max(days, 7))
     clusters = (
         db.query(StoryCluster)
@@ -2258,7 +2259,7 @@ def get_daily_intelligence_brief(
     recommended_actions = _brief_recommended_actions(risk, clusters)
     return {
         "country_code": country_code,
-        "generated_at": datetime.datetime.utcnow(),
+        "generated_at": utc_now(),
         "period_days": days,
         "headline": headline,
         "risk": {
@@ -2371,7 +2372,7 @@ def get_scheduler_status(
     if run:
         anchor = run.finished_at or run.started_at
         if anchor:
-            stale_minutes = round((datetime.datetime.utcnow() - anchor).total_seconds() / 60)
+            stale_minutes = round((utc_now() - anchor).total_seconds() / 60)
             next_expected_at = anchor + datetime.timedelta(minutes=interval)
             inferred_running = run.status == "running" or stale_minutes <= interval * 2
         if run.status == "running":
@@ -2458,7 +2459,7 @@ def get_live_operations_status(
     return {
         "country_code": country_code,
         "overall": overall,
-        "generated_at": datetime.datetime.utcnow().isoformat(),
+        "generated_at": utc_now().isoformat(),
         "target_interval_minutes": settings.ingestion_interval_minutes,
         "duplicate_stop_threshold": settings.stop_after_consecutive_duplicates,
         "scheduler": {
@@ -2627,7 +2628,7 @@ def create_backup(_: User = Depends(require_admin)):
     if not db_path.exists():
         raise HTTPException(status_code=404, detail=f"Database file not found: {db_path}")
     backup_dir = _backup_dir()
-    stamp = datetime.datetime.utcnow().strftime("%Y%m%d-%H%M%S")
+    stamp = utc_now().strftime("%Y%m%d-%H%M%S")
     target = backup_dir / f"newsintel-{stamp}.db"
     shutil.copy2(db_path, target)
     return {
@@ -2672,7 +2673,7 @@ def list_client_brief_readiness(
     _: User = Depends(require_staff),
 ):
     """Show whether each client has enough fresh coverage for a daily digest."""
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     clients = (
         db.query(Client)
         .filter(Client.is_active == True)
@@ -2855,7 +2856,7 @@ def list_ingestion_source_health(
     ]
     stale_minutes = None
     if run.finished_at:
-        stale_minutes = round((datetime.datetime.utcnow() - run.finished_at).total_seconds() / 60)
+        stale_minutes = round((utc_now() - run.finished_at).total_seconds() / 60)
     recommendations = []
     if stale_minutes is not None and stale_minutes > settings.ingestion_interval_minutes * 2:
         recommendations.append(
@@ -3372,7 +3373,7 @@ def get_operations_fix_queue(
         summary["by_area"][item["area"]] = summary["by_area"].get(item["area"], 0) + 1
     return {
         "country_code": country_code,
-        "generated_at": datetime.datetime.utcnow().isoformat(),
+        "generated_at": utc_now().isoformat(),
         "summary": summary,
         "items": items[:limit],
     }
@@ -3453,7 +3454,7 @@ def update_article_quality_review(
         raise HTTPException(status_code=404, detail="Article not found")
     article.quality_status = request.quality_status
     article.quality_notes = request.quality_notes
-    article.quality_reviewed_at = datetime.datetime.utcnow()
+    article.quality_reviewed_at = utc_now()
     if request.quality_status == "excluded":
         article.is_processed = True
         article.processing_error = "Excluded from intelligence by article quality review"
@@ -3483,7 +3484,7 @@ def bulk_exclude_quality_articles(
     if not article_ids:
         return {"checked": audit.get("issue_count", 0), "excluded": 0, "article_ids": []}
 
-    now = datetime.datetime.utcnow()
+    now = utc_now()
     articles = db.query(Article).filter(Article.id.in_(article_ids)).all()
     for article in articles:
         reasons = _stored_article_quality_reasons(article)
@@ -3607,7 +3608,7 @@ def get_intelligence_qa(
     ][:5]
     return {
         "country_code": country_code,
-        "generated_at": datetime.datetime.utcnow().isoformat(),
+        "generated_at": utc_now().isoformat(),
         "score": score,
         "status": "demo_ready" if score >= 80 else "needs_attention",
         "checks": checks,
@@ -3644,7 +3645,7 @@ def attack_review_queue(
     _: User = Depends(require_admin),
 ):
     """Build an operator queue from live target-specific attack detections."""
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     watchlist = (
         db.query(ClientWatchlistItem)
         .join(Client, Client.id == ClientWatchlistItem.client_id)
@@ -3765,7 +3766,7 @@ def review_attack_detection(
     review.corrected_categories = request.corrected_categories
     review.notes = request.notes
     review.reviewer_user_id = user.id
-    review.reviewed_at = datetime.datetime.utcnow()
+    review.reviewed_at = utc_now()
     _invalidate_client_dashboard_cache(db, item.client_id)
     db.commit()
     db.refresh(review)
@@ -4196,7 +4197,7 @@ def review_legal_document(
 
     document.source_status = next_status
     if next_status == LegalSourceStatus.LAWYER_VERIFIED:
-        verified_at = datetime.datetime.utcnow()
+        verified_at = utc_now()
         document.verified_at = verified_at
         document.confidence_score = max(document.confidence_score or 0, 0.9)
         assignment.qualification_verified_at = verified_at
@@ -4212,11 +4213,11 @@ def review_legal_document(
         status_before=before,
         status_after=next_status.value,
         notes=request.notes.strip(),
-        reviewed_at=datetime.datetime.utcnow(),
+        reviewed_at=utc_now(),
     )
     if assignment:
         assignment.status = "completed"
-        assignment.completed_at = datetime.datetime.utcnow()
+        assignment.completed_at = utc_now()
     db.add(review)
     db.commit()
     db.refresh(review)
@@ -4294,7 +4295,7 @@ def get_daily_timeline(
     _: User = Depends(get_current_user),
 ):
     """Daily article counts by published, fetched, or ingested date."""
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     date_columns = {
         "published": func.coalesce(
             Article.published_at, Article.fetched_at, Article.ingested_at
@@ -4347,7 +4348,7 @@ def get_source_stats(
     _: User = Depends(get_current_user),
 ):
     """Get source coverage, processing, and recency metrics."""
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
 
     query = (
         db.query(
@@ -4768,7 +4769,7 @@ def generate_saved_briefing_report(
         }
         filepath = generator.generate_client_daily_brief(client, generic_payload)
 
-    now = datetime.datetime.utcnow()
+    now = utc_now()
     report = Report(
         title=f"Saved Briefing - {briefing.title}",
         country_code=briefing.country_code or client.country_code,
@@ -5004,7 +5005,7 @@ def trigger_ingestion(
             )
 
         run.status = "completed"
-        run.finished_at = datetime.datetime.utcnow()
+        run.finished_at = utc_now()
         run.total_raw = totals["total"]
         run.total_new = totals["new"]
         run.total_duplicate = totals["duplicate"]
@@ -5016,7 +5017,7 @@ def trigger_ingestion(
     except Exception as exc:
         db.rollback()
         run.status = "failed"
-        run.finished_at = datetime.datetime.utcnow()
+        run.finished_at = utc_now()
         run.notes = str(exc)
         db.commit()
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -5096,13 +5097,13 @@ def login(
 
     _clear_login_failures(db, login_key)
     raw_token = secrets.token_urlsafe(32)
-    expires_at = datetime.datetime.utcnow() + datetime.timedelta(hours=settings.token_expiry_hours)
+    expires_at = utc_now() + datetime.timedelta(hours=settings.token_expiry_hours)
     db.add(AuthToken(
         token_hash=_hash_token(raw_token),
         user_id=user.id,
         expires_at=expires_at,
     ))
-    user.last_login_at = datetime.datetime.utcnow()
+    user.last_login_at = utc_now()
     db.commit()
     db.refresh(user)
     return LoginResponse(
@@ -5119,7 +5120,7 @@ def _login_attempt_key(request: Request, email: str) -> str:
 
 def _login_window_start() -> datetime.datetime:
     minutes = max(settings.login_window_minutes, 1)
-    return datetime.datetime.utcnow() - datetime.timedelta(minutes=minutes)
+    return utc_now() - datetime.timedelta(minutes=minutes)
 
 
 def _login_retry_after(db: Session, key: str) -> int:
@@ -5143,12 +5144,12 @@ def _login_retry_after(db: Session, key: str) -> int:
         return 0
     oldest = attempts[0][0]
     window_seconds = max(settings.login_window_minutes, 1) * 60
-    elapsed = (datetime.datetime.utcnow() - oldest).total_seconds()
+    elapsed = (utc_now() - oldest).total_seconds()
     return max(1, int(window_seconds - elapsed))
 
 
 def _record_login_failure(db: Session, key: str) -> None:
-    db.add(LoginAttempt(attempt_key=key, attempted_at=datetime.datetime.utcnow()))
+    db.add(LoginAttempt(attempt_key=key, attempted_at=utc_now()))
     # Keep the table from growing without bound; expired rows throttle nobody.
     db.query(LoginAttempt).filter(
         LoginAttempt.attempted_at < _login_window_start()
@@ -5179,7 +5180,7 @@ def logout(
         token_hash = _hash_token(authorization.split(" ", 1)[1].strip())
         auth = db.query(AuthToken).filter(AuthToken.token_hash == token_hash).first()
         if auth:
-            auth.revoked_at = datetime.datetime.utcnow()
+            auth.revoked_at = utc_now()
             db.commit()
     return {"status": "logged_out"}
 
@@ -5367,7 +5368,7 @@ def get_facebook_status(
         .filter(
             Source.country_code == country_code,
             Article.ingestion_method == "facebook",
-            Article.fetched_at >= datetime.datetime.utcnow() - datetime.timedelta(days=7),
+            Article.fetched_at >= utc_now() - datetime.timedelta(days=7),
         )
         .count()
     )
@@ -5570,7 +5571,7 @@ def get_client_dashboard(
     """Personalized dashboard data for a client watchlist."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    now = datetime.datetime.utcnow()
+    now = utc_now()
     if not refresh:
         cached = (
             db.query(ClientDashboardCache)
@@ -5598,7 +5599,7 @@ def get_client_dashboard(
         .all()
     )
 
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     recent_articles = _matching_watchlist_articles(db, client, watchlist, since, limit=20)
     risk_items = _build_watchlist_risk_items(db, watchlist, since)
     high_risk_count = sum(
@@ -5652,7 +5653,7 @@ def get_client_saved_topics(
         .order_by(ClientWatchlistItem.priority.asc(), ClientWatchlistItem.created_at.desc())
         .all()
     )
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     rows = []
     for item in topics:
         article_rows = _articles_for_watchlist_item(db, item, since)
@@ -5705,7 +5706,7 @@ def get_client_daily_brief(
     """Client-specific daily brief from watchlist matches and risk items."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     watchlist = _dedupe_watchlist_items(
         db.query(ClientWatchlistItem)
         .filter(ClientWatchlistItem.client_id == client_id)
@@ -5727,7 +5728,7 @@ def get_client_daily_brief(
 
     return ClientDailyBriefResponse(
         client=client_to_response(client),
-        generated_at=datetime.datetime.utcnow(),
+        generated_at=utc_now(),
         period_days=days,
         headline=headline,
         summary=summary,
@@ -5787,7 +5788,7 @@ def ask_client_intelligence(
         .order_by(ClientWatchlistItem.priority.asc())
         .all()
     )
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=effective_days)
+    since = utc_now() - datetime.timedelta(days=effective_days)
     response_payload = _build_client_chat_response(
         db=db,
         client=client,
@@ -5814,7 +5815,7 @@ def ask_client_intelligence(
         ],
     )
 
-    now = datetime.datetime.utcnow()
+    now = utc_now()
     if conversation is None:
         conversation = ChatConversation(
             client_id=client.id,
@@ -5987,7 +5988,7 @@ def generate_client_daily_brief_report(
 
     generator = BriefingExportGenerator(settings.reports_dir)
     filepath = generator.generate_client_daily_brief(client, payload)
-    date_to = datetime.datetime.utcnow()
+    date_to = utc_now()
     date_from = date_to - datetime.timedelta(days=days)
     report = Report(
         title=f"Client Daily Brief - {client.name}",
@@ -6048,7 +6049,7 @@ def generate_party_briefing(
     _authorize_client_access(user, client_id)
     _enforce_plan_feature(client, "campaign_war_room")
 
-    date_to = request.date_to or datetime.datetime.utcnow()
+    date_to = request.date_to or utc_now()
     date_from = request.date_from or (date_to - datetime.timedelta(days=30))
     if date_from > date_to:
         raise HTTPException(status_code=400, detail="date_from must be before date_to")
@@ -6256,8 +6257,8 @@ def generate_party_briefing_report(
 
     generator = BriefingExportGenerator(settings.reports_dir)
     filepath = generator.generate_party_briefing(client, payload)
-    date_from = request.date_from or (datetime.datetime.utcnow() - datetime.timedelta(days=30))
-    date_to = request.date_to or datetime.datetime.utcnow()
+    date_from = request.date_from or (utc_now() - datetime.timedelta(days=30))
+    date_to = request.date_to or utc_now()
     report = Report(
         title=f"Party Briefing - {request.topic}",
         country_code=client.country_code,
@@ -6308,7 +6309,7 @@ def get_response_pack(
     if not item:
         raise HTTPException(status_code=404, detail="Watchlist item not found")
 
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     article_rows = _articles_for_watchlist_item(db, item, since)[:12]
     risk_item = _risk_item_from_article_rows(db, item, article_rows)
     source_articles = [row[0] for row in article_rows[:8]]
@@ -6359,7 +6360,7 @@ def generate_response_pack_report(
 
     generator = BriefingExportGenerator(settings.reports_dir)
     filepath = generator.generate_response_pack(client, payload)
-    date_to = datetime.datetime.utcnow()
+    date_to = utc_now()
     date_from = date_to - datetime.timedelta(days=days)
     report = Report(
         title=f"Response Pack - {payload.get('watchlist_item', {}).get('label', watchlist_item_id)}",
@@ -6409,7 +6410,7 @@ def get_attack_timeline(
     if not item:
         raise HTTPException(status_code=404, detail="Watchlist item not found")
 
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     rows = _articles_for_watchlist_item(db, item, since)
     review_map = _attack_review_map(
         db,
@@ -6556,7 +6557,7 @@ def create_client_incident(
         if not item:
             raise HTTPException(status_code=404, detail="Watchlist item not found")
 
-    now = datetime.datetime.utcnow()
+    now = utc_now()
     incident = ClientIncident(
         client_id=client_id,
         watchlist_item_id=request.watchlist_item_id,
@@ -6622,7 +6623,7 @@ def update_client_incident(
     if request.source_article_ids is not None:
         incident.source_article_ids = request.source_article_ids
 
-    incident.last_seen_at = datetime.datetime.utcnow()
+    incident.last_seen_at = utc_now()
     db.commit()
     db.refresh(incident)
     return incident_to_response(incident)
@@ -6706,7 +6707,7 @@ def generate_incident_report(
     filepath = generator.generate(client, incident, evidence_items)
 
     date_from = incident.first_seen_at or incident.created_at
-    date_to = incident.last_seen_at or datetime.datetime.utcnow()
+    date_to = incident.last_seen_at or utc_now()
     report = Report(
         title=f"Incident Report - {incident.title}",
         country_code=client.country_code,
@@ -7030,7 +7031,7 @@ def get_entity_sentiment(
     if not entity:
         raise HTTPException(status_code=404, detail="Entity not found")
 
-    since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    since = utc_now() - datetime.timedelta(days=days)
     previous_start = since - datetime.timedelta(days=days)
 
     # Recent mentions with sentiment
@@ -7124,7 +7125,7 @@ def get_entity_sentiment(
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "timestamp": datetime.datetime.utcnow().isoformat()}
+    return {"status": "ok", "timestamp": utc_now().isoformat()}
 
 
 # ── Helpers ──────────────────────────────────────────────────────────
@@ -7331,7 +7332,7 @@ def _scheduler_heartbeat_status() -> dict:
         raw_seen = payload.get("updated_at")
         seen_at = datetime.datetime.fromisoformat(raw_seen) if raw_seen else None
         age_minutes = (
-            round((datetime.datetime.utcnow() - seen_at).total_seconds() / 60)
+            round((utc_now() - seen_at).total_seconds() / 60)
             if seen_at else None
         )
         # The scheduler reports the interval it actually runs on; this process
@@ -7402,12 +7403,12 @@ def _write_country_config(country_code: str, country_config: dict) -> dict:
     path = settings.countries_dir / f"{_code_to_filename(country_code)}.yaml"
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"Country config not found: {country_code}")
-    stamp = datetime.datetime.utcnow().strftime("%Y%m%d-%H%M%S")
+    stamp = utc_now().strftime("%Y%m%d-%H%M%S")
     backup = _config_backup_dir() / f"{path.stem}-{stamp}.yaml"
     shutil.copy2(path, backup)
     text = yaml.safe_dump(country_config, sort_keys=False, allow_unicode=True, width=120)
     path.write_text(text, encoding="utf-8")
-    return {"path": str(path), "backup": str(backup), "updated_at": datetime.datetime.utcnow().isoformat()}
+    return {"path": str(path), "backup": str(backup), "updated_at": utc_now().isoformat()}
 
 
 def _find_source_config(country_config: dict, source_name: str) -> Optional[dict]:
@@ -10890,7 +10891,7 @@ def _facebook_monitor_to_fetch_config(monitor: FacebookPageMonitor) -> dict:
 
 
 def _mark_facebook_monitors_fetched(db: Session, country_code: str):
-    now = datetime.datetime.utcnow()
+    now = utc_now()
     monitors = (
         db.query(FacebookPageMonitor)
         .filter(
