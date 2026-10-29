@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     scheduler_max_articles_per_source: int = 20
     article_retention_days: int = 90
     scrape_delay_seconds: float = 2.0
+    # Turn off only for a source that has given written permission to crawl
+    # against its robots.txt; the scraper obeys it everywhere by default.
+    scrape_respect_robots: bool = True
     max_concurrent_requests: int = 5
     story_cluster_days: int = 30
     story_cluster_limit: int = 1500

@@ -17,16 +17,90 @@ import time
 from dataclasses import dataclass
 from typing import Optional
 from urllib.parse import urljoin, urlparse
+from urllib.robotparser import RobotFileParser
 
 import httpx
 from bs4 import BeautifulSoup
 from dateutil import parser as dateparser
 import structlog
 
+from config import settings
 from src.clock import utc_now
 from src.ingestion.rss_fetcher import RawArticle, normalize_url, _certifi_verify
 
 logger = structlog.get_logger()
+
+ROBOTS_USER_AGENT = "NewsIntel"
+ROBOTS_CACHE_TTL_SECONDS = 3600
+
+
+@dataclass
+class _RobotsEntry:
+    """One origin's robots.txt, or the reason there is nothing to apply."""
+    parser: Optional[RobotFileParser]
+    reachable: bool
+    fetched_at: float
+
+
+class RobotsCache:
+    """robots.txt per origin, fetched with the scraper's own HTTP client.
+
+    A publisher whose server cannot be reached is treated as disallowing,
+    not allowing. RFC 9309 permits either reading of a failed fetch, and
+    the cautious one costs little here: the entry expires in an hour and
+    the next run retries, while the other way round this crawler would
+    quietly ignore a publisher's rules because their server was briefly
+    down. A missing robots.txt -- a 404 -- is the ordinary case and means
+    everything is allowed.
+    """
+
+    def __init__(self, client: httpx.Client, ttl_seconds: int = ROBOTS_CACHE_TTL_SECONDS):
+        self._client = client
+        self._ttl = ttl_seconds
+        self._entries: dict[str, _RobotsEntry] = {}
+
+    def allows(self, url: str) -> bool:
+        entry = self._entry_for(url)
+        if not entry.reachable:
+            return False
+        if entry.parser is None:
+            return True
+        return entry.parser.can_fetch(ROBOTS_USER_AGENT, url)
+
+    def crawl_delay(self, url: str) -> Optional[float]:
+        entry = self._entry_for(url)
+        if entry.parser is None or not entry.reachable:
+            return None
+        value = entry.parser.crawl_delay(ROBOTS_USER_AGENT)
+        try:
+            return float(value) if value is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    def _entry_for(self, url: str) -> _RobotsEntry:
+        parts = urlparse(url)
+        origin = f"{parts.scheme}://{parts.netloc}"
+        cached = self._entries.get(origin)
+        if cached and (time.time() - cached.fetched_at) < self._ttl:
+            return cached
+        entry = self._load(origin)
+        self._entries[origin] = entry
+        return entry
+
+    def _load(self, origin: str) -> _RobotsEntry:
+        try:
+            response = self._client.get(f"{origin}/robots.txt")
+        except httpx.HTTPError as error:
+            logger.warning("robots_unreachable", origin=origin, error=str(error))
+            return _RobotsEntry(None, reachable=False, fetched_at=time.time())
+        if response.status_code >= 500:
+            logger.warning("robots_server_error", origin=origin, status=response.status_code)
+            return _RobotsEntry(None, reachable=False, fetched_at=time.time())
+        if response.status_code >= 400:
+            return _RobotsEntry(None, reachable=True, fetched_at=time.time())
+        parser = RobotFileParser()
+        parser.parse(response.text.splitlines())
+        return _RobotsEntry(parser, reachable=True, fetched_at=time.time())
 
 DEFAULT_EXCLUDE_PATTERNS = [
     re.compile(pattern) for pattern in [
@@ -104,6 +178,7 @@ class ArticleScraper:
         delay_seconds: float = 2.0,
         max_articles_per_source: int = 25,
         allow_insecure_ssl_fallback: bool = True,
+        respect_robots: Optional[bool] = None,
     ):
         self.allow_insecure_ssl_fallback = allow_insecure_ssl_fallback
         self.client = http_client or httpx.Client(
@@ -122,6 +197,12 @@ class ArticleScraper:
         self.delay = delay_seconds
         self.max_articles_per_source = max_articles_per_source
         self._last_request_time = 0.0
+        self.respect_robots = (
+            settings.scrape_respect_robots if respect_robots is None else respect_robots
+        )
+        # The cache shares the client, so robots.txt is fetched with the same
+        # user agent and TLS settings as the pages it governs.
+        self.robots = RobotsCache(self.client)
 
     def scrape_source(
         self,
@@ -462,7 +543,10 @@ class ArticleScraper:
         return None
 
     def _fetch_text(self, url: str) -> Optional[str]:
-        self._rate_limit()
+        if self.respect_robots and not self.robots.allows(url):
+            logger.info("scrape_blocked_by_robots", url=url)
+            return None
+        self._rate_limit(self.robots.crawl_delay(url) if self.respect_robots else None)
         try:
             response = self.client.get(url)
             response.raise_for_status()
@@ -661,11 +745,12 @@ class ArticleScraper:
         except (ValueError, TypeError, OverflowError):
             return None
 
-    def _rate_limit(self):
-        now = time.time()
-        elapsed = now - self._last_request_time
-        if elapsed < self.delay:
-            time.sleep(self.delay - elapsed)
+    def _rate_limit(self, crawl_delay: Optional[float] = None):
+        """Wait out the configured gap, or a longer one the site asked for."""
+        delay = max(self.delay, crawl_delay or 0.0)
+        elapsed = time.time() - self._last_request_time
+        if elapsed < delay:
+            time.sleep(delay - elapsed)
         self._last_request_time = time.time()
 
     def close(self):
