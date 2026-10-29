@@ -215,7 +215,7 @@ class SearchEngine:
         offset: int = 0,
     ) -> dict:
         """Get all articles mentioning a specific entity."""
-        entity = self.session.query(Entity).get(entity_id)
+        entity = self.session.get(Entity, entity_id)
         if not is_client_publishable_entity(entity):
             return {"entity": None, "articles": [], "total": 0}
 

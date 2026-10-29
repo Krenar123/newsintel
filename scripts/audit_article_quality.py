@@ -179,12 +179,12 @@ def delete_suspect_articles(db, articles: list[Article]) -> dict[str, int]:
             .filter(EntityMention.entity_id == entity_id)
             .scalar()
         )
-        entity = db.query(Entity).get(entity_id)
+        entity = db.get(Entity, entity_id)
         if entity:
             entity.total_mentions = mention_count
 
     for cluster_id in cluster_ids:
-        cluster = db.query(StoryCluster).get(cluster_id)
+        cluster = db.get(StoryCluster, cluster_id)
         if not cluster:
             continue
         links = (

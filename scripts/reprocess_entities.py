@@ -116,7 +116,7 @@ def _get_or_create_entity(session, extracted) -> Entity:
 
 
 def _recompute_entity(session, entity_id: int):
-    entity = session.query(Entity).get(entity_id)
+    entity = session.get(Entity, entity_id)
     if not entity:
         return
     mentions = (

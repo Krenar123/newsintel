@@ -274,7 +274,7 @@ class AlertEngine:
                 triggered=False,
             )
 
-        entity = self.session.query(Entity).get(entity_id)
+        entity = self.session.get(Entity, entity_id)
         entity_name = entity.name if entity else f"Entity #{entity_id}"
 
         matched = [
@@ -458,7 +458,7 @@ class AlertEngine:
                 triggered=False,
             )
 
-        entity = self.session.query(Entity).get(entity_id)
+        entity = self.session.get(Entity, entity_id)
         entity_name = entity.name if entity else f"Entity #{entity_id}"
 
         matched = [
