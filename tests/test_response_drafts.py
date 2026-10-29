@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from src.api.main import (
+from src.api.main import _output_language_instruction
+from src.intelligence.drafting import (
     _mk_response_template,
-    _response_draft_version,
-    _output_language_instruction,
     _sq_response_template,
+    response_draft_version,
 )
 from src.i18n import draft_primary_label, draft_translations
 
@@ -28,7 +28,7 @@ GENERATED_VERSION = "ai_evidence_bound_response"
 
 
 def _draft(version_id: str, language: str = "en") -> dict:
-    return _response_draft_version(
+    return response_draft_version(
         language=language,
         version_id=version_id,
         tone="test tone",
