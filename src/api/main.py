@@ -38,6 +38,17 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, case, select, or_, and_, union_all
 
 from config import settings
+from src.intelligence.grounding import (
+    assess_briefing_confidence,
+    build_citation_pack,
+    build_claim_support_matrix,
+    build_claims_to_verify,
+    build_evidence_brief,
+    build_grounding_contract,
+    claim_has_legal_trigger,
+    claim_matrix_do_not_say,
+    claim_matrix_verification_notes,
+)
 from src.intelligence.legal_context import (
     allegation_research_notes,
     macedonian_legal_context,
@@ -1763,7 +1774,7 @@ def get_entity_briefing(
         reverse=True,
     )[:10]
     related = get_related_entities(entity_id, limit=8, db=db)
-    evidence_brief = _source_evidence_brief(articles, limit=6)
+    evidence_brief = build_evidence_brief(articles, limit=6)
     article_ids = [article.id for article in articles]
     story_clusters = []
     if article_ids:
@@ -2012,7 +2023,7 @@ def get_topic_briefing(
         "timeline": timeline_rows,
         "source_coverage": source_rows,
         "top_entities": entity_rows,
-        "evidence_brief": _source_evidence_brief(articles, limit=6),
+        "evidence_brief": build_evidence_brief(articles, limit=6),
         "recent_articles": [article_to_response(article) for article in articles[:12]],
         "recommended_actions": recommended_actions,
     }
@@ -5729,7 +5740,7 @@ def get_client_daily_brief(
     )
     matched_articles = _matching_watchlist_articles(db, client, watchlist, since, limit=8)
     risk_items = _build_watchlist_risk_items(db, watchlist, since)
-    evidence_brief = _source_evidence_brief(matched_articles, limit=5)
+    evidence_brief = build_evidence_brief(matched_articles, limit=5)
     headline = _client_brief_headline(client, risk_items, matched_articles)
     summary = _client_brief_summary(client, matched_articles, risk_items)
     recommended_actions = _client_brief_actions(client, matched_articles, risk_items)
@@ -6125,10 +6136,10 @@ def generate_party_briefing(
         )
         if request.include_legal_context else []
     )
-    evidence_brief = _source_evidence_brief(articles)
-    citation_pack = _citation_pack(evidence_brief)
+    evidence_brief = build_evidence_brief(articles)
+    citation_pack = build_citation_pack(evidence_brief)
     evidence_buckets = _party_evidence_buckets(articles)
-    claim_support_matrix = _claim_support_matrix(
+    claim_support_matrix = build_claim_support_matrix(
         topic=request.topic,
         requirements=request.requirements,
         articles=articles,
@@ -6138,31 +6149,31 @@ def generate_party_briefing(
             *[f"Opponent/claim to address: {item}" for item in request.include_opponents],
         ],
     )
-    confidence = _briefing_confidence(
+    confidence = assess_briefing_confidence(
         articles=articles,
         source_count=len(sources),
         legal_context=legal_context,
     )
-    grounding_contract = _grounding_contract(
+    grounding_contract = build_grounding_contract(
         evidence_brief=evidence_brief,
         citation_pack=citation_pack,
         claim_support_matrix=claim_support_matrix,
         legal_context=legal_context,
         confidence=confidence,
     )
-    claims_to_verify = _claims_to_verify(
+    claims_to_verify = build_claims_to_verify(
         topic=request.topic,
         requirements=request.requirements,
         articles=articles,
         legal_context=legal_context,
     )
-    claims_to_verify.extend(_claim_matrix_verification_notes(claim_support_matrix))
+    claims_to_verify.extend(claim_matrix_verification_notes(claim_support_matrix))
     do_not_say = _party_do_not_say_unless_verified(
         articles=articles,
         legal_context=legal_context,
         requirements=request.requirements,
     )
-    do_not_say.extend(_claim_matrix_do_not_say(claim_support_matrix))
+    do_not_say.extend(claim_matrix_do_not_say(claim_support_matrix))
     briefing_strategy = party_briefing_strategy(
         topic=request.topic,
         objective=request.objective,
@@ -8354,51 +8365,6 @@ def _build_party_talking_points(
     return points[:7]
 
 
-def _source_evidence_brief(articles: list[Article], limit: int = 6) -> list[dict]:
-    """Create short, source-backed facts without adding claims beyond stored articles."""
-    evidence = []
-    for article in articles[:limit]:
-        article_date = article.published_at or article.fetched_at or article.ingested_at
-        source = article.source
-        evidence.append({
-            "article_id": article.id,
-            "claim": article.title,
-            "source_name": source.name if source else "Unknown",
-            "source_type": source.source_type if source else "unknown",
-            "reliability_score": source.reliability_score if source else None,
-            "published_at": article_date.isoformat() if article_date else None,
-            "url": article.url,
-            "use_in_briefing": (
-                "Use as a sourced article title or reported development. "
-                "Do not expand it into a legal/factual conclusion without the article text and official documents."
-            ),
-        })
-    return evidence
-
-
-def _citation_pack(evidence_brief: list[dict]) -> list[dict]:
-    """Turn evidence items into explicit citation-ready references."""
-    citations = []
-    for index, item in enumerate(evidence_brief, start=1):
-        label = f"S{index}"
-        citations.append({
-            "label": label,
-            "inline": f"[{label}] {item.get('source_name', 'Unknown')} - {item.get('claim', 'Source item')}",
-            "article_id": item.get("article_id"),
-            "claim": item.get("claim"),
-            "source_name": item.get("source_name"),
-            "source_type": item.get("source_type"),
-            "reliability_score": item.get("reliability_score"),
-            "published_at": item.get("published_at"),
-            "url": item.get("url"),
-            "safe_use": (
-                f"Use [{label}] only for what this source reports. "
-                "Do not turn it into a proven fact, legal conclusion, or accusation without independent verification."
-            ),
-        })
-    return citations
-
-
 def _party_evidence_buckets(articles: list[Article]) -> dict:
     """Separate stronger multi-source facts from single-source claims."""
     by_title: dict[str, list[Article]] = {}
@@ -8413,7 +8379,7 @@ def _party_evidence_buckets(articles: list[Article]) -> dict:
             candidate.source_id
             for candidate in by_title.get(" ".join((article.title or "").lower().split()[:12]), [])
         })
-        item = _source_evidence_brief([article], limit=1)[0]
+        item = build_evidence_brief([article], limit=1)[0]
         item["source_count"] = max(1, source_count)
         if source_count >= 2:
             item["validation_status"] = "multi_source"
@@ -8422,7 +8388,7 @@ def _party_evidence_buckets(articles: list[Article]) -> dict:
             item["validation_status"] = "single_source"
             single_source.append(item)
     if not verified and len({article.source_id for article in articles}) >= 3:
-        for item in _source_evidence_brief(articles[:3], limit=3):
+        for item in build_evidence_brief(articles[:3], limit=3):
             item["validation_status"] = "source_diverse"
             item["source_count"] = len({article.source_id for article in articles})
             verified.append(item)
@@ -8430,114 +8396,6 @@ def _party_evidence_buckets(articles: list[Article]) -> dict:
         "verified_facts": verified[:6],
         "single_source_claims": single_source[:8],
     }
-
-
-def _claim_support_matrix(
-    topic: str,
-    requirements: Optional[str],
-    articles: list[Article],
-    legal_context: list[dict],
-    extra_claims: Optional[list[str]] = None,
-) -> list[dict]:
-    """Classify requested claims against stored evidence without inferring truth."""
-    claims = _candidate_claims(topic, requirements, extra_claims or [])
-    official_legal_refs = [
-        item for item in legal_context
-        if item.get("status") in {"official", "lawyer_verified"}
-    ]
-    rows = []
-    for claim in claims:
-        terms = briefing_terms(claim, None)
-        support = []
-        for article in articles:
-            text_value = f"{article.title} {article.content or ''} {article.search_text or ''}".lower()
-            if any(term.lower() in text_value for term in terms):
-                support.append(article)
-
-        source_count = len({article.source_id for article in support})
-        legal_trigger = _claim_has_legal_trigger(claim)
-        if not support:
-            status = "unsupported_by_current_data"
-            safe_use = "Do not present this as fact from the database; say more evidence is needed or broaden the search."
-        elif legal_trigger and not official_legal_refs:
-            status = "legal_review_required"
-            safe_use = "Use only as a question or legal-review note until official legal text or counsel confirms it."
-        elif source_count >= 2:
-            status = "source_supported"
-            safe_use = "May be used as a sourced coverage point with article names, dates, and URLs; still verify originals."
-        else:
-            status = "single_source"
-            safe_use = "Use cautiously as one-source reporting; do not make it the central factual claim without another source."
-
-        rows.append({
-            "claim": claim,
-            "status": status,
-            "supporting_article_count": len(support),
-            "supporting_source_count": source_count,
-            "supporting_article_ids": [article.id for article in support[:6]],
-            "legal_review_required": legal_trigger,
-            "safe_use": safe_use,
-            "evidence": _source_evidence_brief(support, limit=3),
-        })
-    return rows
-
-
-def _candidate_claims(
-    topic: str,
-    requirements: Optional[str],
-    extra_claims: list[str],
-) -> list[str]:
-    claims = [topic.strip()] if topic and topic.strip() else []
-    if requirements:
-        parts = re.split(r"[.;\n]+", requirements)
-        claims.extend(part.strip(" -:") for part in parts if len(part.strip()) >= 8)
-    claims.extend(item.strip() for item in extra_claims if item and item.strip())
-    seen = set()
-    unique = []
-    for claim in claims:
-        key = " ".join(claim.lower().split())
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        unique.append(claim)
-    return unique[:10]
-
-
-def _claim_has_legal_trigger(claim: str) -> bool:
-    text_value = claim.lower()
-    legal_terms = [
-        "law", "legal", "constitution", "constitutional", "criminal", "crime",
-        "corruption", "investigation", "court", "prosecutor", "illegal",
-        "закон", "устав", "уставен", "кривич", "криминал", "корупц",
-        "истрага", "суд", "обвинител", "незакон",
-    ]
-    return any(term in text_value for term in legal_terms)
-
-
-def _claim_matrix_verification_notes(matrix: list[dict]) -> list[str]:
-    notes = []
-    for row in matrix:
-        status = row.get("status")
-        claim = row.get("claim")
-        if status == "unsupported_by_current_data":
-            notes.append(f"Unsupported by current stored data: {claim}")
-        elif status == "single_source":
-            notes.append(f"Find a second independent source before relying on: {claim}")
-        elif status == "legal_review_required":
-            notes.append(f"Legal review required before using this claim externally: {claim}")
-    return notes
-
-
-def _claim_matrix_do_not_say(matrix: list[dict]) -> list[str]:
-    warnings = []
-    for row in matrix:
-        status = row.get("status")
-        claim = row.get("claim")
-        if status == "unsupported_by_current_data":
-            warnings.append(f"Do not state as fact because the current database does not support it: {claim}")
-        elif status == "legal_review_required":
-            warnings.append(f"Do not claim Macedonian law supports this before legal verification: {claim}")
-    return warnings
 
 
 def _party_do_not_say_unless_verified(
@@ -8618,7 +8476,7 @@ def _build_client_chat_response(
     risk_items = _build_watchlist_risk_items(db, watchlist, since)
     source_counts = _article_source_counts(source_articles)
     matched_entities = _top_entities_for_articles(db, source_articles)
-    citations = _citation_pack(_source_evidence_brief(source_articles, limit=8))
+    citations = build_citation_pack(build_evidence_brief(source_articles, limit=8))
     retrieval_by_id = {
         item.document.document_id: item.diagnostics()
         for item in retrieval.results
@@ -8629,7 +8487,7 @@ def _build_client_chat_response(
         citation["query_coverage"] = diagnostics.get("query_coverage")
         citation["matched_terms"] = diagnostics.get("matched_terms", [])
     legal_context = []
-    if detected_mode == "response_help" or _claim_has_legal_trigger(clean_question):
+    if detected_mode == "response_help" or claim_has_legal_trigger(clean_question):
         legal_context = macedonian_legal_context(
             db,
             client.country_code,
@@ -9292,147 +9150,6 @@ def _entity_brief_copy_text(
     ])
 
 
-def _briefing_confidence(
-    articles: list[Article],
-    source_count: int,
-    legal_context: list[dict],
-) -> dict:
-    if not articles:
-        return {
-            "level": "low",
-            "score": 15,
-            "reason": "No stored source coverage matched the query.",
-        }
-
-    official_or_lawyer_refs = [
-        item for item in legal_context
-        if item.get("status") in {"official", "lawyer_verified"}
-    ]
-    score = 30
-    score += min(30, len(articles) * 3)
-    score += min(25, source_count * 5)
-    if official_or_lawyer_refs:
-        score += 15
-    score = min(95, score)
-    if score >= 75:
-        level = "high"
-    elif score >= 50:
-        level = "medium"
-    else:
-        level = "low"
-    return {
-        "level": level,
-        "score": score,
-        "article_count": len(articles),
-        "source_count": source_count,
-        "official_legal_refs": len(official_or_lawyer_refs),
-        "reason": (
-            "Confidence is based on stored article volume, source diversity, and whether official/legal references exist. "
-            "It is not a truth score."
-        ),
-    }
-
-
-def _grounding_contract(
-    evidence_brief: list[dict],
-    citation_pack: list[dict],
-    claim_support_matrix: list[dict],
-    legal_context: list[dict],
-    confidence: dict,
-) -> dict:
-    """Summarize what can be safely used without inventing beyond sources."""
-    source_count = confidence.get("source_count") or len({
-        item.get("source_name")
-        for item in evidence_brief
-        if item.get("source_name")
-    })
-    article_count = confidence.get("article_count") or len(evidence_brief)
-    unsupported = [
-        item for item in claim_support_matrix
-        if item.get("status") == "unsupported_by_current_data"
-    ]
-    single_source = [
-        item for item in claim_support_matrix
-        if item.get("status") == "single_source"
-    ]
-    legal_review_claims = [
-        item for item in claim_support_matrix
-        if item.get("legal_review_required") or item.get("status") == "legal_review_required"
-    ]
-    legal_review_refs = [
-        item for item in legal_context
-        if item.get("requires_lawyer_review")
-    ]
-    citation_ready = bool(citation_pack)
-    evidence_ready = article_count >= 3 and source_count >= 2
-    legal_review_required = bool(legal_review_claims or legal_review_refs)
-    blocked_claims = [
-        item.get("claim")
-        for item in [*unsupported, *legal_review_claims]
-        if item.get("claim")
-    ]
-    caution_claims = [
-        item.get("claim")
-        for item in single_source
-        if item.get("claim")
-    ]
-
-    if unsupported or legal_review_required:
-        decision = "hold"
-        public_use = "Internal prep only until unsupported claims and legal-review items are cleared."
-    elif not evidence_ready or not citation_ready or single_source:
-        decision = "caution"
-        public_use = "Use cautious wording, cite sources directly, and label single-source items clearly."
-    else:
-        decision = "ready"
-        public_use = "Usable as a sourced briefing draft with citations attached."
-
-    return {
-        "decision": decision,
-        "public_use": public_use,
-        "evidence_ready": evidence_ready,
-        "citation_ready": citation_ready,
-        "legal_review_required": legal_review_required,
-        "article_count": article_count,
-        "source_count": source_count,
-        "citation_count": len(citation_pack),
-        "unsupported_claim_count": len(unsupported),
-        "single_source_claim_count": len(single_source),
-        "legal_review_count": len(legal_review_claims) + len(legal_review_refs),
-        "blocked_public_claims": blocked_claims[:10],
-        "caution_claims": caution_claims[:10],
-        "rules": [
-            "Use article titles, dates, source names, URLs, and citation labels exactly as stored.",
-            "Do not turn reported allegations into proven facts.",
-            "Do not make legal conclusions unless the legal reference is official or lawyer verified.",
-            "Single-source items can be mentioned only as single-source reporting.",
-            "Unsupported claims must stay out of public statements.",
-        ],
-    }
-
-
-def _claims_to_verify(
-    topic: str,
-    requirements: Optional[str],
-    articles: list[Article],
-    legal_context: list[dict],
-) -> list[str]:
-    checks = [
-        "Verify exact dates, names, and numbers against the original article URLs before speaking publicly.",
-        "Separate what a source reported from what the party independently knows or alleges.",
-    ]
-    if not articles:
-        checks.append(f"No stored articles matched '{topic}'; ingest more sources or broaden the query before relying on this briefing.")
-    if requirements:
-        checks.append(f"Check the requested angle against documents or official records before claiming it: {requirements}")
-    if len({article.source_id for article in articles}) <= 1 and articles:
-        checks.append("Only one source is represented; find a second independent source before using this as a central claim.")
-    if not any(item.get("status") in {"official", "lawyer_verified"} for item in legal_context):
-        checks.append("Legal references are research leads unless marked official or lawyer verified; do not present them as legal advice.")
-    checks.append("For accusations of corruption, criminal conduct, or illegality, cite official proceedings or phrase as a request for investigation.")
-    return checks
-
-
 def _build_press_conference_outline(
     topic: str,
     objective: Optional[str],
@@ -9770,8 +9487,8 @@ def _build_response_pack(
 
     posture = _response_posture(severity, attack_count, client.risk_tolerance)
     legal_flags = _legal_review_flags(source_articles, attack_count, severity)
-    evidence_brief = _source_evidence_brief(source_articles)
-    citation_pack = _citation_pack(evidence_brief)
+    evidence_brief = build_evidence_brief(source_articles)
+    citation_pack = build_citation_pack(evidence_brief)
     legal_context = macedonian_legal_context(
         db,
         client.country_code,
@@ -9779,15 +9496,15 @@ def _build_response_pack(
         allegation_research_notes(risk_item, item.notes),
         allegation_categories=risk_item.get("attack_categories") or {},
     )
-    claim_support_matrix = _claim_support_matrix(
+    claim_support_matrix = build_claim_support_matrix(
         topic=item.label,
         requirements=item.notes,
         articles=source_articles,
         legal_context=legal_context,
         extra_claims=[],
     )
-    confidence = _briefing_confidence(source_articles, source_count, legal_context)
-    grounding_contract = _grounding_contract(
+    confidence = assess_briefing_confidence(source_articles, source_count, legal_context)
+    grounding_contract = build_grounding_contract(
         evidence_brief=evidence_brief,
         citation_pack=citation_pack,
         claim_support_matrix=claim_support_matrix,
@@ -9808,8 +9525,8 @@ def _build_response_pack(
         since,
     )
     attack_analysis["historical_context_note"] = precedent["headline"]
-    claims_to_verify = _claims_to_verify(item.label, item.notes, source_articles, legal_context)
-    claims_to_verify.extend(_claim_matrix_verification_notes(claim_support_matrix))
+    claims_to_verify = build_claims_to_verify(item.label, item.notes, source_articles, legal_context)
+    claims_to_verify.extend(claim_matrix_verification_notes(claim_support_matrix))
     if any(item.get("requires_lawyer_review") for item in legal_context):
         legal_flags.append("Legal context includes research leads or official references that still require qualified lawyer review before public legal claims.")
     response_strategy = _response_strategy(
