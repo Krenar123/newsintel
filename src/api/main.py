@@ -10267,7 +10267,10 @@ def _response_draft_version(
     target: str,
     text: str,
 ) -> dict:
-    """Return an auditable response draft version with Macedonian-facing copy."""
+    """Return an auditable response draft version.
+
+    ``mk_text`` is only set when this draft has a reviewed Macedonian version.
+    """
     risk_level = "high" if status == "legal_review" or public_readiness == "hold" else "medium" if public_readiness == "caution" else "low"
     return {
         "version_id": version_id,
@@ -10282,8 +10285,13 @@ def _response_draft_version(
     }
 
 
-def _mk_response_template(version_id: str, target: str) -> str:
-    """Conservative Macedonian-facing response templates without unsourced claims."""
+def _mk_response_template(version_id: str, target: str) -> Optional[str]:
+    """Conservative Macedonian-facing response templates without unsourced claims.
+
+    Returns None for a draft with no reviewed Macedonian version. Substituting
+    another version's wording would let a client approve one text and publish
+    a different one.
+    """
     templates = {
         "holding_statement": (
             f"Ги следиме последните тврдења поврзани со {target}. "
@@ -10307,7 +10315,7 @@ def _mk_response_template(version_id: str, target: str) -> str:
             "До тогаш, бараме да не се повторуваат непроверени обвинувања."
         ),
     }
-    return templates.get(version_id, templates["holding_statement"])
+    return templates.get(version_id)
 
 
 def _response_posture(severity: str, attack_count: int, risk_tolerance: str) -> str:

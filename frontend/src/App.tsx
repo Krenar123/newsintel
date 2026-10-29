@@ -2170,6 +2170,7 @@ function PartyBriefingStrategyPanel({ briefing }: { briefing: PartyBriefing }) {
   const avoid = strategy.claims_to_avoid ?? [];
   const questions = strategy.questions_to_answer_before_publish ?? [];
   const notes = strategy.operator_notes ?? [];
+  const aiActions = strategy.ai_recommended_actions ?? [];
   const tone =
     strategy.decision === "hold" || strategy.public_posture?.toLowerCase().includes("internal")
       ? "coral"
@@ -2224,6 +2225,14 @@ function PartyBriefingStrategyPanel({ briefing }: { briefing: PartyBriefing }) {
           </ul>
         </div>
       </div>
+      {aiActions.length ? (
+        <div className="strategy-block">
+          <strong>AI recommended actions</strong>
+          <ul className="response-list">
+            {aiActions.slice(0, 5).map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+      ) : null}
       {notes.length ? (
         <div className="tag-row">
           {notes.slice(0, 4).map((item) => <Pill tone="gold" key={item}>{item}</Pill>)}
@@ -2305,6 +2314,7 @@ function ResponseStrategyPanel({ pack }: { pack: ResponsePack }) {
   const avoid = strategy.claims_to_avoid ?? [];
   const questions = strategy.questions_to_answer_before_publish ?? [];
   const notes = strategy.operator_notes ?? [];
+  const aiActions = strategy.ai_recommended_actions ?? [];
   const tone =
     strategy.decision === "hold" || strategy.public_posture?.toLowerCase().includes("internal")
       ? "coral"
@@ -2359,6 +2369,14 @@ function ResponseStrategyPanel({ pack }: { pack: ResponsePack }) {
           </ul>
         </div>
       </div>
+      {aiActions.length ? (
+        <div className="strategy-block">
+          <strong>AI recommended actions</strong>
+          <ul className="response-list">
+            {aiActions.slice(0, 5).map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+      ) : null}
       {notes.length ? (
         <div className="tag-row">
           {notes.slice(0, 3).map((item) => <Pill tone="gold" key={item}>{item}</Pill>)}
@@ -2479,6 +2497,9 @@ function ResponseDraftVersionList({
                 <Pill tone="gold">{draft.tone}</Pill>
                 {draft.public_readiness ? <Pill>{draft.public_readiness.replaceAll("_", " ")}</Pill> : null}
                 {draft.risk_level ? <Pill>{draft.risk_level}</Pill> : null}
+                {language === "mk" && !draft.mk_text?.trim() ? (
+                  <Pill tone="coral">English only</Pill>
+                ) : null}
               </div>
               {draft.use_case ? <p className="muted">{draft.use_case}</p> : null}
               <p>{text}</p>
@@ -8412,6 +8433,12 @@ export function App() {
                     <p>{selectedResponsePack.attack_analysis.historical_context_note || "Historical backfill will strengthen this section."}</p>
                   </article>
                 </div>
+                {selectedResponsePack.attack_analysis.ai_explanation ? (
+                  <div className="strategy-block">
+                    <strong>AI explanation</strong>
+                    <p>{selectedResponsePack.attack_analysis.ai_explanation}</p>
+                  </div>
+                ) : null}
                 {selectedResponsePack.attack_analysis.top_sources?.length ? (
                   <div className="tag-row">
                     {selectedResponsePack.attack_analysis.top_sources.map((source) => <Pill key={source}>{source}</Pill>)}

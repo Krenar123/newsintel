@@ -918,6 +918,8 @@ export type GuidanceStrategy = {
   claims_to_avoid?: string[];
   questions_to_answer_before_publish?: string[];
   operator_notes?: string[];
+  /** Only present once a grounded AI provider is configured. */
+  ai_recommended_actions?: string[];
 };
 
 export type PartyBriefing = {
@@ -1089,6 +1091,8 @@ export type ResponsePack = {
     historical_context_note?: string;
     top_sources?: string[];
     attack_categories?: Record<string, number>;
+    /** Only present once a grounded AI provider is configured. */
+    ai_explanation?: string;
   };
   response_strategy: GuidanceStrategy;
   recommended_posture: string;
