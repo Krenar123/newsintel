@@ -30,6 +30,7 @@ def setup(seed: bool = False):
     engine = get_engine(settings.database_url)
     create_all_tables(engine)
     print("All tables created successfully.")
+    stamp_migrations()
 
     if seed:
         Session = get_session_factory(engine)
@@ -40,6 +41,23 @@ def setup(seed: bool = False):
 
     engine.dispose()
     print("Done.")
+
+
+def stamp_migrations():
+    """Record the database as being at the latest migration.
+
+    The tables were just created from the models, which is the same schema the
+    baseline migration produces, so alembic should treat them as already
+    applied rather than try to create them again.
+    """
+    from alembic import command
+    from alembic.config import Config
+
+    root = Path(__file__).parent.parent
+    config = Config(str(root / "alembic.ini"))
+    config.set_main_option("script_location", str(root / "migrations"))
+    command.stamp(config, "head")
+    print("Database stamped at the latest migration.")
 
 
 def seed_sources(session):

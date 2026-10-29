@@ -76,6 +76,34 @@ uvicorn src.api.main:app --reload --port 8000
 docker-compose up -d
 ```
 
+## Database Migrations
+
+`scripts/setup_db.py` creates the schema from the models and stamps the
+database at the latest migration, so a new install needs nothing else.
+
+Alembic owns every change after that. An existing database that predates
+Alembic is already at the baseline schema, so stamp it once rather than
+running the baseline migration against it:
+
+```bash
+alembic stamp head
+```
+
+After changing a model:
+
+```bash
+alembic revision --autogenerate -m "what changed"
+alembic upgrade head
+```
+
+Review the generated file before committing it; autogenerate does not detect
+every change, such as a column rename, which it sees as a drop and an add.
+`tests/test_migrations.py` fails when the models and the migrations disagree,
+so CI catches a model change that shipped without one.
+
+Migrations read `DATABASE_URL` from the application settings. Aim one at
+another database with `alembic -x url=postgresql://... upgrade head`.
+
 ## Configuration
 
 ### Adding a Country

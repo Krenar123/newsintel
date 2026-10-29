@@ -70,7 +70,20 @@ effective dates, corrections, and final legal status.
 The response assistant is communications support, not a substitute for legal
 advice.
 
-## 5. Run The Release Gate
+## 5. Apply Database Migrations
+
+Run this once per deployment, before starting the API, and never from two
+places at the same time:
+
+```powershell
+python -m alembic upgrade head
+```
+
+A database created by `scripts/setup_db.py` is already stamped. A database
+that predates Alembic is at the baseline schema, so stamp it once with
+`python -m alembic stamp head` and upgrade from there.
+
+## 6. Run The Release Gate
 
 For local code checks:
 
