@@ -871,7 +871,7 @@ def get_article(
     _: User = Depends(get_current_user),
 ):
     """Get a single article with full details."""
-    article = db.query(Article).get(article_id)
+    article = db.get(Article, article_id)
     if not article:
         raise HTTPException(status_code=404, detail="Article not found")
     return article_to_response(article)
@@ -1054,7 +1054,7 @@ def update_entity_review(
     reviewer: User = Depends(require_staff),
 ):
     """Approve, hide, rename, or correct the type of an entity."""
-    entity = db.query(Entity).get(entity_id)
+    entity = db.get(Entity, entity_id)
     if not entity:
         raise HTTPException(status_code=404, detail="Entity not found")
 
@@ -1432,7 +1432,7 @@ def add_entity_to_lexicon(
     _: User = Depends(require_admin),
 ):
     """Append an existing DB entity to the curated country entity lexicon YAML."""
-    entity = db.query(Entity).get(entity_id)
+    entity = db.get(Entity, entity_id)
     if not entity:
         raise HTTPException(status_code=404, detail="Entity not found")
 
@@ -1531,8 +1531,8 @@ def merge_entity(
     _: User = Depends(require_staff),
 ):
     """Merge a duplicate entity into a target entity and recompute totals."""
-    source = db.query(Entity).get(entity_id)
-    target = db.query(Entity).get(request.target_entity_id)
+    source = db.get(Entity, entity_id)
+    target = db.get(Entity, request.target_entity_id)
     if not source or not target:
         raise HTTPException(status_code=404, detail="Entity not found")
     if source.id == target.id:
@@ -1646,7 +1646,7 @@ def get_related_entities(
     _: User = Depends(get_current_user),
 ):
     """Get entities that frequently appear in the same articles."""
-    entity = db.query(Entity).get(entity_id)
+    entity = db.get(Entity, entity_id)
     if not is_client_publishable_entity(entity):
         raise HTTPException(status_code=404, detail="Entity not found")
 
@@ -1694,7 +1694,7 @@ def get_entity_briefing(
     _: User = Depends(get_current_user),
 ):
     """Entity dossier briefing with timeline, source coverage, evidence, and copy text."""
-    entity = db.query(Entity).get(entity_id)
+    entity = db.get(Entity, entity_id)
     if not is_client_publishable_entity(entity):
         raise HTTPException(status_code=404, detail="Entity not found")
 
@@ -1821,7 +1821,7 @@ def generate_entity_briefing_report(
     _: User = Depends(get_current_user),
 ):
     """Generate a PDF dossier for a single entity profile."""
-    entity = db.query(Entity).get(entity_id)
+    entity = db.get(Entity, entity_id)
     if not is_client_publishable_entity(entity):
         raise HTTPException(status_code=404, detail="Entity not found")
 
@@ -3140,7 +3140,7 @@ def update_source_config(
     _: User = Depends(require_admin),
 ):
     """Edit source metadata used by reliability, filtering, and dashboards."""
-    source = db.query(Source).get(source_id)
+    source = db.get(Source, source_id)
     if not source:
         raise HTTPException(status_code=404, detail="Source not found")
     for field in ("is_active", "reliability_score", "source_type", "political_leaning", "ownership", "language"):
@@ -3209,7 +3209,7 @@ def run_source_scraper_preflight(
     _: User = Depends(require_admin),
 ):
     """Run a focused scraper preflight for one configured source."""
-    source = db.query(Source).get(source_id)
+    source = db.get(Source, source_id)
     if not source:
         raise HTTPException(status_code=404, detail="Source not found")
     country_config = _load_country_config(source.country_code)
@@ -3449,7 +3449,7 @@ def update_article_quality_review(
     _: User = Depends(require_admin),
 ):
     """Mark stored article quality without deleting evidence from the database."""
-    article = db.query(Article).get(article_id)
+    article = db.get(Article, article_id)
     if not article:
         raise HTTPException(status_code=404, detail="Article not found")
     article.quality_status = request.quality_status
@@ -3737,8 +3737,8 @@ def review_attack_detection(
     user: User = Depends(require_admin),
 ):
     """Persist an audited decision and immediately apply it to client results."""
-    item = db.query(ClientWatchlistItem).get(watchlist_item_id)
-    article = db.query(Article).get(article_id)
+    item = db.get(ClientWatchlistItem, watchlist_item_id)
+    article = db.get(Article, article_id)
     if not item or not article:
         raise HTTPException(status_code=404, detail="Watchlist item or article not found")
     raw_detail = _attack_detail_for_article(item, article)
@@ -3989,7 +3989,7 @@ def update_legal_document(
     _: User = Depends(require_staff),
 ):
     """Update a legal reference after review or source verification."""
-    document = db.query(LegalDocument).get(document_id)
+    document = db.get(LegalDocument, document_id)
     if not document:
         raise HTTPException(status_code=404, detail="Legal document not found")
     for field in (
@@ -4479,7 +4479,7 @@ def download_report(
     user: User = Depends(get_current_user),
 ):
     """Download a generated report PDF."""
-    report = db.query(Report).get(report_id)
+    report = db.get(Report, report_id)
     if not report or not report.file_path:
         raise HTTPException(status_code=404, detail="Report not found")
     _authorize_report_access(user, report)
@@ -4584,7 +4584,7 @@ def create_saved_briefing(
         )
         if not item:
             raise HTTPException(status_code=404, detail="Watchlist item not found for client")
-    if request.report_id and not db.query(Report).get(request.report_id):
+    if request.report_id and not db.get(Report, request.report_id):
         raise HTTPException(status_code=404, detail="Report not found")
 
     briefing = SavedBriefing(
@@ -4869,7 +4869,7 @@ def cancel_subscription(
     _: User = Depends(require_staff),
 ):
     """Cancel a subscription."""
-    sub = db.query(Subscription).get(sub_id)
+    sub = db.get(Subscription, sub_id)
     if not sub:
         raise HTTPException(status_code=404, detail="Subscription not found")
     sub.is_active = False
@@ -5281,7 +5281,7 @@ def update_facebook_page(
     _: User = Depends(require_admin),
 ):
     """Update an admin-managed Facebook Page monitor."""
-    monitor = db.query(FacebookPageMonitor).get(monitor_id)
+    monitor = db.get(FacebookPageMonitor, monitor_id)
     if not monitor:
         raise HTTPException(status_code=404, detail="Facebook Page monitor not found")
 
@@ -5311,7 +5311,7 @@ def delete_facebook_page(
     _: User = Depends(require_admin),
 ):
     """Deactivate a Facebook Page monitor."""
-    monitor = db.query(FacebookPageMonitor).get(monitor_id)
+    monitor = db.get(FacebookPageMonitor, monitor_id)
     if not monitor:
         raise HTTPException(status_code=404, detail="Facebook Page monitor not found")
     monitor.is_active = False
@@ -5476,7 +5476,7 @@ def get_client(
     user: User = Depends(get_current_user),
 ):
     """Get a client account/persona."""
-    client = db.query(Client).get(client_id)
+    client = db.get(Client, client_id)
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
     _authorize_client_access(user, client_id)
@@ -6918,7 +6918,7 @@ def delete_alert(
     user: User = Depends(get_current_user),
 ):
     """Deactivate an alert."""
-    alert = db.query(Alert).get(alert_id)
+    alert = db.get(Alert, alert_id)
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     _authorize_alert_email(user, alert.user_email)
@@ -6935,7 +6935,7 @@ def get_alert_notifications(
     user: User = Depends(get_current_user),
 ):
     """Get notification history for an alert."""
-    alert = db.query(Alert).get(alert_id)
+    alert = db.get(Alert, alert_id)
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     _authorize_alert_email(user, alert.user_email)
@@ -7001,10 +7001,10 @@ def mark_notification_read(
     user: User = Depends(get_current_user),
 ):
     """Mark a notification as read."""
-    notification = db.query(AlertNotification).get(notification_id)
+    notification = db.get(AlertNotification, notification_id)
     if not notification:
         raise HTTPException(status_code=404, detail="Notification not found")
-    alert = db.query(Alert).get(notification.alert_id)
+    alert = db.get(Alert, notification.alert_id)
     if not alert:
         raise HTTPException(status_code=404, detail="Notification not found")
     _authorize_alert_email(user, alert.user_email)
@@ -7027,7 +7027,7 @@ def get_entity_sentiment(
 
     Returns overall sentiment, trend direction, and per-article scores.
     """
-    entity = db.query(Entity).get(entity_id)
+    entity = db.get(Entity, entity_id)
     if not entity:
         raise HTTPException(status_code=404, detail="Entity not found")
 
@@ -7131,7 +7131,7 @@ def health_check():
 # ── Helpers ──────────────────────────────────────────────────────────
 
 def _get_client_or_404(db: Session, client_id: int) -> Client:
-    client = db.query(Client).get(client_id)
+    client = db.get(Client, client_id)
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
     return client

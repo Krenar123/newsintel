@@ -104,7 +104,7 @@ class PoliticalRiskScorer:
         return self._score_articles(articles, clusters, days)
 
     def client_risk(self, client_id: int, days: int = 30) -> RiskResult:
-        client = self.session.query(Client).get(client_id)
+        client = self.session.get(Client, client_id)
         if not client:
             return RiskResult(0, "none", ["Client not found."], {}, {}, [], [], [])
 
