@@ -68,6 +68,7 @@ from src.ingestion.facebook_fetcher import FacebookPageFetcher
 from src.delivery.pdf_report import PDFReportGenerator, ReportConfig
 from src.delivery.incident_report import IncidentReportGenerator
 from src.delivery.briefing_export import BriefingExportGenerator
+from src.i18n import language_name
 from src.processing.alerts import (
     Alert, AlertNotification, AlertChannel, AlertType,
     AlertEngine, NotificationDispatcher,
@@ -8824,14 +8825,25 @@ def _enhance_client_chat_with_ai(
     return updated
 
 
+def _output_language_instruction(language: str) -> str:
+    """Ask for the client's own language; quotes stay in the source language."""
+    name = language_name(language)
+    return (
+        f"Write answer and summary in {name}. "
+        "Quote evidence in the language of the source, never translated."
+    )
+
+
 def _grounded_work_product_generation(
     *,
     task: str,
     instructions: str,
     citation_pack: list[dict],
     legal_context: list[dict],
+    language: str = "en",
 ):
     """Generate optional work-product wording from the same labeled evidence pack."""
+    instructions = f"{instructions} {_output_language_instruction(language)}".strip()
     evidence = [
         {
             "label": item.get("label"),
@@ -10042,6 +10054,7 @@ def _build_response_pack(
         ),
         citation_pack=citation_pack,
         legal_context=legal_context,
+        language=client.language,
     )
     if response_generation.accepted:
         generated = response_generation.payload
@@ -10056,6 +10069,7 @@ def _build_response_pack(
             public_readiness="caution",
             target=target,
             text=generated["answer"],
+            language=client.language,
         ))
 
     return {
@@ -10266,10 +10280,12 @@ def _response_draft_version(
     public_readiness: str,
     target: str,
     text: str,
+    language: str = "en",
 ) -> dict:
     """Return an auditable response draft version.
 
-    ``mk_text`` is only set when this draft has a reviewed Macedonian version.
+    ``mk_text`` and ``sq_text`` are only set when this draft has a reviewed
+    version in that language.
     """
     risk_level = "high" if status == "legal_review" or public_readiness == "hold" else "medium" if public_readiness == "caution" else "low"
     return {
@@ -10279,9 +10295,10 @@ def _response_draft_version(
         "status": status,
         "public_readiness": public_readiness,
         "risk_level": risk_level,
-        "language": "en",
+        "language": language,
         "text": text,
         "mk_text": _mk_response_template(version_id, target),
+        "sq_text": _sq_response_template(version_id, target),
     }
 
 
@@ -10313,6 +10330,40 @@ def _mk_response_template(version_id: str, target: str) -> Optional[str]:
         "legal_review_hold": (
             "Бидејќи наводите може да засегаат углед и правни прашања, го зачувуваме доказниот материјал и ќе одговориме по правна проверка. "
             "До тогаш, бараме да не се повторуваат непроверени обвинувања."
+        ),
+    }
+    return templates.get(version_id)
+
+
+def _sq_response_template(version_id: str, target: str) -> Optional[str]:
+    """Conservative Albanian-facing response templates without unsourced claims.
+
+    Mirrors the Macedonian set: North Macedonia's Albanian-language clients
+    should not have to publish in a second language. Returns None for a draft
+    with no reviewed Albanian version, for the same reason as the Macedonian
+    lookup above.
+    """
+    templates = {
+        "holding_statement": (
+            f"Po ndjekim pretendimet e fundit lidhur me {target}. "
+            "Publiku meriton informacion të saktë, prandaj po verifikojmë pretendimet konkrete dhe do të përgjigjemi me fakte, burime dhe data. "
+            "Kërkojmë që çdo deklaratë publike të bazohet në informacione të verifikuara."
+        ),
+        "firm_rebuttal": (
+            f"Pretendimet që po përhapen për {target} nuk guxojnë të paraqiten si fakt pa prova. "
+            "I hedhim poshtë pretendimet e pambështetura dhe i bëjmë thirrje kujtdo që paraqet pretendime faktike t'i mbështesë me dokumente dhe burime të verifikueshme."
+        ),
+        "request_correction": (
+            f"Kërkojmë që burimi ta sqarojë ose ta korrigjojë deklaratën lidhur me {target}. "
+            "Nëse paraqiten pretendime faktike, ato duhet të mbështeten me prova dhe të paraqiten në mënyrë të përgjegjshme."
+        ),
+        "press_qa_answer": (
+            f"Qëndrimi ynë për {target} është se faktet duhet të ndahen qartë nga spekulimet. "
+            "Do t'u referohemi vetëm burimeve, datave dhe dokumenteve që mund të verifikohen."
+        ),
+        "legal_review_hold": (
+            "Meqenëse pretendimet mund të prekin reputacionin dhe çështje juridike, po ruajmë materialin provues dhe do të përgjigjemi pas shqyrtimit juridik. "
+            "Deri atëherë, kërkojmë që akuzat e paverifikuara të mos përsëriten."
         ),
     }
     return templates.get(version_id)

@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from src.api.main import _mk_response_template, _response_draft_version
+from src.api.main import (
+    _mk_response_template,
+    _response_draft_version,
+    _output_language_instruction,
+    _sq_response_template,
+)
+from src.i18n import draft_primary_label, draft_translations
 
 
 # Drafts built from a fixed Macedonian template in _mk_response_template.
@@ -21,8 +27,9 @@ TEMPLATED_VERSIONS = [
 GENERATED_VERSION = "ai_evidence_bound_response"
 
 
-def _draft(version_id: str) -> dict:
+def _draft(version_id: str, language: str = "en") -> dict:
     return _response_draft_version(
+        language=language,
         version_id=version_id,
         tone="test tone",
         use_case="test use case",
@@ -65,3 +72,62 @@ def test_frontend_declares_the_ai_fields_the_backend_returns():
             f"the backend sets {field} but frontend/src/api.ts does not declare it, "
             "so the generated text would be dropped before it reaches the client"
         )
+
+
+@pytest.mark.parametrize("version_id", TEMPLATED_VERSIONS)
+def test_templated_drafts_have_an_albanian_version(version_id):
+    """North Macedonia's Albanian-language clients publish in Albanian."""
+    assert _draft(version_id)["sq_text"], f"{version_id} has no Albanian template"
+
+
+def test_generated_draft_has_no_albanian_text():
+    assert _sq_response_template(GENERATED_VERSION, "Test Target") is None
+    assert _draft(GENERATED_VERSION)["sq_text"] is None
+
+
+def test_albanian_versions_are_distinct_per_draft():
+    texts = [_sq_response_template(version, "Test Target") for version in TEMPLATED_VERSIONS]
+    assert len(set(texts)) == len(texts), "two drafts share one Albanian text"
+
+
+@pytest.mark.parametrize("version_id", TEMPLATED_VERSIONS)
+def test_macedonian_and_albanian_texts_differ(version_id):
+    draft = _draft(version_id)
+    assert draft["mk_text"] != draft["sq_text"]
+
+
+def test_a_draft_defaults_to_english():
+    assert _draft("holding_statement")["language"] == "en"
+
+
+def test_a_generated_draft_records_the_language_it_was_written_in():
+    """The AI draft is generated in the client's language, not English."""
+    draft = _draft(GENERATED_VERSION, language="sq")
+    assert draft["language"] == "sq"
+    assert draft_primary_label(draft) == "Albanian draft"
+
+
+def test_exports_label_the_primary_draft_by_its_own_language():
+    english = _draft("holding_statement")
+    assert draft_primary_label(english) == "English draft"
+    labels = [label for label, _ in draft_translations(english)]
+    assert labels == ["Macedonian working draft", "Albanian working draft"]
+
+
+def test_exports_do_not_repeat_the_primary_language_as_a_translation():
+    albanian = _draft("holding_statement", language="sq")
+    labels = [label for label, _ in draft_translations(albanian)]
+    assert labels == ["Macedonian working draft"]
+
+
+@pytest.mark.parametrize(
+    "code,name",
+    [("en", "English"), ("mk", "Macedonian"), ("sq", "Albanian"), ("", "English")],
+)
+def test_generation_asks_for_the_clients_language(code, name):
+    assert f"in {name}" in _output_language_instruction(code)
+
+
+def test_generation_keeps_quotes_in_the_source_language():
+    """Translating a quote would break the exact-substring grounding check."""
+    assert "never translated" in _output_language_instruction("sq")

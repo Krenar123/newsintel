@@ -2386,9 +2386,29 @@ function ResponseStrategyPanel({ pack }: { pack: ResponsePack }) {
   );
 }
 
-function draftBody(draft: ResponseDraft, language: "en" | "mk") {
+const DRAFT_LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "mk", label: "Macedonian" },
+  { code: "sq", label: "Albanian" },
+] as const;
+
+type DraftLanguage = (typeof DRAFT_LANGUAGES)[number]["code"];
+
+function draftLanguageLabel(code: string) {
+  return DRAFT_LANGUAGES.find((item) => item.code === code)?.label || "English";
+}
+
+/** The language the draft is actually written in, which may not be the one asked for. */
+function draftShownLanguage(draft: ResponseDraft, language: DraftLanguage): string {
+  if (language === "mk" && draft.mk_text?.trim()) return "mk";
+  if (language === "sq" && draft.sq_text?.trim()) return "sq";
+  return draft.language || "en";
+}
+
+function draftBody(draft: ResponseDraft, language: DraftLanguage) {
   if (language === "mk" && draft.mk_text?.trim()) return draft.mk_text;
-  return draft.text || draft.mk_text || "";
+  if (language === "sq" && draft.sq_text?.trim()) return draft.sq_text;
+  return draft.text || draft.mk_text || draft.sq_text || "";
 }
 
 function draftTone(status?: string) {
@@ -2464,8 +2484,8 @@ function ResponseDraftVersionList({
   onCopy,
 }: {
   drafts: ResponseDraft[];
-  language: "en" | "mk";
-  onLanguageChange: (language: "en" | "mk") => void;
+  language: DraftLanguage;
+  onLanguageChange: (language: DraftLanguage) => void;
   onStatusChange?: (draft: ResponseDraft, status: string) => void;
   onCopy?: (text: string) => void;
 }) {
@@ -2478,12 +2498,16 @@ function ResponseDraftVersionList({
           <strong>Choose the safest public line from source-backed options.</strong>
         </div>
         <div className="status-row compact-status">
-          <button className={`status-button ${language === "en" ? "is-active" : ""}`} onClick={() => onLanguageChange("en")}>
-            English
-          </button>
-          <button className={`status-button ${language === "mk" ? "is-active" : ""}`} onClick={() => onLanguageChange("mk")}>
-            Macedonian
-          </button>
+          {DRAFT_LANGUAGES.map((item) => (
+            <button
+              className={`status-button ${language === item.code ? "is-active" : ""}`}
+              key={item.code}
+              type="button"
+              onClick={() => onLanguageChange(item.code)}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
       </div>
       <div className="draft-list">
@@ -2497,8 +2521,8 @@ function ResponseDraftVersionList({
                 <Pill tone="gold">{draft.tone}</Pill>
                 {draft.public_readiness ? <Pill>{draft.public_readiness.replaceAll("_", " ")}</Pill> : null}
                 {draft.risk_level ? <Pill>{draft.risk_level}</Pill> : null}
-                {language === "mk" && !draft.mk_text?.trim() ? (
-                  <Pill tone="coral">English only</Pill>
+                {draftShownLanguage(draft, language) !== language ? (
+                  <Pill tone="coral">{draftLanguageLabel(draftShownLanguage(draft, language))} only</Pill>
                 ) : null}
               </div>
               {draft.use_case ? <p className="muted">{draft.use_case}</p> : null}
@@ -3027,9 +3051,10 @@ export function App() {
   const [selectedEntityId, setSelectedEntityId] = useState<number | undefined>();
   const [selectedArticle, setSelectedArticle] = useState<Article | undefined>();
   const [selectedResponsePack, setSelectedResponsePack] = useState<ResponsePack | undefined>();
+  const packClientLanguage = selectedResponsePack?.client.language;
   const [selectedIncident, setSelectedIncident] = useState<Incident | undefined>();
   const [selectedTimeline, setSelectedTimeline] = useState<AttackTimeline | undefined>();
-  const [responseDraftLanguage, setResponseDraftLanguage] = useState<"en" | "mk">("en");
+  const [responseDraftLanguage, setResponseDraftLanguage] = useState<DraftLanguage>("en");
   const [clientChatQuestion, setClientChatQuestion] = useState("What is the latest about me?");
   const [clientChatAnswer, setClientChatAnswer] = useState<ClientChatResponse | undefined>();
   const [clientChatConversationId, setClientChatConversationId] = useState<number | undefined>();
@@ -3214,6 +3239,11 @@ export function App() {
     window.addEventListener(SESSION_EXPIRED_EVENT, endRejectedSession);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, endRejectedSession);
   }, [queryClient]);
+
+  useEffect(() => {
+    const match = DRAFT_LANGUAGES.find((item) => item.code === packClientLanguage);
+    if (match) setResponseDraftLanguage(match.code);
+  }, [packClientLanguage]);
   const workspaceComponents = useMemo<ClientWorkspaceComponents>(() => ({
     Panel,
     Pill,
@@ -4808,7 +4838,7 @@ export function App() {
       strategy.primary_line ? `Primary line: ${strategy.primary_line}` : "",
       strategy.publication_gate ? `Publication gate: ${strategy.publication_gate}` : "",
       firstDraftItem?.status ? `Draft status: ${firstDraftItem.status.replaceAll("_", " ")}` : "",
-      `Language: ${responseDraftLanguage === "mk" ? "Macedonian working draft" : "English"}`,
+      `Language: ${draftLanguageLabel(responseDraftLanguage)}`,
       `Confidence: ${selectedResponsePack.confidence.score ?? "-"} / 100 (${selectedResponsePack.confidence.level || "unknown"})`,
       `Source depth: ${selectedResponsePack.confidence.article_count ?? 0} articles / ${selectedResponsePack.confidence.source_count ?? 0} sources`,
       "",

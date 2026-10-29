@@ -10,6 +10,7 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
+from src.i18n import draft_primary_label, draft_translations
 from reportlab.platypus import (
     HRFlowable,
     ListFlowable,
@@ -216,11 +217,11 @@ class IncidentReportGenerator:
             use_case = str(draft.get("use_case") or "Use only with attached evidence.")
             elements.append(Paragraph(self._safe(f"{tone} - {status}"), self.styles["BodyTextNI"]))
             elements.append(Paragraph(self._safe(f"Readiness: {readiness}; risk: {risk}; use: {use_case}"), self.styles["SmallNI"]))
-            elements.append(Paragraph(self._safe("English draft"), self.styles["SmallNI"]))
+            elements.append(Paragraph(self._safe(draft_primary_label(draft)), self.styles["SmallNI"]))
             elements.append(Paragraph(self._safe(text), self.styles["SmallNI"]))
-            if draft.get("mk_text"):
-                elements.append(Paragraph(self._safe("Macedonian working draft"), self.styles["SmallNI"]))
-                elements.append(Paragraph(self._safe(str(draft.get("mk_text", ""))), self.styles["SmallNI"]))
+            for label, body in draft_translations(draft):
+                elements.append(Paragraph(self._safe(label), self.styles["SmallNI"]))
+                elements.append(Paragraph(self._safe(body), self.styles["SmallNI"]))
             elements.append(Spacer(1, 0.2 * cm))
         return elements
 

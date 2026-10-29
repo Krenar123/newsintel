@@ -10,6 +10,7 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
+from src.i18n import draft_primary_label, draft_translations
 from reportlab.platypus import (
     HRFlowable,
     ListFlowable,
@@ -504,11 +505,11 @@ class BriefingExportGenerator:
             use_case = str(draft.get("use_case") or "Use only with the attached citation and verification trail.")
             elements.append(Paragraph(self._safe(f"{tone} - {status}"), self.styles["BodyNI"]))
             elements.append(Paragraph(self._safe(f"Readiness: {readiness}; risk: {risk}; use: {use_case}"), self.styles["SmallNI"]))
-            elements.append(Paragraph(self._safe("English draft"), self.styles["SmallNI"]))
+            elements.append(Paragraph(self._safe(draft_primary_label(draft)), self.styles["SmallNI"]))
             elements.append(Paragraph(self._safe(str(draft.get("text", ""))), self.styles["SmallNI"]))
-            if draft.get("mk_text"):
-                elements.append(Paragraph(self._safe("Macedonian working draft"), self.styles["SmallNI"]))
-                elements.append(Paragraph(self._safe(str(draft.get("mk_text", ""))), self.styles["SmallNI"]))
+            for label, body in draft_translations(draft):
+                elements.append(Paragraph(self._safe(label), self.styles["SmallNI"]))
+                elements.append(Paragraph(self._safe(body), self.styles["SmallNI"]))
         return elements
 
     def _risk_section(self, risks: list[dict]) -> list:

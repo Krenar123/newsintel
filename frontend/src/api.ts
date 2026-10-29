@@ -1064,6 +1064,7 @@ export type ResponseDraft = {
   tone: string;
   text: string;
   mk_text?: string;
+  sq_text?: string;
   language?: string;
   use_case?: string;
   status?: string;
