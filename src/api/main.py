@@ -195,6 +195,19 @@ async def lifespan(app: FastAPI):
     engine.dispose()
 
 
+# Any localhost port, which Vite needs while its port moves around.
+_DEV_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1):\d+$"
+
+
+def _cors_origin_regex() -> Optional[str]:
+    """Allow loopback origins in development only.
+
+    In production CORS_ORIGINS names the real origins; matching every
+    localhost port there just adds trusted origins nobody asked for.
+    """
+    return None if _IS_PRODUCTION else _DEV_ORIGIN_REGEX
+
+
 def _cors_origins() -> list[str]:
     origins = [
         origin.strip()
@@ -221,7 +234,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins(),
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1):\d+$",
+    allow_origin_regex=_cors_origin_regex(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
