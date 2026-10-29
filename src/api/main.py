@@ -38,6 +38,11 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, case, select, or_, and_, union_all
 
 from config import settings
+from src.intelligence.digest import (
+    build_reader_digest,
+    is_general_reader,
+    story_reach,
+)
 from src.intelligence.response_pack import build_response_pack
 from src.search.client_articles import (
     active_article_filter,
@@ -5723,6 +5728,18 @@ def get_client_daily_brief(
     headline = _client_brief_headline(client, risk_items, matched_articles)
     summary = _client_brief_summary(client, matched_articles, risk_items)
     recommended_actions = _client_brief_actions(client, matched_articles, risk_items)
+    # A general reader gets the plain digest instead of the operator summary.
+    # Both are returned: staff opening the same client still need the analyst view.
+    digest = (
+        build_reader_digest(
+            client=client,
+            articles=matched_articles,
+            watchlist=watchlist,
+            reach=story_reach(db, matched_articles),
+            days=days,
+        )
+        if is_general_reader(client) else None
+    )
     copy_text = _client_brief_copy_text(
         headline=headline,
         summary=summary,
@@ -5741,6 +5758,7 @@ def get_client_daily_brief(
         recommended_actions=recommended_actions,
         matched_articles=[article_to_response(article) for article in matched_articles],
         copy_text=copy_text,
+        digest=digest,
     )
 
 

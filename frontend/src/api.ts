@@ -803,6 +803,25 @@ export type ClientDailyBrief = {
   recommended_actions: string[];
   matched_articles: Article[];
   copy_text: string;
+  /** Plain-language version, present only for general-reader tiers. */
+  digest?: ReaderDigest | null;
+};
+
+export type ReaderDigest = {
+  headline: string;
+  summary: string;
+  note: string;
+  stories: {
+    article_id: number;
+    what_happened: string;
+    who_is_involved: string[];
+    why_you_see_this: string;
+    how_widely_reported: string;
+    confidence: "widely_reported" | "reported_twice" | "reported_once" | "unknown";
+    source_name: string;
+    url: string;
+    published_at?: string | null;
+  }[];
 };
 
 export type ClientChatInput = {
