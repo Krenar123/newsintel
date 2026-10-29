@@ -601,6 +601,7 @@ class ResponsePackResponse(BaseModel):
     generation: dict = Field(default_factory=dict)
     grounding_contract: dict = Field(default_factory=dict)
     attack_analysis: dict = Field(default_factory=dict)
+    precedent: dict = Field(default_factory=dict)
     response_strategy: dict = Field(default_factory=dict)
     recommended_posture: str
     legal_review_flags: list[str]

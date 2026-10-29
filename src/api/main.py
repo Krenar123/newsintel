@@ -108,7 +108,11 @@ from src.processing.entities import (
 from src.processing.entity_registry import EntityRegistry, alias_value
 from src.processing.story_clustering import StoryClusterer
 from src.processing.risk_scoring import PoliticalRiskScorer
-from src.processing.attack_analysis import analyze_attack_text, detect_attack_categories
+from src.processing.attack_analysis import (
+    CATEGORY_TERMS,
+    analyze_attack_text,
+    detect_attack_categories,
+)
 from src.intelligence.grounded_ai import GroundedAI
 from src.intelligence.retrieval import RetrievalDocument, RetrievalOutcome, rank_documents
 from src.logging_config import configure_logging
@@ -6313,7 +6317,7 @@ def get_response_pack(
     article_rows = _articles_for_watchlist_item(db, item, since)[:12]
     risk_item = _risk_item_from_article_rows(db, item, article_rows)
     source_articles = [row[0] for row in article_rows[:8]]
-    pack = _build_response_pack(db, client, item, risk_item, source_articles)
+    pack = _build_response_pack(db, client, item, risk_item, source_articles, since)
 
     return ResponsePackResponse(
         client=client_to_response(client),
@@ -6328,6 +6332,7 @@ def get_response_pack(
         generation=pack["generation"],
         grounding_contract=pack["grounding_contract"],
         attack_analysis=pack["attack_analysis"],
+        precedent=pack["precedent"],
         response_strategy=pack["response_strategy"],
         recommended_posture=pack["recommended_posture"],
         legal_review_flags=pack["legal_review_flags"],
@@ -10174,6 +10179,7 @@ def _build_response_pack(
     item: ClientWatchlistItem,
     risk_item: dict,
     source_articles: list[Article],
+    since: datetime.datetime,
 ) -> dict:
     severity = risk_item.get("severity", "none")
     article_count = risk_item.get("article_count", 0)
@@ -10223,6 +10229,14 @@ def _build_response_pack(
         source_articles=source_articles,
         posture=posture,
     )
+    precedent = _allegation_precedent(
+        db,
+        item,
+        {article.id for article in source_articles},
+        risk_item.get("attack_categories") or {},
+        since,
+    )
+    attack_analysis["historical_context_note"] = precedent["headline"]
     claims_to_verify = _claims_to_verify(item.label, item.notes, source_articles, legal_context)
     claims_to_verify.extend(_claim_matrix_verification_notes(claim_support_matrix))
     if any(item.get("requires_lawyer_review") for item in legal_context):
@@ -10353,6 +10367,7 @@ def _build_response_pack(
         "generation": response_generation.metadata(),
         "grounding_contract": grounding_contract,
         "attack_analysis": attack_analysis,
+        "precedent": precedent,
         "response_strategy": response_strategy,
         "recommended_posture": posture,
         "legal_review_flags": legal_flags,
@@ -10526,9 +10541,9 @@ def _response_attack_analysis(
         "where_it_spread": spread,
         "source_depth": f"{article_count} articles across {source_count} sources.",
         "safest_response_angle": posture,
-        "historical_context_note": (
-            "This pack uses the current database window only. Historical comparison becomes stronger after backfill."
-        ),
+        # Filled in from the precedent search, which is the only thing that
+        # can say whether this has happened before.
+        "historical_context_note": "",
         "top_sources": top_sources,
         "attack_categories": categories,
         "attacker": primary_detail.get("attacker"),
@@ -10675,11 +10690,184 @@ def _legal_review_flags(
     return flags
 
 
+PRECEDENT_LOOKBACK_DAYS = 540
+PRECEDENT_SAMPLE_LIMIT = 400
+PRECEDENT_EXAMPLES = 3
+
+
+def _archive_start(db: Session) -> Optional[datetime.datetime]:
+    """The oldest article held, which bounds any claim that something is new."""
+    return db.query(func.min(func.coalesce(
+        Article.published_at, Article.fetched_at, Article.ingested_at
+    ))).scalar()
+
+
+def _allegation_precedent(
+    db: Session,
+    item: ClientWatchlistItem,
+    current_article_ids: set[int],
+    current_categories: Iterable[str],
+    since: datetime.datetime,
+) -> dict:
+    """Earlier coverage of this target under the same accusation.
+
+    "Has this happened before" changes the response rather than decorating
+    it: a repeat has to stay consistent with what was said last time, because
+    a changed line becomes the story, and a first occurrence has nothing to
+    be consistent with.
+
+    The match is deliberately looser than the current window's attack
+    detection -- same target and the same category language, rather than a
+    named attacker in the same sentence. That detector is tuned for precision
+    on today's story and would report almost no history. The payload says
+    which signal it used and carries links for every episode, so an operator
+    can check in one click rather than trust the count.
+    """
+    categories = [
+        category for category in dict.fromkeys(current_categories)
+        if category in CATEGORY_TERMS
+    ]
+    window_start = since - datetime.timedelta(days=PRECEDENT_LOOKBACK_DAYS)
+    archive_start = _archive_start(db)
+    base = {
+        "lookback_days": PRECEDENT_LOOKBACK_DAYS,
+        "window_start": window_start.date().isoformat(),
+        "archive_starts": archive_start.date().isoformat() if archive_start else None,
+        "signal": "same_target_same_category_language",
+        "basis": (
+            "Articles about this target, before the current window, carrying the "
+            "same accusation category. Weaker than the attack detection on current "
+            "coverage, so read the linked examples before relying on a count."
+        ),
+        "episodes": [],
+    }
+    if not categories:
+        return {
+            **base,
+            "status": "no_allegation",
+            "headline": (
+                "No accusation category was detected in the current coverage, so "
+                "there is nothing to match against earlier reporting."
+            ),
+            "guidance": "Re-check once the coverage names a specific allegation.",
+        }
+
+    rows = _articles_for_watchlist_item(
+        db, item, window_start, limit=PRECEDENT_SAMPLE_LIMIT
+    )
+    wanted = set(categories)
+    buckets: dict[str, list[tuple[Article, Optional[datetime.datetime]]]] = {
+        category: [] for category in categories
+    }
+    for article, _, _ in rows:
+        if article.id in current_article_ids:
+            continue
+        article_date = article.published_at or article.fetched_at or article.ingested_at
+        if article_date and article_date >= since:
+            continue
+        matched = wanted.intersection(
+            detect_attack_categories(f"{article.title or ''} {article.content or ''}")
+        )
+        for category in matched:
+            buckets[category].append((article, article_date))
+
+    now = utc_now()
+    episodes = []
+    for category in categories:
+        entries = buckets[category]
+        if not entries:
+            continue
+        dates = sorted(date for _, date in entries if date)
+        last_seen = dates[-1] if dates else None
+        episodes.append({
+            "category": category,
+            "label": category.replace("_", " "),
+            "article_count": len(entries),
+            "source_count": len({
+                article.source.name for article, _ in entries if article.source
+            }),
+            "first_seen": dates[0].date().isoformat() if dates else None,
+            "last_seen": last_seen.date().isoformat() if last_seen else None,
+            "days_since": (now - last_seen).days if last_seen else None,
+            "examples": [
+                {
+                    "article_id": article.id,
+                    "title": article.title,
+                    "url": article.url,
+                    "source_name": article.source.name if article.source else "Unknown",
+                    "published_at": date.isoformat() if date else None,
+                }
+                for article, date in sorted(
+                    entries, key=lambda row: row[1] or datetime.datetime.min, reverse=True
+                )[:PRECEDENT_EXAMPLES]
+            ],
+        })
+    episodes.sort(key=lambda episode: episode["article_count"], reverse=True)
+
+    labels = ", ".join(category.replace("_", " ") for category in categories)
+    if episodes:
+        top = episodes[0]
+        ago = (
+            f"last seen {top['days_since']} days ago"
+            if top["days_since"] is not None else "with no usable dates"
+        )
+        return {
+            **base,
+            "episodes": episodes,
+            "status": "repeat",
+            "headline": (
+                f"{item.label} has faced {top['label']} coverage before: "
+                f"{top['article_count']} articles across {top['source_count']} sources, {ago}."
+            ),
+            "guidance": (
+                "Read what was said last time before drafting. Consistency with the "
+                "earlier position matters more than the wording of this one, because "
+                "a changed line becomes the story."
+            ),
+        }
+
+    if archive_start is None or archive_start > window_start:
+        held = (
+            f"The archive starts {archive_start.date().isoformat()}, "
+            if archive_start else "The archive is empty, "
+        )
+        return {
+            **base,
+            "status": "not_enough_history",
+            "headline": (
+                f"{held}inside the {PRECEDENT_LOOKBACK_DAYS}-day window, so earlier "
+                f"{labels} coverage cannot be ruled out."
+            ),
+            "guidance": "Treat this as unknown rather than as new.",
+        }
+
+    return {
+        **base,
+        "status": "first_occurrence",
+        "headline": (
+            f"No earlier {labels} coverage of {item.label} in the "
+            f"{PRECEDENT_LOOKBACK_DAYS} days before this window."
+        ),
+        "guidance": (
+            "Nothing to stay consistent with, so this statement sets the record "
+            "the next one will be measured against."
+        ),
+    }
+
+
 def _articles_for_watchlist_item(
     db: Session,
     item: ClientWatchlistItem,
     since: datetime.datetime,
+    limit: int = 100,
 ) -> list[tuple[Article, Optional[float], int]]:
+    """Matched articles, newest first.
+
+    ``limit`` bounds the SQL read and half of it bounds what survives the
+    client-usability filter, which is the shape the dashboard has always had.
+    A precedent search asks for a deeper sample over a much longer window.
+    """
+    kept = max(limit // 2, 1)
     date_column = func.coalesce(
         Article.published_at, Article.fetched_at, Article.ingested_at
     )
@@ -10692,10 +10880,10 @@ def _articles_for_watchlist_item(
             .filter(_active_article_filter())
             .filter(_recent_article_filter(since))
             .order_by(date_column.desc())
-            .limit(100)
+            .limit(limit)
             .all()
         )
-        return _filter_client_article_rows(rows)[:50]
+        return _filter_client_article_rows(rows)[:kept]
 
     if item.source_id:
         rows = (
@@ -10704,10 +10892,10 @@ def _articles_for_watchlist_item(
             .filter(_active_article_filter())
             .filter(_recent_article_filter(since))
             .order_by(date_column.desc())
-            .limit(100)
+            .limit(limit)
             .all()
         )
-        return [(article, None, 1) for article in rows if _is_client_usable_article(article)][:50]
+        return [(article, None, 1) for article in rows if _is_client_usable_article(article)][:kept]
 
     condition = article_text_match(db, [item.value.strip()])
     if condition is None:
@@ -10718,10 +10906,10 @@ def _articles_for_watchlist_item(
         .filter(_recent_article_filter(since))
         .filter(condition)
         .order_by(date_column.desc())
-        .limit(100)
+        .limit(limit)
         .all()
     )
-    return [(article, None, 1) for article in rows if _is_client_usable_article(article)][:50]
+    return [(article, None, 1) for article in rows if _is_client_usable_article(article)][:kept]
 
 
 def _recent_article_filter(since: datetime.datetime):

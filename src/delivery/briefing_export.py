@@ -166,6 +166,7 @@ class BriefingExportGenerator:
         story.extend(self._confidence(payload.get("confidence") or {}))
         story.extend(self._grounding_contract_section(payload.get("grounding_contract") or {}))
         story.extend(self._paragraph_section("Situation Summary", payload.get("situation_summary")))
+        story.extend(self._precedent_section(payload.get("precedent") or {}))
         story.extend(self._paragraph_section("Recommended Posture", payload.get("recommended_posture")))
         story.extend(self._evidence_section(payload.get("evidence_brief") or []))
         story.extend(self._citation_pack_section(payload.get("citation_pack") or []))
@@ -396,6 +397,36 @@ class BriefingExportGenerator:
             Paragraph(title, self.styles["SectionTitle"]),
             self._bullet_list(items or ["No items available."]),
         ]
+
+    def _precedent_section(self, precedent: dict) -> list:
+        """Whether this accusation has been made before, and on what evidence."""
+        elements = [Paragraph("Has This Happened Before", self.styles["SectionTitle"])]
+        if not precedent:
+            elements.append(Paragraph("No precedent search was run.", self.styles["BodyNI"]))
+            return elements
+        elements.append(Paragraph(self._safe(precedent.get("headline") or ""), self.styles["BodyNI"]))
+        if precedent.get("guidance"):
+            elements.append(Paragraph(self._safe(precedent["guidance"]), self.styles["BodyNI"]))
+        for episode in precedent.get("episodes") or []:
+            elements.append(Paragraph(
+                self._safe(
+                    f"{episode.get('label', 'episode')}: {episode.get('article_count', 0)} articles "
+                    f"across {episode.get('source_count', 0)} sources, "
+                    f"{episode.get('first_seen') or 'unknown'} to {episode.get('last_seen') or 'unknown'}."
+                ),
+                self.styles["BodyNI"],
+            ))
+            for example in episode.get("examples") or []:
+                elements.append(Paragraph(
+                    self._safe(
+                        f"{example.get('title') or 'Untitled'} - {example.get('source_name') or 'Unknown'} "
+                        f"({(example.get('published_at') or '')[:10]}) {example.get('url') or ''}"
+                    ),
+                    self.styles["SmallNI"],
+                ))
+        if precedent.get("basis"):
+            elements.append(Paragraph(self._safe(precedent["basis"]), self.styles["SmallNI"]))
+        return elements
 
     def _evidence_section(self, items: list[dict]) -> list:
         elements = [Paragraph("Source-Backed Evidence", self.styles["SectionTitle"])]

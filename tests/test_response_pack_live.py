@@ -94,3 +94,20 @@ def test_every_template_draft_carries_albanian_text(response_pack):
 def test_albanian_text_differs_from_the_macedonian_text(response_pack):
     for draft in response_pack["draft_responses"]:
         assert draft["sq_text"] != draft["mk_text"]
+
+
+def test_the_pack_answers_whether_this_happened_before(response_pack):
+    """An empty archive must say so rather than imply a clean record."""
+    precedent = response_pack["precedent"]
+
+    assert precedent["status"] == "no_allegation"
+    assert precedent["headline"]
+    assert precedent["guidance"]
+
+
+def test_the_history_card_is_filled_from_the_precedent_search(response_pack):
+    """It used to be a fixed string promising a backfill that had happened."""
+    assert (
+        response_pack["attack_analysis"]["historical_context_note"]
+        == response_pack["precedent"]["headline"]
+    )
