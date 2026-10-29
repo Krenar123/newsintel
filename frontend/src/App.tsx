@@ -2247,18 +2247,47 @@ function PartyBriefingStrategyPanel({ briefing }: { briefing: PartyBriefing }) {
 function PressConferenceDrafts({ briefing }: { briefing: PartyBriefing }) {
   const drafts = briefing.draft_outputs || {};
   const generated = drafts.ai_evidence_bound_opening;
+  const clientLanguage = (briefing.client?.language || "en") as DraftLanguage;
+  const [language, setLanguage] = useState<DraftLanguage>(clientLanguage);
+  useEffect(() => setLanguage(clientLanguage), [clientLanguage]);
+
+  // Only the statement and the social post have per-language versions: the
+  // rebuttal and the Q&A are notes to the spokesperson, not text to publish.
+  const translated = drafts.translations?.[language];
   const written = [
-    { label: "Press statement", text: drafts.press_statement },
-    { label: "Short social response", text: drafts.short_social_response },
-    { label: "If attacked", text: drafts.attack_rebuttal },
+    {
+      label: "Press statement",
+      text: (language === "en" ? undefined : translated?.press_statement) || drafts.press_statement,
+      shown: translated?.press_statement && language !== "en" ? language : "en",
+    },
+    {
+      label: "Short social response",
+      text:
+        (language === "en" ? undefined : translated?.short_social_response)
+        || drafts.short_social_response,
+      shown: translated?.short_social_response && language !== "en" ? language : "en",
+    },
   ].filter((item) => item.text?.trim());
   const qaPrep = drafts.qa_prep ?? [];
+  const rebuttal = drafts.attack_rebuttal?.trim();
 
-  if (!written.length && !qaPrep.length && !generated) return null;
+  if (!written.length && !qaPrep.length && !generated && !rebuttal) return null;
 
   return (
     <div className="drawer-section">
       <p className="eyebrow">Press Conference Drafts</p>
+      <div className="status-row compact-status">
+        {DRAFT_LANGUAGES.map((item) => (
+          <button
+            className={`status-button ${language === item.code ? "is-active" : ""}`}
+            key={item.code}
+            type="button"
+            onClick={() => setLanguage(item.code)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
       <div className="draft-list">
         {generated ? (
           <article className="draft-card">
@@ -2276,12 +2305,22 @@ function PressConferenceDrafts({ briefing }: { briefing: PartyBriefing }) {
           <article className="draft-card" key={item.label}>
             <div className="card-meta">
               <Pill tone="gold">{item.label}</Pill>
-              <Pill>English</Pill>
+              <Pill>{draftLanguageLabel(item.shown)}</Pill>
+              {item.shown !== language ? (
+                <Pill tone="coral">{`no ${draftLanguageLabel(language)} version`}</Pill>
+              ) : null}
             </div>
             <p>{item.text}</p>
           </article>
         ))}
       </div>
+      {rebuttal ? (
+        <div className="strategy-block">
+          <strong>If attacked</strong>
+          <p>{rebuttal}</p>
+          <p className="muted">Guidance for whoever speaks, not a statement to publish.</p>
+        </div>
+      ) : null}
       {qaPrep.length ? (
         <div className="strategy-block">
           <strong>Likely questions</strong>

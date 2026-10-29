@@ -11,7 +11,12 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from src.clock import utc_now
-from src.i18n import draft_primary_label, draft_translations
+from src.i18n import (
+    DEFAULT_LANGUAGE,
+    LANGUAGE_NAMES,
+    draft_primary_label,
+    draft_translations,
+)
 from reportlab.platypus import (
     HRFlowable,
     ListFlowable,
@@ -139,6 +144,10 @@ class BriefingExportGenerator:
         story.extend(self._list_section("Claims To Verify Before Speaking", payload.get("claims_to_verify") or []))
         story.extend(self._list_section("Suggested Talking Points", payload.get("suggested_talking_points") or []))
         story.extend(self._list_section("Press Conference Flow", payload.get("press_conference_outline") or []))
+        story.extend(self._party_drafts_section(
+            payload.get("draft_outputs") or {},
+            getattr(client, "language", None) or DEFAULT_LANGUAGE,
+        ))
         story.extend(self._list_section("Do Not Say Unless Verified", payload.get("do_not_say_unless_verified") or []))
         story.extend(self._list_section("Risk Warnings", payload.get("risk_warnings") or []))
         story.extend(self._legal_section(payload.get("legal_context") or []))
@@ -397,6 +406,62 @@ class BriefingExportGenerator:
             Paragraph(title, self.styles["SectionTitle"]),
             self._bullet_list(items or ["No items available."]),
         ]
+
+    def _party_drafts_section(self, drafts: dict, language: str) -> list:
+        """The press-conference drafts, in the client's language first.
+
+        Every other section of this PDF was rendered and these were not, so
+        the drafts a party actually reads out existed only in the API
+        response. The rebuttal and the Q&A are kept under their own heading
+        because they are notes to the spokesperson, not text to publish.
+        """
+        elements = [Paragraph("Press Conference Drafts", self.styles["SectionTitle"])]
+        if not drafts:
+            elements.append(Paragraph("No drafts were generated.", self.styles["BodyNI"]))
+            return elements
+
+        translations = drafts.get("translations") or {}
+        publishable = [
+            ("Press statement", "press_statement"),
+            ("Short social response", "short_social_response"),
+        ]
+        for label, key in publishable:
+            english = drafts.get(key)
+            localised = (translations.get(language) or {}).get(key)
+            if localised and language != DEFAULT_LANGUAGE:
+                elements.append(Paragraph(
+                    self._safe(f"{label} ({LANGUAGE_NAMES.get(language, language)})"),
+                    self.styles["SmallNI"],
+                ))
+                elements.append(Paragraph(self._safe(localised), self.styles["BodyNI"]))
+            if english:
+                elements.append(Paragraph(
+                    self._safe(f"{label} ({LANGUAGE_NAMES[DEFAULT_LANGUAGE]})"),
+                    self.styles["SmallNI"],
+                ))
+                elements.append(Paragraph(self._safe(english), self.styles["BodyNI"]))
+
+        generated = drafts.get("ai_evidence_bound_opening") or {}
+        if generated.get("text"):
+            elements.append(Paragraph(
+                self._safe(
+                    "Evidence-bound opening "
+                    f"({LANGUAGE_NAMES.get(generated.get('language'), 'English')}, "
+                    f"{(generated.get('status') or 'internal review').replace('_', ' ')})"
+                ),
+                self.styles["SmallNI"],
+            ))
+            elements.append(Paragraph(self._safe(generated["text"]), self.styles["BodyNI"]))
+
+        if drafts.get("attack_rebuttal"):
+            elements.append(Paragraph(
+                "Spokesperson notes, not text to publish", self.styles["SectionTitle"]
+            ))
+            elements.append(Paragraph(self._safe(drafts["attack_rebuttal"]), self.styles["BodyNI"]))
+        for item in drafts.get("qa_prep") or []:
+            elements.append(Paragraph(self._safe(item.get("question") or ""), self.styles["SmallNI"]))
+            elements.append(Paragraph(self._safe(item.get("answer") or ""), self.styles["BodyNI"]))
+        return elements
 
     def _precedent_section(self, precedent: dict) -> list:
         """Whether this accusation has been made before, and on what evidence."""
