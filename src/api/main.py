@@ -17,6 +17,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -2364,7 +2365,11 @@ def get_scheduler_status(
         "stale_minutes": stale_minutes,
         "stale_warning": stale_minutes is None or stale_minutes > interval * 2,
         "start_command": command,
-        "stop_hint": "Stop the scheduler process from Windows Task Manager or PowerShell if needed.",
+        "stop_hint": (
+            "Start or stop the scheduler service through the container manager."
+            if _IS_PRODUCTION else
+            "Stop the scheduler process from Task Manager or your shell if needed."
+        ),
         "logs": {
             "stdout": str(root / "data" / "scheduler.out.log"),
             "stderr": str(root / "data" / "scheduler.err.log"),
@@ -2459,6 +2464,9 @@ def start_scheduler(
     _: User = Depends(require_admin),
 ):
     """Start the local scheduler process and record a PID file."""
+    blocked = _scheduler_control_error()
+    if blocked:
+        raise HTTPException(status_code=409, detail=blocked)
     current = _scheduler_process_status()
     if current["running"]:
         return {"status": "already_running", **current}
@@ -2503,6 +2511,9 @@ def stop_scheduler(
     _: User = Depends(require_admin),
 ):
     """Stop the scheduler process recorded in the local PID file."""
+    blocked = _scheduler_control_error()
+    if blocked:
+        raise HTTPException(status_code=409, detail=blocked)
     status = _scheduler_process_status()
     if not status["pid"]:
         return {"status": "not_running", **status}
@@ -7181,18 +7192,64 @@ def _process_running(pid: int) -> bool:
         return False
 
 
+def _read_scheduler_heartbeat() -> Optional[dict]:
+    """The scheduler's own record of itself, shared through the data volume."""
+    heartbeat = _scheduler_heartbeat_file()
+    if not heartbeat.exists():
+        return None
+    try:
+        return json.loads(heartbeat.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _scheduler_runs_here(payload: Optional[dict]) -> bool:
+    """Whether the scheduler's process is one this API process could signal.
+
+    The data directory is shared with the scheduler container, so the pid file
+    can hold a pid from another pid namespace, where it names an unrelated
+    local process. Only act on it when the heartbeat says we are that host.
+    """
+    host = (payload or {}).get("host")
+    return host is None or host == socket.gethostname()
+
+
+def _scheduler_control_error() -> Optional[str]:
+    """Why this process must not start or stop the scheduler itself, if so."""
+    if _IS_PRODUCTION:
+        return (
+            "The production deployment runs the scheduler as its own service. "
+            "Start or stop it through the container manager."
+        )
+    payload = _read_scheduler_heartbeat()
+    if not _scheduler_runs_here(payload):
+        return (
+            f"The scheduler is running on host {payload.get('host')}, not here. "
+            "Signalling its pid from this process would hit an unrelated process."
+        )
+    return None
+
+
 def _scheduler_process_status() -> dict:
     pid_file = _scheduler_pid_file()
+    payload = _read_scheduler_heartbeat()
+    managed_here = _scheduler_runs_here(payload)
     pid = None
     if pid_file.exists():
         try:
             pid = int(pid_file.read_text(encoding="utf-8").strip())
         except ValueError:
             pid = None
-    running = _process_running(pid) if pid else False
-    if pid and not running:
+    running = _process_running(pid) if (pid and managed_here) else False
+    if pid and managed_here and not running:
         pid_file.unlink(missing_ok=True)
-    return {"pid": pid, "running": running, "pid_file": str(pid_file)}
+    return {
+        "pid": pid,
+        "running": running,
+        "host": (payload or {}).get("host"),
+        "managed_here": managed_here,
+        "pid_file": str(pid_file),
+    }
 
 
 def _scheduler_heartbeat_status() -> dict:
@@ -7213,7 +7270,10 @@ def _scheduler_heartbeat_status() -> dict:
             round((datetime.datetime.utcnow() - seen_at).total_seconds() / 60)
             if seen_at else None
         )
-        healthy = age_minutes is not None and age_minutes <= settings.ingestion_interval_minutes * 2
+        # The scheduler reports the interval it actually runs on; this process
+        # may not share its INGESTION_INTERVAL_MINUTES.
+        interval = payload.get("interval_minutes") or settings.ingestion_interval_minutes
+        healthy = age_minutes is not None and age_minutes <= interval * 2
         return {
             "exists": True,
             "path": str(heartbeat),

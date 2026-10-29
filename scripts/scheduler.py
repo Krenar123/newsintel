@@ -22,6 +22,7 @@ import atexit
 import datetime
 import json
 import os
+import socket
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -57,6 +58,7 @@ engine = None
 SessionFactory = None
 COUNTRIES = {}
 SEND_EMAIL = True
+INTERVAL_MINUTES = settings.ingestion_interval_minutes
 INSTANCE_LOCK = None
 
 
@@ -67,6 +69,9 @@ def write_heartbeat(status: str, country_code: str = None, run_id: int = None, e
         "run_id": run_id,
         "updated_at": datetime.datetime.utcnow().isoformat(),
         "email_enabled": SEND_EMAIL,
+        "host": socket.gethostname(),
+        "pid": os.getpid(),
+        "interval_minutes": INTERVAL_MINUTES,
     }
     if error:
         payload["error"] = error
@@ -567,7 +572,7 @@ def job_retrain_model():
 # ── Main: Schedule all jobs ──────────────────────────────────────────
 
 def main():
-    global SEND_EMAIL, INSTANCE_LOCK
+    global SEND_EMAIL, INSTANCE_LOCK, INTERVAL_MINUTES
 
     parser = argparse.ArgumentParser(description="NewsIntel scheduler")
     parser.add_argument("--no-email", action="store_true")
@@ -591,6 +596,7 @@ def main():
     args = parser.parse_args()
 
     SEND_EMAIL = settings.smtp_enabled and not args.no_email
+    INTERVAL_MINUTES = args.interval_minutes
     if not args.run_once:
         INSTANCE_LOCK = ProcessFileLock(settings.base_dir / "data" / "scheduler.lock")
         if not INSTANCE_LOCK.acquire():
