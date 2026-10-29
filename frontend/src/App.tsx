@@ -91,6 +91,7 @@ import {
   User,
   UserInput,
   WatchlistItemInput,
+  SESSION_EXPIRED_EVENT,
   api,
 } from "./api";
 import {
@@ -3184,6 +3185,14 @@ export function App() {
   const [savedSearchStatus, setSavedSearchStatus] = useState("");
   const [attackReviewStatus, setAttackReviewStatus] = useState("");
   const queryClient = useQueryClient();
+  useEffect(() => {
+    function endRejectedSession() {
+      setCurrentUser(undefined);
+      queryClient.clear();
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, endRejectedSession);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, endRejectedSession);
+  }, [queryClient]);
   const workspaceComponents = useMemo<ClientWorkspaceComponents>(() => ({
     Panel,
     Pill,
@@ -3200,7 +3209,11 @@ export function App() {
   const clientPageDataEnabled = currentUser?.role === "client" || (staffAccess && view === "clients");
 
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 60_000 });
-  const countries = useQuery({ queryKey: ["countries"], queryFn: api.countries });
+  const countries = useQuery({
+    queryKey: ["countries"],
+    queryFn: api.countries,
+    enabled: Boolean(currentUser),
+  });
   const articles = useQuery({
     queryKey: [
       "articles",

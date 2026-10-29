@@ -181,11 +181,18 @@ def _cors_origins() -> list[str]:
     return origins or ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 
+_IS_PRODUCTION = str(settings.app_env).lower() in {"production", "prod"}
+
 app = FastAPI(
     title="NewsIntel API",
     description="Country-level news intelligence platform",
     version="1.0.0",
     lifespan=lifespan,
+    # The schema and docs UIs cannot take an auth dependency, so they would
+    # publish the full API surface anonymously. Serve them outside production.
+    openapi_url=None if _IS_PRODUCTION else "/openapi.json",
+    docs_url=None if _IS_PRODUCTION else "/docs",
+    redoc_url=None if _IS_PRODUCTION else "/redoc",
 )
 
 app.add_middleware(
@@ -215,10 +222,7 @@ async def add_security_headers(request: Request, call_next):
         if request.url.path.startswith("/api/v1/auth/")
         else "private, no-cache"
     )
-    if (
-        str(settings.app_env).lower() in {"production", "prod"}
-        and request.url.scheme == "https"
-    ):
+    if _IS_PRODUCTION and request.url.scheme == "https":
         response.headers["Strict-Transport-Security"] = (
             "max-age=31536000; includeSubDomains"
         )
@@ -793,6 +797,7 @@ def list_articles(
     limit: int = Query(default=20, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """List and search articles with filters."""
     search = SearchEngine(db)
@@ -825,7 +830,11 @@ def list_articles(
 
 
 @app.get("/api/v1/articles/{article_id}", response_model=ArticleResponse)
-def get_article(article_id: int, db: Session = Depends(get_db)):
+def get_article(
+    article_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
     """Get a single article with full details."""
     article = db.query(Article).get(article_id)
     if not article:
@@ -922,6 +931,7 @@ def list_entities(
     entity_type: Optional[str] = None,
     limit: int = Query(default=20, le=100),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Search entities by name."""
     search = SearchEngine(db)
@@ -938,6 +948,7 @@ def get_entity_articles(
     limit: int = Query(default=20, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Get all articles mentioning a specific entity."""
     search = SearchEngine(db)
@@ -1597,6 +1608,7 @@ def get_related_entities(
     entity_id: int,
     limit: int = Query(default=12, le=50),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Get entities that frequently appear in the same articles."""
     entity = db.query(Entity).get(entity_id)
@@ -1644,6 +1656,7 @@ def get_entity_briefing(
     entity_id: int,
     days: int = Query(default=90, le=365),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Entity dossier briefing with timeline, source coverage, evidence, and copy text."""
     entity = db.query(Entity).get(entity_id)
@@ -1815,6 +1828,7 @@ def get_trends(
     country_code: Optional[str] = None,
     limit: int = Query(default=20, le=50),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Get trending entities."""
     search = SearchEngine(db)
@@ -1834,6 +1848,7 @@ def get_topic_briefing(
     days: int = Query(default=90, le=365),
     country_code: Optional[str] = "mk",
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Research view for a topic across dates, sources, entities, and evidence."""
     date_to = datetime.datetime.utcnow()
@@ -1959,6 +1974,7 @@ def get_categories(
     days: int = Query(default=7, le=90),
     country_code: Optional[str] = None,
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Get article counts per category."""
     search = SearchEngine(db)
@@ -1973,6 +1989,7 @@ def get_narratives(
     client_id: Optional[int] = None,
     limit: int = Query(default=12, le=50),
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     """Detect high-level political narratives across articles/posts."""
     since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
@@ -1989,6 +2006,7 @@ def get_narratives(
         query = query.filter(Source.country_code == country_code)
 
     if client_id:
+        _authorize_client_access(user, client_id)
         client = _get_client_or_404(db, client_id)
         watchlist = _dedupe_watchlist_items(
             db.query(ClientWatchlistItem)
@@ -2057,6 +2075,7 @@ def list_story_clusters(
     status: Optional[str] = None,
     limit: int = Query(default=20, le=100),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """List same-story clusters with cross-source validation signals."""
     since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
@@ -2088,6 +2107,7 @@ def list_story_spread(
     country_code: str = "mk",
     limit: int = Query(default=12, le=50),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Rank stories by original-source spread and aggregator amplification."""
     since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
@@ -2147,6 +2167,7 @@ def get_political_risk(
     country_code: str = "mk",
     days: int = Query(default=7, le=90),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Country-wide political/media risk score."""
     result = PoliticalRiskScorer(db).country_risk(country_code=country_code, days=days)
@@ -2167,6 +2188,7 @@ def get_daily_intelligence_brief(
     country_code: str = "mk",
     days: int = Query(default=1, le=30),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """One-page daily intelligence brief for dashboards, email, and PDF."""
     since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
@@ -4225,6 +4247,7 @@ def get_daily_timeline(
     category: Optional[str] = None,
     entity_id: Optional[int] = None,
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Daily article counts by published, fetched, or ingested date."""
     since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
@@ -4277,6 +4300,7 @@ def get_source_stats(
     days: int = Query(default=90, le=365),
     country_code: Optional[str] = None,
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """Get source coverage, processing, and recency metrics."""
     since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
@@ -4365,6 +4389,7 @@ def generate_report(
     request: ReportRequest,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    _: User = Depends(require_staff),
 ):
     """Generate a news briefing report."""
     config = ReportConfig(
@@ -4403,11 +4428,16 @@ def generate_report(
 
 
 @app.get("/api/v1/reports/{report_id}/download")
-def download_report(report_id: int, db: Session = Depends(get_db)):
+def download_report(
+    report_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     """Download a generated report PDF."""
     report = db.query(Report).get(report_id)
     if not report or not report.file_path:
         raise HTTPException(status_code=404, detail="Report not found")
+    _authorize_report_access(user, report)
 
     filepath = Path(report.file_path)
     if not filepath.exists():
@@ -4441,7 +4471,7 @@ def list_reports(
     if client_id:
         reports = [
             report for report in reports
-            if (report.categories_filter or {}).get("client_id") == client_id
+            if _report_client_id(report) == client_id
         ]
     elif user.role not in (UserRole.ADMIN, UserRole.ANALYST):
         reports = []
@@ -4973,7 +5003,9 @@ def trigger_processing(
 # ── Routes: Countries ────────────────────────────────────────────────
 
 @app.get("/api/v1/countries", response_model=list[CountryResponse])
-def list_countries():
+def list_countries(
+    _: User = Depends(get_current_user),
+):
     """List all configured countries."""
     countries = []
     for config_file in settings.countries_dir.glob("*.yaml"):
@@ -6857,8 +6889,10 @@ def get_unread_notifications(
     user_email: str,
     limit: int = Query(default=50, le=100),
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     """Get unread in-app notifications for a user."""
+    _authorize_alert_email(user, user_email)
     notifications = (
         db.query(AlertNotification)
         .join(Alert)
@@ -6884,11 +6918,19 @@ def get_unread_notifications(
 
 
 @app.post("/api/v1/notifications/{notification_id}/read")
-def mark_notification_read(notification_id: int, db: Session = Depends(get_db)):
+def mark_notification_read(
+    notification_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     """Mark a notification as read."""
     notification = db.query(AlertNotification).get(notification_id)
     if not notification:
         raise HTTPException(status_code=404, detail="Notification not found")
+    alert = db.query(Alert).get(notification.alert_id)
+    if not alert:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    _authorize_alert_email(user, alert.user_email)
     notification.is_read = True
     db.commit()
     return {"status": "read"}
@@ -6901,6 +6943,7 @@ def get_entity_sentiment(
     entity_id: int,
     days: int = Query(default=30, le=365),
     db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
 ):
     """
     Get sentiment analysis for an entity over time.
@@ -7023,6 +7066,24 @@ def _authorize_client_access(user: User, client_id: int):
     if user.role == UserRole.CLIENT and user.client_id == client_id:
         return
     raise HTTPException(status_code=403, detail="Client access denied")
+
+
+def _report_client_id(report: Report) -> Optional[int]:
+    """Owning client recorded on a report, when it was generated for one."""
+    return (report.categories_filter or {}).get("client_id")
+
+
+def _authorize_report_access(user: User, report: Report):
+    """Apply the same ownership rule the report listing uses."""
+    if user.role in (UserRole.ADMIN, UserRole.ANALYST):
+        return
+    if (
+        user.role == UserRole.CLIENT
+        and user.client_id is not None
+        and _report_client_id(report) == user.client_id
+    ):
+        return
+    raise HTTPException(status_code=403, detail="Report access denied")
 
 
 def _get_chat_conversation_or_404(

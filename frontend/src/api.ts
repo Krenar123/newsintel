@@ -1709,11 +1709,27 @@ export type IntelligenceQA = {
   };
 };
 
+/** Fired when the stored session is rejected, so the app can re-prompt for login. */
+export const SESSION_EXPIRED_EVENT = "newsintel:session-expired";
+
+export class UnauthorizedError extends Error {
+  constructor(path: string) {
+    super(`401 Unauthorized: ${path}`);
+    this.name = "UnauthorizedError";
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = localStorage.getItem("newsintel_token");
   const headers = new Headers(init?.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (response.status === 401 && token) {
+    localStorage.removeItem("newsintel_token");
+    localStorage.removeItem("newsintel_user");
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    throw new UnauthorizedError(path);
+  }
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`);
   }

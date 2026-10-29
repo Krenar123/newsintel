@@ -114,13 +114,20 @@ sources:
 
 ## API Endpoints
 
+All endpoints require a bearer token except `POST /api/v1/auth/login`,
+`POST /api/v1/auth/logout`, and `GET /health`. Obtain a token from the login
+endpoint and send it as `Authorization: Bearer <token>`. Admin-only and
+staff-only routes are enforced on top of that, and client-scoped resources are
+further restricted to the caller's own client. The interactive docs
+(`/docs`, `/redoc`, `/openapi.json`) are disabled when `APP_ENV=production`.
+
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/v1/articles` | List articles (filterable) |
 | GET | `/api/v1/articles/{id}` | Article detail with summary |
 | GET | `/api/v1/entities` | List all extracted entities |
 | GET | `/api/v1/entities/{id}/articles` | All articles mentioning entity |
-| GET | `/api/v1/search?q=...` | Full-text search |
+| GET | `/api/v1/articles?q=...` | Full-text search |
 | GET | `/api/v1/categories` | Articles grouped by category |
 | GET | `/api/v1/trends` | Trending entities/topics |
 | POST | `/api/v1/reports/generate` | Generate PDF briefing |
