@@ -131,3 +131,20 @@ def test_generation_asks_for_the_clients_language(code, name):
 def test_generation_keeps_quotes_in_the_source_language():
     """Translating a quote would break the exact-substring grounding check."""
     assert "never translated" in _output_language_instruction("sq")
+
+
+def test_the_party_briefing_declares_its_generated_opening():
+    """It is built from AI output, so the UI types must know it exists."""
+    api_types = Path(__file__).resolve().parents[1] / "frontend" / "src" / "api.ts"
+    assert "ai_evidence_bound_opening" in api_types.read_text(encoding="utf-8")
+
+
+def test_the_party_briefing_is_generated_in_the_clients_language():
+    """_build_party_briefing passes client.language to the generator."""
+    source = (
+        Path(__file__).resolve().parents[1] / "src" / "api" / "main.py"
+    ).read_text(encoding="utf-8")
+    opening = source.index('draft_outputs["ai_evidence_bound_opening"]')
+    generation = source.rindex("_grounded_work_product_generation(", 0, opening)
+    call = source[generation:opening]
+    assert "language=client.language" in call

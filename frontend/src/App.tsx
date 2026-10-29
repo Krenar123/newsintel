@@ -2242,6 +2242,62 @@ function PartyBriefingStrategyPanel({ briefing }: { briefing: PartyBriefing }) {
   );
 }
 
+/** The press-conference drafts the API already returns but nothing displayed. */
+function PressConferenceDrafts({ briefing }: { briefing: PartyBriefing }) {
+  const drafts = briefing.draft_outputs || {};
+  const generated = drafts.ai_evidence_bound_opening;
+  const written = [
+    { label: "Press statement", text: drafts.press_statement },
+    { label: "Short social response", text: drafts.short_social_response },
+    { label: "If attacked", text: drafts.attack_rebuttal },
+  ].filter((item) => item.text?.trim());
+  const qaPrep = drafts.qa_prep ?? [];
+
+  if (!written.length && !qaPrep.length && !generated) return null;
+
+  return (
+    <div className="drawer-section">
+      <p className="eyebrow">Press Conference Drafts</p>
+      <div className="draft-list">
+        {generated ? (
+          <article className="draft-card">
+            <div className="card-meta">
+              <Pill tone={draftTone(generated.status)}>
+                {generated.status?.replaceAll("_", " ") || "internal review"}
+              </Pill>
+              <Pill tone="gold">evidence-bound opening</Pill>
+              <Pill>{draftLanguageLabel(generated.language || "en")}</Pill>
+            </div>
+            <p>{generated.text}</p>
+          </article>
+        ) : null}
+        {written.map((item) => (
+          <article className="draft-card" key={item.label}>
+            <div className="card-meta">
+              <Pill tone="gold">{item.label}</Pill>
+              <Pill>English</Pill>
+            </div>
+            <p>{item.text}</p>
+          </article>
+        ))}
+      </div>
+      {qaPrep.length ? (
+        <div className="strategy-block">
+          <strong>Likely questions</strong>
+          <ul className="response-list">
+            {qaPrep.map((item) => (
+              <li key={item.question}>
+                <strong>{item.question}</strong> {item.answer}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+
 function ResponseDecisionGate({ pack }: { pack: ResponsePack }) {
   const sourceCount = pack.confidence.source_count ?? 0;
   const articleCount = pack.confidence.article_count ?? 0;
@@ -5767,6 +5823,7 @@ export function App() {
                         ))}
                       </div>
                     </div>
+                    <PressConferenceDrafts briefing={partyBriefing} />
                   </div>
                 ) : null}
               </Panel>

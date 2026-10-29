@@ -946,6 +946,13 @@ export type PartyBriefing = {
     short_social_response?: string;
     attack_rebuttal?: string;
     qa_prep?: Array<{ question: string; answer: string }>;
+    /** Only present once a grounded AI provider is configured. */
+    ai_evidence_bound_opening?: {
+      text: string;
+      status?: string;
+      grounding_validated?: boolean;
+      language?: string;
+    };
   };
   do_not_say_unless_verified: string[];
   risk_warnings: string[];

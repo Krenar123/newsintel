@@ -6181,6 +6181,7 @@ def generate_party_briefing(
         ),
         citation_pack=citation_pack,
         legal_context=legal_context,
+        language=client.language,
     )
     if party_generation.accepted:
         generated = party_generation.payload
@@ -6193,6 +6194,7 @@ def generate_party_briefing(
             "text": generated["answer"],
             "status": "internal_review",
             "grounding_validated": True,
+            "language": client.language,
         }
         briefing_strategy["ai_recommended_actions"] = generated["suggested_actions"]
 
