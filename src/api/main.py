@@ -38,6 +38,13 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, case, select, or_, and_, union_all
 
 from config import settings
+from src.search.client_articles import (
+    active_article_filter,
+    articles_for_watchlist_item,
+    is_client_usable_article,
+    matching_watchlist_articles,
+    stored_article_quality_reasons,
+)
 from src.intelligence.grounding import (
     assess_briefing_confidence,
     build_citation_pack,
@@ -389,12 +396,8 @@ def article_to_response(article: Article) -> ArticleResponse:
     )
 
 
-def _active_article_filter():
-    return or_(Article.quality_status == None, Article.quality_status != "excluded")
-
-
 def _active_article_query(query):
-    return query.filter(_active_article_filter())
+    return query.filter(active_article_filter())
 
 
 def _entity_to_response(entity: Entity) -> EntityResponse:
@@ -1289,7 +1292,7 @@ def search_quality_report(
     for label, value in sample_queries:
         article_query = db.query(Article.id).join(Source).filter(
             Source.country_code == country_code,
-            _active_article_filter(),
+            active_article_filter(),
         )
         article_condition = article_text_match(db, [value])
         if article_condition is not None:
@@ -1730,13 +1733,13 @@ def get_entity_briefing(
         .join(Article, Article.id == EntityMention.article_id)
         .join(Source, Source.id == Article.source_id)
         .filter(EntityMention.entity_id == entity_id)
-        .filter(_active_article_filter())
+        .filter(active_article_filter())
         .filter(date_column >= since)
         .order_by(date_column.desc())
         .limit(80)
         .all()
     )
-    articles = [article for _, article, _ in rows if _is_client_usable_article(article)]
+    articles = [article for _, article, _ in rows if is_client_usable_article(article)]
     timeline: dict[str, dict] = {}
     source_stats: dict[str, dict] = {}
     sentiment_scores = []
@@ -1923,7 +1926,7 @@ def get_topic_briefing(
         limit=80,
         offset=0,
     ))
-    articles = [article for article in result["articles"] if _is_client_usable_article(article)]
+    articles = [article for article in result["articles"] if is_client_usable_article(article)]
     timeline: dict[str, dict] = {}
     source_stats: dict[str, dict] = {}
     entity_stats: dict[int, dict] = {}
@@ -2059,7 +2062,7 @@ def get_narratives(
     query = (
         db.query(Article)
         .join(Source, Source.id == Article.source_id)
-        .filter(_active_article_filter())
+        .filter(active_article_filter())
         .filter(date_column >= since)
     )
     if country_code:
@@ -2073,7 +2076,7 @@ def get_narratives(
             .filter(ClientWatchlistItem.client_id == client_id)
             .all()
         )
-        articles = _matching_watchlist_articles(
+        articles = matching_watchlist_articles(
             db, client, watchlist, since, limit=500
         )
     else:
@@ -2725,7 +2728,7 @@ def list_client_brief_readiness(
         .options(joinedload(Article.source))
         .join(Source, Source.id == Article.source_id)
         .filter(Source.country_code.in_(countries))
-        .filter(_active_article_filter())
+        .filter(active_article_filter())
         .filter(date_column >= since)
         .order_by(date_column.desc())
         .limit(2000)
@@ -3431,7 +3434,7 @@ def audit_article_quality(
     issues = []
     reason_counts = {}
     for article in query.all():
-        reasons = _stored_article_quality_reasons(article)
+        reasons = stored_article_quality_reasons(article)
         if not reasons:
             continue
         for reason in reasons:
@@ -3512,7 +3515,7 @@ def bulk_exclude_quality_articles(
     now = utc_now()
     articles = db.query(Article).filter(Article.id.in_(article_ids)).all()
     for article in articles:
-        reasons = _stored_article_quality_reasons(article)
+        reasons = stored_article_quality_reasons(article)
         article.quality_status = "excluded"
         article.quality_notes = f"Bulk excluded by article quality audit: {', '.join(reasons)}"
         article.quality_reviewed_at = now
@@ -3524,35 +3527,6 @@ def bulk_exclude_quality_articles(
         "excluded": len(articles),
         "article_ids": article_ids,
     }
-
-
-def _stored_article_quality_reasons(article: Article) -> list[str]:
-    reasons = []
-    url = article.url or ""
-    title = article.title or ""
-    content = article.content or ""
-    source_domain = ""
-    if article.source and article.source.url:
-        source_domain = urlparse(article.source.url).netloc.replace("www.", "")
-
-    reject_reason = ArticleScraper._url_reject_reason(url, source_domain=source_domain)
-    if reject_reason not in {None, "external_domain", "not_in_include_patterns"}:
-        reasons.append(reject_reason)
-    is_rss = (article.ingestion_method or "").lower() == "rss"
-    min_word_count = 15 if is_rss else 40
-    min_unique_words = 8 if is_rss else 25
-    if len(content.split()) < min_word_count:
-        reasons.append("short_content")
-    if ArticleScraper._content_quality_error(
-        title=title,
-        content=content,
-        canonical_url=url,
-        published_at=article.published_at,
-        min_word_count=min_word_count,
-        min_unique_words=min_unique_words,
-    ):
-        reasons.append("content_quality")
-    return sorted(set(reasons))
 
 
 @app.get("/api/v1/admin/intelligence-qa")
@@ -3696,7 +3670,7 @@ def attack_review_queue(
     }
     candidates = []
     for item in watchlist:
-        rows = _articles_for_watchlist_item(db, item, since)[:20]
+        rows = articles_for_watchlist_item(db, item, since)[:20]
         for article, _, _ in rows:
             raw_detail = _attack_detail_for_article(item, article)
             review = review_map.get((item.id, article.id))
@@ -5625,7 +5599,7 @@ def get_client_dashboard(
     )
 
     since = utc_now() - datetime.timedelta(days=days)
-    recent_articles = _matching_watchlist_articles(db, client, watchlist, since, limit=20)
+    recent_articles = matching_watchlist_articles(db, client, watchlist, since, limit=20)
     risk_items = _build_watchlist_risk_items(db, watchlist, since)
     high_risk_count = sum(
         1 for item in risk_items if item["severity"] in ("high", "critical")
@@ -5681,7 +5655,7 @@ def get_client_saved_topics(
     since = utc_now() - datetime.timedelta(days=days)
     rows = []
     for item in topics:
-        article_rows = _articles_for_watchlist_item(db, item, since)
+        article_rows = articles_for_watchlist_item(db, item, since)
         articles = [row[0] for row in article_rows]
         source_names = sorted({
             article.source.name
@@ -5738,7 +5712,7 @@ def get_client_daily_brief(
         .order_by(ClientWatchlistItem.priority.asc())
         .all()
     )
-    matched_articles = _matching_watchlist_articles(db, client, watchlist, since, limit=8)
+    matched_articles = matching_watchlist_articles(db, client, watchlist, since, limit=8)
     risk_items = _build_watchlist_risk_items(db, watchlist, since)
     evidence_brief = build_evidence_brief(matched_articles, limit=5)
     headline = _client_brief_headline(client, risk_items, matched_articles)
@@ -6335,7 +6309,7 @@ def get_response_pack(
         raise HTTPException(status_code=404, detail="Watchlist item not found")
 
     since = utc_now() - datetime.timedelta(days=days)
-    article_rows = _articles_for_watchlist_item(db, item, since)[:12]
+    article_rows = articles_for_watchlist_item(db, item, since)[:12]
     risk_item = _risk_item_from_article_rows(db, item, article_rows)
     source_articles = [row[0] for row in article_rows[:8]]
     pack = _build_response_pack(db, client, item, risk_item, source_articles, since)
@@ -6437,7 +6411,7 @@ def get_attack_timeline(
         raise HTTPException(status_code=404, detail="Watchlist item not found")
 
     since = utc_now() - datetime.timedelta(days=days)
-    rows = _articles_for_watchlist_item(db, item, since)
+    rows = articles_for_watchlist_item(db, item, since)
     review_map = _attack_review_map(
         db,
         [item.id],
@@ -7068,7 +7042,7 @@ def get_entity_sentiment(
             EntityMention.entity_id == entity_id,
             EntityMention.sentiment_score.isnot(None),
             Article.published_at >= since,
-            _active_article_filter(),
+            active_article_filter(),
         )
         .order_by(Article.published_at.desc())
         .all()
@@ -7083,7 +7057,7 @@ def get_entity_sentiment(
             EntityMention.sentiment_score.isnot(None),
             Article.published_at >= previous_start,
             Article.published_at < since,
-            _active_article_filter(),
+            active_article_filter(),
         )
         .all()
     )
@@ -8137,95 +8111,6 @@ def _store_client_dashboard_cache(
     db.commit()
 
 
-def _matching_watchlist_articles(
-    db: Session,
-    client: Client,
-    watchlist: list[ClientWatchlistItem],
-    since: datetime.datetime,
-    limit: int = 20,
-) -> list[Article]:
-    """Find recent articles/posts matching a client's tracked items."""
-    if not watchlist:
-        return []
-
-    date_column = func.coalesce(
-        Article.published_at, Article.fetched_at, Article.ingested_at
-    )
-    recent_condition = (
-        date_column >= since
-        if db.get_bind().dialect.name == "postgresql"
-        else _recent_article_filter(since)
-    )
-    query = (
-        db.query(Article)
-        .join(Source, Source.id == Article.source_id)
-        .filter(Source.country_code == client.country_code)
-        .filter(_active_article_filter())
-        .filter(recent_condition)
-    )
-
-    conditions = []
-    entity_ids = [
-        item.entity_id for item in watchlist
-        if item.entity_id and item.item_type in (
-            WatchlistItemType.ENTITY,
-            WatchlistItemType.OPPONENT,
-        )
-    ]
-    source_ids = [
-        item.source_id for item in watchlist
-        if item.source_id and item.item_type == WatchlistItemType.SOURCE
-    ]
-    keywords = [
-        item.value.strip() for item in watchlist
-        if item.value and item.item_type in (
-            WatchlistItemType.KEYWORD,
-            WatchlistItemType.TOPIC,
-            WatchlistItemType.FACEBOOK_PAGE,
-        )
-    ]
-
-    if entity_ids:
-        mentioned_articles = select(EntityMention.article_id).where(
-            EntityMention.entity_id.in_(entity_ids)
-        )
-        conditions.append(Article.id.in_(mentioned_articles))
-    if source_ids:
-        conditions.append(Article.source_id.in_(source_ids))
-    for keyword in keywords:
-        condition = article_text_match(db, [keyword])
-        if condition is not None:
-            conditions.append(condition)
-
-    if not conditions:
-        return []
-
-    if len(conditions) == 1:
-        query = query.filter(conditions[0])
-    else:
-        # PostgreSQL can choose a very poor plan for OR across entity, source,
-        # and full-text predicates. Resolve each indexed predicate separately.
-        id_queries = [
-            select(Article.id)
-            .join(Source, Source.id == Article.source_id)
-            .filter(Source.country_code == client.country_code)
-            .filter(_active_article_filter())
-            .filter(recent_condition)
-            .filter(condition)
-            for condition in conditions
-        ]
-        matched_ids = union_all(*id_queries).subquery()
-        query = query.filter(Article.id.in_(select(matched_ids.c.id)))
-
-    articles = (
-        query
-        .order_by(date_column.desc())
-        .limit(limit * 2)
-        .all()
-    )
-    return [article for article in articles if _is_client_usable_article(article)][:limit]
-
-
 def _dedupe_watchlist_items(
     items: list[ClientWatchlistItem],
 ) -> list[ClientWatchlistItem]:
@@ -8291,7 +8176,7 @@ def _party_briefing_articles(
         .limit(limit * 2)
         .all()
     )
-    articles = [article for article in articles if _is_client_usable_article(article)][:limit]
+    articles = [article for article in articles if is_client_usable_article(article)][:limit]
     return [(article, _article_average_sentiment(article), 1) for article in articles]
 
 
@@ -8434,7 +8319,7 @@ def _build_client_chat_response(
     clean_question = " ".join(question.strip().split())
     detected_mode = _client_chat_mode(clean_question, mode)
     retrieval_question = _chat_retrieval_query(clean_question, conversation_history)
-    base_articles = _matching_watchlist_articles(db, client, watchlist, since, limit=120)
+    base_articles = matching_watchlist_articles(db, client, watchlist, since, limit=120)
     candidate_articles = list(base_articles)
 
     if allow_wider_context:
@@ -8839,14 +8724,14 @@ def _search_articles_for_question(
         db.query(Article)
         .join(Source, Source.id == Article.source_id)
         .filter(Source.country_code == country_code)
-        .filter(_active_article_filter())
+        .filter(active_article_filter())
         .filter(date_column >= since)
         .filter(condition)
         .order_by(date_column.desc())
         .limit(limit * 2)
         .all()
     )
-    return [article for article in rows if _is_client_usable_article(article)][:limit]
+    return [article for article in rows if is_client_usable_article(article)][:limit]
 
 
 def _article_source_counts(articles: list[Article]) -> list[dict]:
@@ -9317,7 +9202,7 @@ def _build_watchlist_risk_items(
     """Build first-pass risk signals for tracked entities/keywords."""
     risk_items: list[dict] = []
     article_rows_by_item = {
-        item.id: _articles_for_watchlist_item(db, item, since)
+        item.id: articles_for_watchlist_item(db, item, since)
         for item in watchlist
     }
     review_map = _attack_review_map(
@@ -9943,7 +9828,7 @@ def _allegation_precedent(
             "guidance": "Re-check once the coverage names a specific allegation.",
         }
 
-    rows = _articles_for_watchlist_item(
+    rows = articles_for_watchlist_item(
         db, item, window_start, limit=PRECEDENT_SAMPLE_LIMIT
     )
     wanted = set(categories)
@@ -10044,94 +9929,6 @@ def _allegation_precedent(
             "the next one will be measured against."
         ),
     }
-
-
-def _articles_for_watchlist_item(
-    db: Session,
-    item: ClientWatchlistItem,
-    since: datetime.datetime,
-    limit: int = 100,
-) -> list[tuple[Article, Optional[float], int]]:
-    """Matched articles, newest first.
-
-    ``limit`` bounds the SQL read and half of it bounds what survives the
-    client-usability filter, which is the shape the dashboard has always had.
-    A precedent search asks for a deeper sample over a much longer window.
-    """
-    kept = max(limit // 2, 1)
-    date_column = func.coalesce(
-        Article.published_at, Article.fetched_at, Article.ingested_at
-    )
-
-    if item.entity_id:
-        rows = (
-            db.query(Article, EntityMention.sentiment_score, EntityMention.mention_count)
-            .join(EntityMention, EntityMention.article_id == Article.id)
-            .filter(EntityMention.entity_id == item.entity_id)
-            .filter(_active_article_filter())
-            .filter(_recent_article_filter(since))
-            .order_by(date_column.desc())
-            .limit(limit)
-            .all()
-        )
-        return _filter_client_article_rows(rows)[:kept]
-
-    if item.source_id:
-        rows = (
-            db.query(Article)
-            .filter(Article.source_id == item.source_id)
-            .filter(_active_article_filter())
-            .filter(_recent_article_filter(since))
-            .order_by(date_column.desc())
-            .limit(limit)
-            .all()
-        )
-        return [(article, None, 1) for article in rows if _is_client_usable_article(article)][:kept]
-
-    condition = article_text_match(db, [item.value.strip()])
-    if condition is None:
-        return []
-    rows = (
-        db.query(Article)
-        .filter(_active_article_filter())
-        .filter(_recent_article_filter(since))
-        .filter(condition)
-        .order_by(date_column.desc())
-        .limit(limit)
-        .all()
-    )
-    return [(article, None, 1) for article in rows if _is_client_usable_article(article)][:kept]
-
-
-def _recent_article_filter(since: datetime.datetime):
-    """Use indexed date columns instead of filtering through SQL COALESCE."""
-    return or_(
-        Article.published_at >= since,
-        and_(
-            Article.published_at.is_(None),
-            Article.fetched_at >= since,
-        ),
-        and_(
-            Article.published_at.is_(None),
-            Article.fetched_at.is_(None),
-            Article.ingested_at >= since,
-        ),
-    )
-
-
-def _filter_client_article_rows(
-    rows: list[tuple[Article, Optional[float], int]]
-) -> list[tuple[Article, Optional[float], int]]:
-    return [row for row in rows if _is_client_usable_article(row[0])]
-
-
-def _is_client_usable_article(article: Article) -> bool:
-    """Keep non-article scraper pages out of client-facing packs and briefings."""
-    if (article.quality_status or "active") == "excluded":
-        return False
-    if article.ingestion_method != "scrape":
-        return True
-    return not _stored_article_quality_reasons(article)
 
 
 def _contains_attack_language(text_value: str) -> bool:
