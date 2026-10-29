@@ -2,13 +2,13 @@
 """Seed starter legal research leads for Macedonian political communications."""
 
 import argparse
-import datetime
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.clock import utc_now
 from src.models.database import (
     LegalDocument,
     LegalSourceStatus,
@@ -343,13 +343,13 @@ def main():
                         "reference_text", "article_refs", "confidence_score", "notes",
                     ):
                         setattr(existing, field, reference[field])
-                    existing.date_accessed = datetime.datetime.utcnow()
+                    existing.date_accessed = utc_now()
                 skipped += 1
                 continue
             if args.apply:
                 db.add(LegalDocument(
                     **reference,
-                    date_accessed=datetime.datetime.utcnow(),
+                    date_accessed=utc_now(),
                 ))
             created += 1
         if args.apply:

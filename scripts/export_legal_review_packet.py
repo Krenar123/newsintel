@@ -2,7 +2,6 @@
 """Export a traceable handoff packet for qualified Macedonian legal counsel."""
 
 import argparse
-import datetime
 import json
 import sys
 from pathlib import Path
@@ -10,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.clock import utc_now
 from src.models.database import (
     LegalDocument,
     LegalReviewAssignment,
@@ -25,7 +25,7 @@ def main() -> int:
     parser.add_argument("--output-dir", default="reports/legal-review")
     args = parser.parse_args()
 
-    generated_at = datetime.datetime.utcnow().replace(microsecond=0)
+    generated_at = utc_now().replace(microsecond=0)
     stamp = generated_at.strftime("%Y%m%d_%H%M%S")
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)

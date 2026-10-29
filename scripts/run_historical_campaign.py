@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from config import settings
+from src.clock import utc_now
 
 
 def main() -> int:
@@ -92,7 +93,7 @@ def main() -> int:
             "mode": mode.lower().replace(" ", "_"),
             "status": status,
             "return_code": result.returncode,
-            "recorded_at": dt.datetime.utcnow().isoformat() + "Z",
+            "recorded_at": utc_now().isoformat() + "Z",
         })
         if result.returncode:
             failures += 1

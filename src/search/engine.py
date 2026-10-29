@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc, and_, or_, select
 
+from src.clock import utc_now
 from src.models.database import (
     Article, Summary, Entity, EntityMention, ArticleCategory, Source,
     SummaryType, EntityType, EntityStatus,
@@ -263,7 +264,7 @@ class SearchEngine:
         Compares mention frequency in the last N days vs. the
         preceding N days to find entities with rising coverage.
         """
-        now = datetime.datetime.utcnow()
+        now = utc_now()
         recent_start = now - datetime.timedelta(days=days)
         previous_start = recent_start - datetime.timedelta(days=days)
 
@@ -358,7 +359,7 @@ class SearchEngine:
         country_code: Optional[str] = None,
     ) -> list[dict]:
         """Get article counts per category for the given period."""
-        since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+        since = utc_now() - datetime.timedelta(days=days)
 
         query = (
             self.session.query(

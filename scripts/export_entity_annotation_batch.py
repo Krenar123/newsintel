@@ -2,7 +2,6 @@
 """Export a deterministic, article-level entity annotation batch from the DB."""
 
 import argparse
-import datetime
 import hashlib
 import json
 import random
@@ -14,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from config import settings
+from src.clock import utc_now
 from src.models.database import (
     Article,
     Entity,
@@ -122,7 +122,7 @@ def main() -> int:
             ROOT
             / "data"
             / "entity_annotations"
-            / f"entity_batch_{datetime.datetime.utcnow():%Y%m%d_%H%M%S}.jsonl"
+            / f"entity_batch_{utc_now():%Y%m%d_%H%M%S}.jsonl"
         )
         output.parent.mkdir(parents=True, exist_ok=True)
         with output.open("w", encoding="utf-8", newline="\n") as handle:

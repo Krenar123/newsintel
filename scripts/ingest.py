@@ -16,13 +16,13 @@ Can also be run on a cron schedule:
 import sys
 import argparse
 import atexit
-import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import yaml
 from config import settings
+from src.clock import utc_now
 from src.models.database import (
     get_engine, get_session_factory, create_all_tables,
     FacebookPageMonitor, IngestionRun, IngestionSourceStat,
@@ -241,7 +241,7 @@ def main():
         fetcher.close()
 
         run.status = "completed"
-        run.finished_at = datetime.datetime.utcnow()
+        run.finished_at = utc_now()
         run.total_raw = total_stats["total"]
         run.total_new = total_stats["new"]
         run.total_duplicate = total_stats["duplicate"]

@@ -8,6 +8,7 @@ from difflib import SequenceMatcher
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
+from src.clock import utc_now
 from src.models.database import (
     Article,
     Source,
@@ -43,7 +44,7 @@ class StoryClusterer:
         days: int = 14,
         limit: int = 1000,
     ) -> dict:
-        since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+        since = utc_now() - datetime.timedelta(days=days)
         articles = (
             self.session.query(Article)
             .join(Source, Source.id == Article.source_id)

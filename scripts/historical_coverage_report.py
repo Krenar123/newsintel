@@ -2,7 +2,6 @@
 """Report year-by-year stored coverage for configured political subjects."""
 
 import argparse
-import datetime
 import json
 import sys
 from pathlib import Path
@@ -13,6 +12,7 @@ from sqlalchemy import extract, func, or_
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.clock import utc_now
 from src.models.database import Article, create_all_tables, get_engine, get_session_factory
 from src.search.predicates import article_text_match
 
@@ -23,7 +23,7 @@ def main() -> int:
         "--config",
         default="config/historical/north_macedonia.yaml",
     )
-    parser.add_argument("--to-year", type=int, default=datetime.datetime.utcnow().year)
+    parser.add_argument("--to-year", type=int, default=utc_now().year)
     parser.add_argument("--minimum-per-year", type=int, default=10)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()

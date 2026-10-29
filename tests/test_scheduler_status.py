@@ -7,6 +7,7 @@ import socket
 import pytest
 
 from config import settings
+from src.clock import utc_now
 from src.api import main
 
 
@@ -23,7 +24,7 @@ def data_dir(tmp_path, monkeypatch):
 
 
 def _write_heartbeat(data_dir, host, minutes_ago=0, interval=None):
-    seen = datetime.datetime.utcnow() - datetime.timedelta(minutes=minutes_ago)
+    seen = utc_now() - datetime.timedelta(minutes=minutes_ago)
     payload = {"status": "idle", "updated_at": seen.isoformat(), "pid": 4242}
     if host is not None:
         payload["host"] = host

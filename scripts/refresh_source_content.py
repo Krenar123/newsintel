@@ -9,7 +9,6 @@ Apply and rebuild derived NLP rows:
 """
 
 import argparse
-import datetime
 import sys
 from pathlib import Path
 
@@ -19,6 +18,7 @@ from sqlalchemy import func
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.clock import utc_now
 from src.ingestion.rss_fetcher import RawArticle
 from src.ingestion.scraper import ArticleScraper
 from src.models.database import (
@@ -170,7 +170,7 @@ def main() -> int:
             article.quality_status = "active"
             article.quality_notes = (
                 f"Content refreshed from source selectors at "
-                f"{datetime.datetime.utcnow().isoformat()}Z"
+                f"{utc_now().isoformat()}Z"
             )
             changed_articles.append(article)
 

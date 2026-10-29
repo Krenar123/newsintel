@@ -14,6 +14,7 @@ import httpx
 from dateutil import parser as dateparser
 import structlog
 
+from src.clock import utc_now
 from src.ingestion.rss_fetcher import RawArticle
 
 logger = structlog.get_logger()
@@ -129,7 +130,7 @@ class FacebookPageFetcher:
             return []
 
         payload = response.json()
-        fetched_at = datetime.datetime.utcnow()
+        fetched_at = utc_now()
         return [
             article
             for post in payload.get("data", [])

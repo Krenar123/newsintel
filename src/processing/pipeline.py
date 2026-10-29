@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 import structlog
 
+from src.clock import utc_now
 from src.models.database import (
     Article, Summary, Entity, EntityMention, ArticleCategory,
     Source, SummaryType, EntityType,
@@ -294,7 +295,7 @@ class ProcessingPipeline:
 
             # Update entity stats
             entity.total_mentions += extracted.mention_count
-            entity.last_seen_at = datetime.datetime.utcnow()
+            entity.last_seen_at = utc_now()
 
             # 4. Score sentiment for this entity's context
             if extracted.context_snippets:

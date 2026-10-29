@@ -33,6 +33,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from config import settings
+from src.clock import utc_now
 from src.models.database import (
     get_engine, get_session_factory, Subscription, SubscriptionFrequency,
     FacebookPageMonitor, IngestionRun, IngestionSourceStat, create_all_tables,
@@ -67,7 +68,7 @@ def write_heartbeat(status: str, country_code: str = None, run_id: int = None, e
         "status": status,
         "country_code": country_code,
         "run_id": run_id,
-        "updated_at": datetime.datetime.utcnow().isoformat(),
+        "updated_at": utc_now().isoformat(),
         "email_enabled": SEND_EMAIL,
         "host": socket.gethostname(),
         "pid": os.getpid(),
@@ -116,7 +117,7 @@ def _recover_interrupted_runs():
         )
         if not runs:
             return
-        now = datetime.datetime.utcnow()
+        now = utc_now()
         for run in runs:
             run.status = "interrupted"
             run.finished_at = now
@@ -310,7 +311,7 @@ def job_ingest_and_process(country_code: str = None):
                 clusters=cluster_stats["clusters_created"],
             )
             run.status = "completed"
-            run.finished_at = datetime.datetime.utcnow()
+            run.finished_at = utc_now()
             run.total_raw = ingest_stats["total"]
             run.total_new = ingest_stats["new"]
             run.total_duplicate = ingest_stats["duplicate"]
@@ -327,7 +328,7 @@ def job_ingest_and_process(country_code: str = None):
         except Exception as e:
             session.rollback()
             run.status = "failed"
-            run.finished_at = datetime.datetime.utcnow()
+            run.finished_at = utc_now()
             run.notes = str(e)
             session.commit()
             logger.error(
@@ -493,9 +494,9 @@ def job_send_reports(frequency: str):
             config = ReportConfig(
                 country_name=country_name,
                 country_code=country_code,
-                date_to=datetime.datetime.utcnow(),
+                date_to=utc_now(),
                 date_from=(
-                    datetime.datetime.utcnow() - datetime.timedelta(days=days)
+                    utc_now() - datetime.timedelta(days=days)
                 ),
             )
 
@@ -537,7 +538,7 @@ def job_send_reports(frequency: str):
 
             # Update last_sent_at
             for sub in country_subs:
-                sub.last_sent_at = datetime.datetime.utcnow()
+                sub.last_sent_at = utc_now()
             session.commit()
 
             logger.info(

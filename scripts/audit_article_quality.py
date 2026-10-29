@@ -2,7 +2,6 @@
 """Report likely non-article pages already stored in the database."""
 
 import argparse
-import datetime
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
@@ -12,6 +11,7 @@ from sqlalchemy import func
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.clock import utc_now
 from src.ingestion.scraper import ArticleScraper
 from src.models.database import (
     Article, ArticleCategory, Entity, EntityMention, Source, StoryCluster,
@@ -126,7 +126,7 @@ def quality_reasons(article: Article) -> list[str]:
 
 
 def exclude_suspect_articles(db, rows: list[tuple[Article, list[str]]]) -> int:
-    now = datetime.datetime.utcnow()
+    now = utc_now()
     count = 0
     for article, reasons in rows:
         article.quality_status = "excluded"

@@ -23,6 +23,7 @@ from bs4 import BeautifulSoup
 from dateutil import parser as dateparser
 import structlog
 
+from src.clock import utc_now
 from src.ingestion.rss_fetcher import RawArticle, normalize_url, _certifi_verify
 
 logger = structlog.get_logger()
@@ -148,7 +149,7 @@ class ArticleScraper:
                 content=result.content,
                 author=result.author,
                 published_at=result.published_at,
-                fetched_at=datetime.datetime.utcnow(),
+                fetched_at=utc_now(),
                 language=source_config.get("language", "en"),
                 source_name=source_config.get("name", ""),
                 source_url=source_config.get("url", ""),

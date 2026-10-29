@@ -2,7 +2,6 @@
 """Create a timestamped database backup for SQLite or PostgreSQL."""
 
 import argparse
-import datetime
 import shutil
 import sqlite3
 import subprocess
@@ -12,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.clock import utc_now
 
 
 def find_postgres_tool(name: str) -> str | None:
@@ -38,7 +38,7 @@ def main() -> int:
     args = parser.parse_args()
 
     output_dir = Path(args.output_dir)
-    stamp = datetime.datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    stamp = utc_now().strftime("%Y%m%d_%H%M%S")
     label = sanitize_label(args.label)
     database_url = settings.database_url
 

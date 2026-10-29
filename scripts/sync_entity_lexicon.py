@@ -2,7 +2,6 @@
 """Approve curated entities and merge their stored aliases into canonical records."""
 
 import argparse
-import datetime
 import sys
 from pathlib import Path
 
@@ -13,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from config import settings
+from src.clock import utc_now
 from src.models.database import (
     Article,
     Entity,
@@ -51,7 +51,7 @@ def _merge(session, source: Entity, target: Entity) -> None:
     source.status = EntityStatus.HIDDEN
     source.total_mentions = 0
     source.review_notes = f"Merged into curated entity #{target.id}: {target.name}"
-    source.reviewed_at = datetime.datetime.utcnow()
+    source.reviewed_at = utc_now()
 
 
 def _refresh_totals(session, entity: Entity) -> None:
@@ -179,7 +179,7 @@ def main() -> int:
                 stats["merged"] += len(merge_sources)
                 continue
 
-            now = datetime.datetime.utcnow()
+            now = utc_now()
             if target is None:
                 target = Entity(
                     name=name,
@@ -255,7 +255,7 @@ def main() -> int:
                     if args.apply:
                         entity.status = EntityStatus.HIDDEN
                         entity.review_notes = "Hidden by exact legacy-noise migration rule."
-                        entity.reviewed_at = datetime.datetime.utcnow()
+                        entity.reviewed_at = utc_now()
                     continue
                 stats["auto_needs_review"] += 1
                 if args.apply:

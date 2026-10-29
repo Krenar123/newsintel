@@ -10,6 +10,7 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
+from src.clock import utc_now
 from src.i18n import draft_primary_label, draft_translations
 from reportlab.platypus import (
     HRFlowable,
@@ -95,7 +96,7 @@ class IncidentReportGenerator:
         incident: ClientIncident,
         evidence_items: list[ClientIncidentEvidence],
     ) -> Path:
-        timestamp = datetime.datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        timestamp = utc_now().strftime("%Y%m%d_%H%M%S")
         filename = f"incident_{incident.id}_{self._slug(incident.title)}_{timestamp}.pdf"
         filepath = self.output_dir / filename
 
@@ -126,7 +127,7 @@ class IncidentReportGenerator:
         incident: ClientIncident,
         evidence_items: list[ClientIncidentEvidence],
     ) -> list:
-        generated_at = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+        generated_at = utc_now().strftime("%Y-%m-%d %H:%M UTC")
         first_seen = self._date(incident.first_seen_at)
         last_seen = self._date(incident.last_seen_at)
         plan = client.plan.value if hasattr(client.plan, "value") else str(client.plan)

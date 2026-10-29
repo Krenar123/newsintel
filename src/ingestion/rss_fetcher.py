@@ -18,6 +18,8 @@ import httpx
 from dateutil import parser as dateparser
 import structlog
 
+from src.clock import utc_now
+
 logger = structlog.get_logger()
 
 TRACKING_QUERY_PREFIXES = ("utm_",)
@@ -139,7 +141,7 @@ class RSSFetcher:
         Returns a list of RawArticle objects ready for processing.
         """
         logger.info("fetching_feed", url=feed_url, source=source_name)
-        fetched_at = datetime.datetime.utcnow()
+        fetched_at = utc_now()
 
         try:
             response = self.client.get(feed_url)
@@ -282,7 +284,7 @@ class RSSFetcher:
             content=content,
             author=author,
             published_at=published_at,
-            fetched_at=datetime.datetime.utcnow(),
+            fetched_at=utc_now(),
             language=language,
             source_name=source_name,
             source_url=source_url,
