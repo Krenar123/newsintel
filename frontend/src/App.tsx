@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -3376,13 +3376,25 @@ export function App() {
     RiskCard,
     IncidentCard,
   }), []);
-  const staffWorkspaceDataEnabled = Boolean(
-    currentUser && currentUser.role !== "client"
+  // Fetch what this user's own nav offers. Deriving both from visibleViews
+  // is the point: a client's nav listed News, People & Orgs, Story Spread,
+  // Trends and Alerts while a separate staff-only flag disabled every one of
+  // those queries, so five of their six pages rendered empty.
+  const allowedViews = useMemo(
+    () => new Set(visibleViews(currentUser).map((item) => item.id)),
+    [currentUser],
+  );
+  const canSeeView = useCallback(
+    (id: View) => Boolean(currentUser) && allowedViews.has(id),
+    [currentUser, allowedViews],
   );
   const staffAccess = currentUser?.role === "admin" || currentUser?.role === "analyst";
   const adminPageDataEnabled = currentUser?.role === "admin" && view === "admin";
   const adminOperationsDataEnabled = currentUser?.role === "admin" && (view === "overview" || view === "admin");
-  const clientPageDataEnabled = currentUser?.role === "client" || (staffAccess && view === "clients");
+  // Same source of truth as every other page: a client always loads their own
+  // workspace, staff load it while they are looking at it.
+  const clientPageDataEnabled =
+    canSeeView("clients") && (currentUser?.role === "client" || view === "clients");
 
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 60_000 });
   const countries = useQuery({
@@ -3421,24 +3433,25 @@ export function App() {
       date_from: dateFrom ? `${dateFrom}T00:00:00` : undefined,
       date_to: dateTo ? `${dateTo}T23:59:59` : undefined,
     })),
-    enabled: staffWorkspaceDataEnabled,
+    enabled: canSeeView("articles"),
   });
   const savedSearches = useQuery<SavedSearch[]>({
     queryKey: ["saved-searches", currentUser?.id],
     queryFn: api.savedSearches,
-    enabled: staffWorkspaceDataEnabled,
+    enabled: canSeeView("articles"),
   });
   const entities = useQuery({
     queryKey: ["entities", search, entityType],
     queryFn: () => api.entities(params({ limit: 60, q: search, entity_type: entityType })),
-    enabled: staffWorkspaceDataEnabled,
+    // Also the entity filter on the articles page.
+    enabled: canSeeView("entities") || canSeeView("articles"),
   });
   const topicBriefing = useQuery<TopicBriefing>({
     queryKey: ["topic-briefing", search],
     queryFn: () => api.topicBriefing(search),
-    enabled: staffWorkspaceDataEnabled && search.trim().length >= 2,
+    enabled: canSeeView("articles") && search.trim().length >= 2,
   });
-  const trends = useQuery({ queryKey: ["trends"], queryFn: api.trends, enabled: staffWorkspaceDataEnabled && (view === "trends" || view === "demo") });
+  const trends = useQuery({ queryKey: ["trends"], queryFn: api.trends, enabled: canSeeView("trends") && (view === "trends" || view === "demo") });
   const storyClusters = useQuery({
     queryKey: ["story-clusters", storyClusterStatusFilter, storyClusterDays],
     queryFn: () => api.storyClusters({
@@ -3446,24 +3459,25 @@ export function App() {
       status: storyClusterStatusFilter,
       limit: 36,
     }),
-    enabled: staffWorkspaceDataEnabled,
+    enabled: canSeeView("stories"),
   });
   const storySpread = useQuery<StorySpread>({
     queryKey: ["story-spread"],
     queryFn: api.storySpread,
-    enabled: staffWorkspaceDataEnabled,
+    enabled: canSeeView("demo"),
   });
-  const politicalRisk = useQuery({ queryKey: ["political-risk"], queryFn: api.politicalRisk, enabled: staffWorkspaceDataEnabled });
-  const dailyBrief = useQuery({ queryKey: ["daily-brief"], queryFn: api.dailyBrief, enabled: staffWorkspaceDataEnabled });
-  const categories = useQuery({ queryKey: ["categories"], queryFn: api.categories, enabled: staffWorkspaceDataEnabled });
-  const narratives = useQuery({ queryKey: ["narratives"], queryFn: api.narratives, enabled: staffWorkspaceDataEnabled });
-  const sources = useQuery({ queryKey: ["sources"], queryFn: api.sources, enabled: staffWorkspaceDataEnabled });
+  const politicalRisk = useQuery({ queryKey: ["political-risk"], queryFn: api.politicalRisk, enabled: canSeeView("overview") });
+  const dailyBrief = useQuery({ queryKey: ["daily-brief"], queryFn: api.dailyBrief, enabled: canSeeView("overview") });
+  // Category and source filters live on the articles page as well as overview.
+  const categories = useQuery({ queryKey: ["categories"], queryFn: api.categories, enabled: canSeeView("articles") });
+  const narratives = useQuery({ queryKey: ["narratives"], queryFn: api.narratives, enabled: canSeeView("overview") });
+  const sources = useQuery({ queryKey: ["sources"], queryFn: api.sources, enabled: canSeeView("articles") });
   const timeline = useQuery({
     queryKey: ["timeline", dateBasis],
     queryFn: () => api.timeline(dateBasis),
-    enabled: staffWorkspaceDataEnabled,
+    enabled: canSeeView("overview"),
   });
-  const alerts = useQuery({ queryKey: ["alerts"], queryFn: api.alerts, enabled: staffWorkspaceDataEnabled });
+  const alerts = useQuery({ queryKey: ["alerts"], queryFn: api.alerts, enabled: canSeeView("alerts") });
   const clients = useQuery({
     queryKey: ["clients"],
     queryFn: api.clients,
