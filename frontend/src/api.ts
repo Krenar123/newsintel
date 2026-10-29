@@ -1079,6 +1079,35 @@ export type ResponseDraft = {
   risk_level?: string;
 };
 
+export type PrecedentEpisode = {
+  category: string;
+  label: string;
+  article_count: number;
+  source_count: number;
+  first_seen?: string | null;
+  last_seen?: string | null;
+  days_since?: number | null;
+  examples: {
+    article_id: number;
+    title: string;
+    url: string;
+    source_name: string;
+    published_at?: string | null;
+  }[];
+};
+
+export type Precedent = {
+  status: "repeat" | "first_occurrence" | "not_enough_history" | "no_allegation";
+  headline: string;
+  guidance: string;
+  basis: string;
+  signal: string;
+  lookback_days: number;
+  window_start: string;
+  archive_starts?: string | null;
+  episodes: PrecedentEpisode[];
+};
+
 export type ResponsePack = {
   client: Client;
   watchlist_item: WatchlistItem;
@@ -1102,6 +1131,7 @@ export type ResponsePack = {
     /** Only present once a grounded AI provider is configured. */
     ai_explanation?: string;
   };
+  precedent: Precedent;
   response_strategy: GuidanceStrategy;
   recommended_posture: string;
   legal_review_flags: string[];

@@ -5,6 +5,8 @@ label returned the same three generic cards whatever the person was accused
 of, so these tests pin the signal to the detected attack categories.
 """
 
+import datetime
+
 import pytest
 
 from src.api.main import (
@@ -14,6 +16,7 @@ from src.api.main import (
     _allegation_research_notes,
     _macedonian_legal_context,
 )
+from src.clock import utc_now
 from src.models.database import (
     Client,
     ClientType,
@@ -212,6 +215,7 @@ def test_allegation_legal_terms_are_empty_without_categories():
 def test_response_pack_passes_the_allegation_through(db):
     """The wiring, not just the lookup: a pack built for a corruption attack
     must carry the corruption card."""
+    since = utc_now() - datetime.timedelta(days=30)
     client = Client(
         name="Figure",
         email="figure@example.com",
@@ -240,6 +244,7 @@ def test_response_pack_passes_the_allegation_through(db):
             "attack_details": [{"allegation": "Accused of rigging a tender."}],
         },
         [],
+        since,
     )
 
     assert _areas(pack["legal_context"])[0] == "Corruption and abuse of office allegations"

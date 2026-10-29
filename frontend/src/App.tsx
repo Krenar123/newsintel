@@ -67,6 +67,7 @@ import {
   Narrative,
   OpsFixQueue,
   PartyBriefing,
+  Precedent,
   PartyBriefingInput,
   PoliticalRisk,
   ResponseDraft,
@@ -2297,6 +2298,74 @@ function PressConferenceDrafts({ briefing }: { briefing: PartyBriefing }) {
   );
 }
 
+
+const PRECEDENT_LABELS: Record<Precedent["status"], string> = {
+  repeat: "Happened before",
+  first_occurrence: "First occurrence",
+  not_enough_history: "Archive too short",
+  no_allegation: "No allegation detected",
+};
+
+const PRECEDENT_TONES: Record<Precedent["status"], string> = {
+  repeat: "coral",
+  first_occurrence: "green",
+  not_enough_history: "gold",
+  no_allegation: "default",
+};
+
+function precedentLabel(status: Precedent["status"]) {
+  return PRECEDENT_LABELS[status] ?? "Unknown";
+}
+
+function PrecedentPanel({ precedent }: { precedent: Precedent }) {
+  if (!precedent) return null;
+
+  return (
+    <div className="drawer-section">
+      <p className="eyebrow">Has This Happened Before?</p>
+      <div className="card-meta">
+        <Pill tone={PRECEDENT_TONES[precedent.status] ?? "default"}>
+          {precedentLabel(precedent.status)}
+        </Pill>
+        <Pill>{`${precedent.lookback_days} day lookback`}</Pill>
+        {precedent.archive_starts ? (
+          <Pill>{`archive from ${precedent.archive_starts}`}</Pill>
+        ) : null}
+      </div>
+      <p>{precedent.headline}</p>
+      <p className="muted">{precedent.guidance}</p>
+      {precedent.episodes.length ? (
+        <div className="draft-list">
+          {precedent.episodes.map((episode) => (
+            <article className="draft-card" key={episode.category}>
+              <div className="card-meta">
+                <Pill tone="gold">{episode.label}</Pill>
+                <Pill>{`${episode.article_count} articles`}</Pill>
+                <Pill>{`${episode.source_count} sources`}</Pill>
+                {episode.days_since !== null && episode.days_since !== undefined ? (
+                  <Pill>{`last ${episode.days_since} days ago`}</Pill>
+                ) : null}
+              </div>
+              <ul className="response-list">
+                {episode.examples.map((example) => (
+                  <li key={example.article_id}>
+                    <a href={example.url} target="_blank" rel="noreferrer">{example.title}</a>
+                    {" "}
+                    <span className="muted">
+                      {example.source_name}
+                      {example.published_at ? ` - ${example.published_at.slice(0, 10)}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      ) : null}
+      <p className="muted">{precedent.basis}</p>
+    </div>
+  );
+}
 
 function ResponseDecisionGate({ pack }: { pack: ResponsePack }) {
   const sourceCount = pack.confidence.source_count ?? 0;
@@ -8516,8 +8585,8 @@ export function App() {
                   </article>
                   <article>
                     <span>History</span>
-                    <strong>Current DB window</strong>
-                    <p>{selectedResponsePack.attack_analysis.historical_context_note || "Historical backfill will strengthen this section."}</p>
+                    <strong>{precedentLabel(selectedResponsePack.precedent.status)}</strong>
+                    <p>{selectedResponsePack.attack_analysis.historical_context_note || selectedResponsePack.precedent.headline}</p>
                   </article>
                 </div>
                 {selectedResponsePack.attack_analysis.ai_explanation ? (
@@ -8533,6 +8602,7 @@ export function App() {
                 ) : null}
               </div>
 
+              <PrecedentPanel precedent={selectedResponsePack.precedent} />
               <ResponsePacketSummary
                 pack={selectedResponsePack}
                 timeline={selectedTimeline?.watchlist_item.id === selectedResponsePack.watchlist_item.id ? selectedTimeline : undefined}
