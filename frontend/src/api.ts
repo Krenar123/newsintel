@@ -824,6 +824,34 @@ export type ReaderDigest = {
   }[];
 };
 
+export type AgencyTriageDesk = {
+  watchlist_item_id: number;
+  label: string;
+  status: "needs_attention" | "monitor" | "quiet";
+  movement: "new" | "rising" | "steady" | "fading";
+  movement_note: string;
+  severity: string;
+  article_count: number;
+  previous_article_count: number;
+  source_count: number;
+  attack_count: number;
+  latest_headline?: string | null;
+  latest_source?: string | null;
+  what_to_send: string;
+};
+
+export type AgencyTriage = {
+  client: Client;
+  generated_at: string;
+  window_days: number;
+  accounts_tracked: number;
+  accounts_with_coverage: number;
+  needs_attention: number;
+  headline: string;
+  desks: AgencyTriageDesk[];
+  note: string;
+};
+
 export type ClientChatInput = {
   question: string;
   days?: number;
@@ -1925,6 +1953,8 @@ export const api = {
     request<SavedTopicWatch[]>(`/api/v1/clients/${clientId}/saved-topics?days=30`),
   clientDailyBrief: (clientId: number) =>
     request<ClientDailyBrief>(`/api/v1/clients/${clientId}/briefs/daily?days=1`),
+  agencyTriage: (clientId: number, days = 7) =>
+    request<AgencyTriage>(`/api/v1/clients/${clientId}/triage?days=${days}`),
   clientChat: (clientId: number, input: ClientChatInput) =>
     post<ClientChatResponse>(`/api/v1/clients/${clientId}/chat`, input),
   generateClientDailyBriefReport: (clientId: number) =>

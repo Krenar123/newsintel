@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, case, select, or_, and_, union_all
 
 from config import settings
+from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
 from src.intelligence.digest import (
     build_reader_digest,
     is_general_reader,
@@ -120,6 +121,7 @@ from src.api.schemas import (
     IngestResponse, ProcessResponse, CountryResponse,
     ClientCreate, ClientResponse, WatchlistItemCreate, WatchlistItemResponse,
     ClientDashboardResponse, ClientDailyBriefResponse, ClientUsageResponse,
+    AgencyTriageResponse,
     ClientChatRequest, ClientChatResponse,
     ClientChatConversationResponse, ClientChatTurnResponse,
     FacebookPageMonitorCreate, FacebookPageMonitorResponse,
@@ -5759,6 +5761,39 @@ def get_client_daily_brief(
         matched_articles=[article_to_response(article) for article in matched_articles],
         copy_text=copy_text,
         digest=digest,
+    )
+
+
+@app.get("/api/v1/clients/{client_id}/triage",
+         response_model=AgencyTriageResponse)
+def get_agency_triage(
+    client_id: int,
+    days: int = Query(default=1, le=30),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Rank an agency's accounts by which one needs them this morning."""
+    client = _get_client_or_404(db, client_id)
+    _authorize_client_access(user, client_id)
+    if not runs_an_agency_desk(client):
+        raise HTTPException(
+            status_code=400,
+            detail="Triage is for agency accounts that watch several names.",
+        )
+    since = utc_now() - datetime.timedelta(days=days)
+    watchlist = _dedupe_watchlist_items(
+        db.query(ClientWatchlistItem)
+        .filter(ClientWatchlistItem.client_id == client_id)
+        .order_by(ClientWatchlistItem.priority.asc())
+        .all()
+    )
+    risk_items = _build_watchlist_risk_items(db, watchlist, since)
+    triage = build_agency_triage(db, watchlist, risk_items, since, days)
+
+    return AgencyTriageResponse(
+        client=client_to_response(client),
+        generated_at=utc_now(),
+        **triage,
     )
 
 

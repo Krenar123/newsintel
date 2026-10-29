@@ -3648,6 +3648,16 @@ export function App() {
     queryFn: () => api.clientDailyBrief(activeClientId!),
     enabled: Boolean(activeClientId && clientPageDataEnabled && clientDashboard.data?.client.client_type && clientDashboard.data.client.client_type !== "political_figure"),
   });
+  // Only agencies watch several names, and the endpoint refuses anyone else.
+  const agencyTriage = useQuery({
+    queryKey: ["agency-triage", activeClientId],
+    queryFn: () => api.agencyTriage(activeClientId!),
+    enabled: Boolean(
+      activeClientId
+      && clientPageDataEnabled
+      && clientDashboard.data?.client.client_type === "pr_agency",
+    ),
+  });
   const savedTopics = useQuery<SavedTopicWatch[]>({
     queryKey: ["client-saved-topics", activeClientId],
     queryFn: () => api.clientSavedTopics(activeClientId!),
@@ -7928,6 +7938,7 @@ export function App() {
                     savedBriefings={savedBriefingData}
                     savedTopics={savedTopicData}
                     dailyBrief={clientDailyBriefData}
+                    triage={agencyTriage.data}
                     status={[responsePackStatus, timelineStatus, incidentSaveStatus, watchlistAlertStatus].filter(Boolean).join(" ")}
                     chatQuestion={clientChatQuestion}
                     chatAnswer={clientChatAnswer}

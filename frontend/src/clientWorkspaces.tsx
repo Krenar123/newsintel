@@ -5,6 +5,7 @@ import type {
   Client,
   ClientChatResponse,
   ClientDashboard,
+  AgencyTriage,
   ClientDailyBrief,
   ReaderDigest,
   Incident,
@@ -110,6 +111,75 @@ function ReaderDigestPanel({
   );
 }
 
+/** An agency's morning: which account needs them, most urgent first.
+ *  Ordered by movement rather than size, so a story that broke today
+ *  outranks one they have been handling all week. */
+function AgencyDeskPanel({
+  components,
+  triage,
+}: {
+  components: ClientWorkspaceComponents;
+  triage: AgencyTriage;
+}) {
+  const { Panel, Pill } = components;
+  const statusTone: Record<AgencyTriage["desks"][number]["status"], string> = {
+    needs_attention: "coral",
+    monitor: "gold",
+    quiet: "green",
+  };
+  const movementTone: Record<AgencyTriage["desks"][number]["movement"], string> = {
+    new: "coral",
+    rising: "coral",
+    steady: "default",
+    fading: "green",
+  };
+
+  return (
+    <Panel
+      eyebrow="Client desk"
+      title={triage.headline}
+      className="span-2"
+      action={
+        <Pill tone={triage.needs_attention ? "coral" : "green"}>
+          {`${triage.needs_attention} of ${triage.accounts_with_coverage} need attention`}
+        </Pill>
+      }
+    >
+      <div className="stack">
+        {triage.desks.length ? (
+          <div className="draft-list">
+            {triage.desks.map((desk) => (
+              <article className="draft-card" key={desk.watchlist_item_id}>
+                <div className="card-meta">
+                  <Pill tone={statusTone[desk.status]}>
+                    {desk.status.replaceAll("_", " ")}
+                  </Pill>
+                  <Pill tone={movementTone[desk.movement]}>{desk.movement}</Pill>
+                  <Pill>{desk.movement_note}</Pill>
+                  {desk.attack_count ? (
+                    <Pill tone="coral">{`${desk.attack_count} with attack language`}</Pill>
+                  ) : null}
+                </div>
+                <strong>{desk.label}</strong>
+                {desk.latest_headline ? (
+                  <p className="muted">
+                    {desk.latest_headline}
+                    {desk.latest_source ? ` - ${desk.latest_source}` : ""}
+                  </p>
+                ) : null}
+                <p>{desk.what_to_send}</p>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">No matched coverage for any account in this window.</div>
+        )}
+        <p className="muted">{triage.note}</p>
+      </div>
+    </Panel>
+  );
+}
+
 type PanelProps = {
   eyebrow?: string;
   title: string;
@@ -142,6 +212,7 @@ type DateLabel = (value?: string | null) => string;
 type WorkspaceSharedProps = {
   components: ClientWorkspaceComponents;
   dateLabel: DateLabel;
+  triage?: AgencyTriage;
 };
 
 export function clientTabItems(client?: Client, staffAccess = false): Array<{ id: ClientTab; label: string; detail: string }> {
@@ -1021,6 +1092,7 @@ export function PoliticalFigureWorkspace({
 export function ClientPersonaWorkspace({
   components,
   dateLabel,
+  triage,
   clientDash,
   selectedTab,
   incidents,
@@ -1096,6 +1168,7 @@ export function ClientPersonaWorkspace({
   return (
     <div className="persona-workspace-shell span-2">
       {selectedTab === "briefs" ? <>
+        {triage ? <AgencyDeskPanel components={components} triage={triage} /> : null}
         <Panel
         eyebrow={config.eyebrow}
         title={config.title}
