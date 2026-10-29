@@ -22,7 +22,7 @@ import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Optional
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
@@ -6101,7 +6101,13 @@ def generate_party_briefing(
     outline = _build_press_conference_outline(request.topic, request.objective, articles)
     risk_warnings = _party_risk_warnings(articles, attack_categories)
     legal_context = (
-        _macedonian_legal_context(db, client.country_code, request.topic, request.requirements)
+        _macedonian_legal_context(
+            db,
+            client.country_code,
+            request.topic,
+            request.requirements,
+            allegation_categories=attack_categories,
+        )
         if request.include_legal_context else []
     )
     evidence_brief = _source_evidence_brief(articles)
@@ -9631,17 +9637,154 @@ def _party_risk_warnings(articles: list[Article], attack_categories: dict) -> li
     return warnings
 
 
+# What a detected attack category means for legal research. ``terms`` are words
+# a stored legal document would actually contain, listed English/Macedonian/
+# Albanian in turn so a truncated search still covers all three languages.
+# ``card`` is the checklist to fall back on when nothing relevant is stored.
+_ALLEGATION_LEGAL_PROFILES: dict[str, dict] = {
+    "corruption": {
+        "terms": [
+            "corruption", "\u043a\u043e\u0440\u0443\u043f\u0446\u0438\u0458\u0430", "korrupsion",
+            "bribery", "\u043f\u043e\u0442\u043a\u0443\u043f", "ryshfet",
+            "public procurement", "\u0458\u0430\u0432\u043d\u0438 \u043d\u0430\u0431\u0430\u0432\u043a\u0438", "prokurim publik",
+            "abuse of office", "\u0437\u043b\u043e\u0443\u043f\u043e\u0442\u0440\u0435\u0431\u0430 \u043d\u0430 \u0441\u043b\u0443\u0436\u0431\u0435\u043d\u0430 \u043f\u043e\u043b\u043e\u0436\u0431\u0430",
+        ],
+        "card": {
+            "area": "Corruption and abuse of office allegations",
+            "use_for": "Claims about bribery, tenders, public procurement, or misuse of a public position.",
+            "guidance": (
+                "Answer with procurement records, published decisions, and dates. Do not confirm "
+                "or deny on behalf of an institution that has not ruled, and do not call the "
+                "allegation false without the document that shows it."
+            ),
+            "status": "starter_reference_needs_official_text",
+        },
+    },
+    "crime_legal": {
+        "terms": [
+            "criminal code", "\u043a\u0440\u0438\u0432\u0438\u0447\u0435\u043d \u0437\u0430\u043a\u043e\u043d\u0438\u043a", "kod penal",
+            "investigation", "\u0438\u0441\u0442\u0440\u0430\u0433\u0430", "hetim",
+            "indictment", "\u043e\u0431\u0432\u0438\u043d\u0435\u043d\u0438\u0435", "aktakuz\u00eb",
+            "criminal proceedings", "\u043a\u0440\u0438\u0432\u0438\u0447\u043d\u0430 \u043f\u043e\u0441\u0442\u0430\u043f\u043a\u0430",
+        ],
+        "card": {
+            "area": "Criminal allegations and active proceedings",
+            "use_for": "Reported investigations, arrests, charges, or trials.",
+            "guidance": (
+                "State which stage the case has actually reached -- allegation, investigation, "
+                "charge, or final judgment -- and attribute each to the body that announced it. "
+                "Commenting on an active case can itself be restricted."
+            ),
+            "status": "starter_reference_needs_official_text",
+        },
+    },
+    "ethics_nepotism": {
+        "terms": [
+            "conflict of interest", "\u0441\u0443\u0434\u0438\u0440 \u043d\u0430 \u0438\u043d\u0442\u0435\u0440\u0435\u0441\u0438", "konflikt interesi",
+            "nepotism", "\u043d\u0435\u043f\u043e\u0442\u0438\u0437\u0430\u043c", "nepotiz\u00ebm",
+            "asset declaration", "\u0430\u043d\u043a\u0435\u0442\u0435\u043d \u043b\u0438\u0441\u0442", "deklarim i pasuris\u00eb",
+            "public officials", "\u0458\u0430\u0432\u043d\u0438 \u0444\u0443\u043d\u043a\u0446\u0438\u043e\u043d\u0435\u0440\u0438",
+        ],
+        "card": {
+            "area": "Conflict of interest and public-official duties",
+            "use_for": "Claims about appointments, hiring relatives, declared assets, or private benefit from office.",
+            "guidance": (
+                "Point to the declaration, appointment decision, or register entry. Where no "
+                "record exists, say what was requested and from whom, rather than asserting "
+                "compliance that nothing on file can show."
+            ),
+            "status": "starter_reference_needs_official_text",
+        },
+    },
+    "competence": {
+        "terms": [
+            "accountability", "\u043e\u0434\u0433\u043e\u0432\u043e\u0440\u043d\u043e\u0441\u0442", "p\u00ebrgjegj\u00ebsi",
+            "parliamentary oversight", "\u043f\u0430\u0440\u043b\u0430\u043c\u0435\u043d\u0442\u0430\u0440\u0435\u043d \u043d\u0430\u0434\u0437\u043e\u0440", "mbik\u00ebqyrje parlamentare",
+            "resignation", "\u043e\u0441\u0442\u0430\u0432\u043a\u0430", "dor\u00ebheqje",
+        ],
+        "card": {
+            "area": "Political criticism of performance",
+            "use_for": "Claims of failure or incompetence, and calls to resign.",
+            "guidance": (
+                "This is usually protected political debate rather than a legal matter. Answer "
+                "with outcomes, figures, and dates, and avoid turning a political dispute into a "
+                "legal threat."
+            ),
+            "status": "starter_reference_needs_official_text",
+        },
+    },
+    "personal_attack": {
+        "terms": [
+            "defamation", "\u043a\u043b\u0435\u0432\u0435\u0442\u0430", "shpifje",
+            "insult", "\u043d\u0430\u0432\u0440\u0435\u0434\u0430", "fyerje",
+            "honour and reputation", "\u0447\u0435\u0441\u0442 \u0438 \u0443\u0433\u043b\u0435\u0434", "nder dhe reputacion",
+            "personal data", "\u043b\u0438\u0447\u043d\u0438 \u043f\u043e\u0434\u0430\u0442\u043e\u0446\u0438",
+        ],
+        "card": {
+            "area": "Defamation, insult, and personal reputation",
+            "use_for": "Personal attacks, name-calling, or claims about private life.",
+            "guidance": (
+                "Separate a value judgment from a factual assertion -- only the second can be "
+                "proven false. Preserve the original post and its timestamp before replying, and "
+                "weigh whether replying amplifies it."
+            ),
+            "status": "starter_reference_needs_official_text",
+        },
+    },
+}
+
+
+def _allegation_legal_terms(allegation_categories: Iterable[str]) -> list[str]:
+    """Legal search terms for the categories the coverage was attacked under."""
+    terms = []
+    for category in dict.fromkeys(allegation_categories):
+        profile = _ALLEGATION_LEGAL_PROFILES.get(category)
+        if profile:
+            terms.extend(profile["terms"][:6])
+    return terms
+
+
+def _allegation_research_notes(risk_item: dict, notes: Optional[str]) -> Optional[str]:
+    """Join the client's own notes with the sentences they were attacked in.
+
+    The stored-document search runs on words a legal text would contain, and
+    for a response pack those words are in the allegation, not in the notes.
+    """
+    parts = [notes] if notes else []
+    parts.extend(
+        detail["allegation"]
+        for detail in (risk_item.get("attack_details") or [])[:5]
+        if detail.get("allegation")
+    )
+    return " ".join(parts) or None
+
+
 def _macedonian_legal_context(
     db: Session,
     country_code: str,
     topic: str,
     requirements: Optional[str],
+    allegation_categories: Iterable[str] = (),
 ) -> list[dict]:
-    """Return stored legal references first, then starter fallback cards."""
+    """Return stored legal references first, then starter fallback cards.
+
+    ``allegation_categories`` are the attack categories detected on the matched
+    coverage, and they lead the search. What a client is accused of decides
+    which law applies; their name never appears in a legal document, so a
+    name-driven lookup returns the same generic cards for every accusation.
+    """
     text_value = f"{topic} {requirements or ''}".lower()
-    terms = _briefing_terms(topic, requirements)
+    profiles = [
+        _ALLEGATION_LEGAL_PROFILES[category]
+        for category in dict.fromkeys(allegation_categories)
+        if category in _ALLEGATION_LEGAL_PROFILES
+    ]
+    terms = list(dict.fromkeys([
+        *_allegation_legal_terms(allegation_categories),
+        *_briefing_terms(topic, requirements),
+    ]))
     conditions = []
-    for term in terms[:8]:
+    for term in terms[:12]:
         pattern = f"%{term}%"
         conditions.append(or_(
             LegalDocument.title.ilike(pattern),
@@ -9662,7 +9805,9 @@ def _macedonian_legal_context(
         if documents:
             return [_legal_context_from_document(document) for document in documents]
 
+    # The accusation-specific card first: it is the one an operator acts on.
     cards = [
+        *(profile["card"] for profile in profiles),
         {
             "area": "Freedom of expression and public debate",
             "use_for": "Political speech, criticism, press statements, media response.",
@@ -10049,7 +10194,13 @@ def _build_response_pack(
     legal_flags = _legal_review_flags(source_articles, attack_count, severity)
     evidence_brief = _source_evidence_brief(source_articles)
     citation_pack = _citation_pack(evidence_brief)
-    legal_context = _macedonian_legal_context(db, client.country_code, item.label, item.notes)
+    legal_context = _macedonian_legal_context(
+        db,
+        client.country_code,
+        item.label,
+        _allegation_research_notes(risk_item, item.notes),
+        allegation_categories=risk_item.get("attack_categories") or {},
+    )
     claim_support_matrix = _claim_support_matrix(
         topic=item.label,
         requirements=item.notes,
