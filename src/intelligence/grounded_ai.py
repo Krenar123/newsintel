@@ -10,6 +10,7 @@ from typing import Any, Optional
 import structlog
 
 from config import settings
+from src.i18n import language_name
 
 logger = structlog.get_logger()
 
@@ -354,3 +355,50 @@ def _cited_sentences(value: str) -> list[str]:
         for item in re.split(r"(?<=\])\s+|\n+", value)
         if item.strip()
     ]
+
+
+def output_language_instruction(language: str) -> str:
+    """Ask for the client's own language; quotes stay in the source language."""
+    name = language_name(language)
+    return (
+        f"Write answer and summary in {name}. "
+        "Quote evidence in the language of the source, never translated."
+    )
+
+def grounded_work_product_generation(
+    *,
+    task: str,
+    instructions: str,
+    citation_pack: list[dict],
+    legal_context: list[dict],
+    language: str = "en",
+):
+    """Generate optional work-product wording from the same labeled evidence pack."""
+    instructions = f"{instructions} {output_language_instruction(language)}".strip()
+    evidence = [
+        {
+            "label": item.get("label"),
+            "kind": "news_report",
+            "source_name": item.get("source_name"),
+            "title": item.get("title"),
+            "claim": item.get("claim"),
+            "published_at": item.get("published_at"),
+            "url": item.get("url"),
+            "reliability_score": item.get("reliability_score"),
+        }
+        for item in citation_pack
+    ]
+    evidence.extend({
+        "label": item.get("label") or f"L{index}",
+        "kind": "legal_research_reference",
+        "title": item.get("title"),
+        "guidance": item.get("guidance"),
+        "legal_basis_status": item.get("legal_basis_status"),
+        "requires_lawyer_review": item.get("requires_lawyer_review", True),
+        "source_url": item.get("source_url"),
+    } for index, item in enumerate(legal_context, start=1))
+    return GroundedAI().generate_json(
+        task=task,
+        instructions=instructions,
+        evidence=evidence,
+    )
