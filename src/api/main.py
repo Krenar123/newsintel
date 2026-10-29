@@ -20,9 +20,7 @@ import signal
 import socket
 import subprocess
 import sys
-import threading
-import time
-from collections import defaultdict, deque
+from collections import defaultdict
 from pathlib import Path
 from typing import Optional
 from contextlib import asynccontextmanager
@@ -40,6 +38,7 @@ from sqlalchemy import func, desc, case, select, or_, and_, union_all
 
 from config import settings
 from src.models.database import (
+    LoginAttempt,
     get_engine, get_session_factory, create_all_tables,
     Article, Summary, Entity, EntityMention, ArticleCategory as ArticleCategoryModel,
     Source, Subscription, Report, SummaryType, EntityType,
@@ -206,8 +205,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-_login_attempts: dict[str, deque[float]] = defaultdict(deque)
-_login_attempts_lock = threading.Lock()
 
 
 @app.middleware("http")
@@ -5050,7 +5047,7 @@ def login(
 ):
     """Login and create a bearer token."""
     login_key = _login_attempt_key(http_request, request.email)
-    retry_after = _login_retry_after(login_key)
+    retry_after = _login_retry_after(db, login_key)
     if retry_after:
         raise HTTPException(
             status_code=429,
@@ -5059,10 +5056,10 @@ def login(
         )
     user = db.query(User).filter(User.email == request.email.lower()).first()
     if not user or not user.is_active or not _verify_password(request.password, user.password_hash):
-        _record_login_failure(login_key)
+        _record_login_failure(db, login_key)
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    _clear_login_failures(login_key)
+    _clear_login_failures(db, login_key)
     raw_token = secrets.token_urlsafe(32)
     expires_at = datetime.datetime.utcnow() + datetime.timedelta(hours=settings.token_expiry_hours)
     db.add(AuthToken(
@@ -5085,26 +5082,50 @@ def _login_attempt_key(request: Request, email: str) -> str:
     return f"{client_host}:{email.strip().casefold()}"
 
 
-def _login_retry_after(key: str) -> int:
-    now = time.monotonic()
+def _login_window_start() -> datetime.datetime:
+    minutes = max(settings.login_window_minutes, 1)
+    return datetime.datetime.utcnow() - datetime.timedelta(minutes=minutes)
+
+
+def _login_retry_after(db: Session, key: str) -> int:
+    """Seconds the caller must wait, counted across every worker.
+
+    Failures live in the database rather than per-process memory: with more
+    than one uvicorn worker, in-process counters give each worker its own
+    allowance, and a restart clears them entirely.
+    """
+    window_start = _login_window_start()
+    attempts = (
+        db.query(LoginAttempt.attempted_at)
+        .filter(
+            LoginAttempt.attempt_key == key,
+            LoginAttempt.attempted_at >= window_start,
+        )
+        .order_by(LoginAttempt.attempted_at)
+        .all()
+    )
+    if len(attempts) < max(settings.login_max_attempts, 1):
+        return 0
+    oldest = attempts[0][0]
     window_seconds = max(settings.login_window_minutes, 1) * 60
-    with _login_attempts_lock:
-        attempts = _login_attempts[key]
-        while attempts and now - attempts[0] >= window_seconds:
-            attempts.popleft()
-        if len(attempts) < max(settings.login_max_attempts, 1):
-            return 0
-        return max(1, int(window_seconds - (now - attempts[0])))
+    elapsed = (datetime.datetime.utcnow() - oldest).total_seconds()
+    return max(1, int(window_seconds - elapsed))
 
 
-def _record_login_failure(key: str) -> None:
-    with _login_attempts_lock:
-        _login_attempts[key].append(time.monotonic())
+def _record_login_failure(db: Session, key: str) -> None:
+    db.add(LoginAttempt(attempt_key=key, attempted_at=datetime.datetime.utcnow()))
+    # Keep the table from growing without bound; expired rows throttle nobody.
+    db.query(LoginAttempt).filter(
+        LoginAttempt.attempted_at < _login_window_start()
+    ).delete(synchronize_session=False)
+    db.commit()
 
 
-def _clear_login_failures(key: str) -> None:
-    with _login_attempts_lock:
-        _login_attempts.pop(key, None)
+def _clear_login_failures(db: Session, key: str) -> None:
+    db.query(LoginAttempt).filter(
+        LoginAttempt.attempt_key == key
+    ).delete(synchronize_session=False)
+    db.commit()
 
 
 @app.get("/api/v1/auth/me", response_model=UserResponse)

@@ -178,6 +178,18 @@ class AuthToken(Base):
     user: Mapped["User"] = relationship()
 
 
+class LoginAttempt(Base):
+    """A failed login, recorded so throttling survives workers and restarts."""
+    __tablename__ = "login_attempts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Client address plus the email that was tried.
+    attempt_key: Mapped[str] = mapped_column(String(320), index=True)
+    attempted_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, default=func.now(), index=True
+    )
+
+
 class Client(Base):
     """A paying account/persona with its own dashboard and watchlist."""
     __tablename__ = "clients"
