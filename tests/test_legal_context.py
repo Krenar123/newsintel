@@ -9,14 +9,14 @@ import datetime
 
 import pytest
 
-from src.api.main import (
-    _ALLEGATION_LEGAL_PROFILES,
-    _build_response_pack,
-    _allegation_legal_terms,
-    _allegation_research_notes,
-    _macedonian_legal_context,
-)
+from src.api.main import _build_response_pack
 from src.clock import utc_now
+from src.intelligence.legal_context import (
+    _ALLEGATION_LEGAL_PROFILES,
+    _allegation_legal_terms,
+    allegation_research_notes,
+    macedonian_legal_context,
+)
 from src.models.database import (
     Client,
     ClientType,
@@ -62,7 +62,7 @@ def test_allegation_terms_cover_all_three_languages():
 
 
 def test_no_categories_keeps_the_generic_cards(db):
-    context = _macedonian_legal_context(db, "mk", "Izet Mexhiti", None)
+    context = macedonian_legal_context(db, "mk", "Izet Mexhiti", None)
 
     assert _areas(context) == [
         "Freedom of expression and public debate",
@@ -72,7 +72,7 @@ def test_no_categories_keeps_the_generic_cards(db):
 
 
 def test_corruption_allegation_leads_with_the_corruption_card(db):
-    context = _macedonian_legal_context(
+    context = macedonian_legal_context(
         db, "mk", "Izet Mexhiti", None, allegation_categories=["corruption"]
     )
 
@@ -81,7 +81,7 @@ def test_corruption_allegation_leads_with_the_corruption_card(db):
 
 
 def test_each_detected_category_contributes_a_card(db):
-    context = _macedonian_legal_context(
+    context = macedonian_legal_context(
         db,
         "mk",
         "Izet Mexhiti",
@@ -96,7 +96,7 @@ def test_each_detected_category_contributes_a_card(db):
 
 
 def test_repeated_and_unknown_categories_are_ignored(db):
-    context = _macedonian_legal_context(
+    context = macedonian_legal_context(
         db,
         "mk",
         "Izet Mexhiti",
@@ -121,8 +121,8 @@ def test_stored_document_is_found_by_the_allegation_not_the_name(db):
     ))
     db.commit()
 
-    by_name = _macedonian_legal_context(db, "mk", "Izet Mexhiti", None)
-    by_allegation = _macedonian_legal_context(
+    by_name = macedonian_legal_context(db, "mk", "Izet Mexhiti", None)
+    by_allegation = macedonian_legal_context(
         db, "mk", "Izet Mexhiti", None, allegation_categories=["corruption"]
     )
 
@@ -140,7 +140,7 @@ def test_macedonian_document_is_found_by_the_macedonian_term(db):
     ))
     db.commit()
 
-    context = _macedonian_legal_context(
+    context = macedonian_legal_context(
         db, "mk", "Izet Mexhiti", None, allegation_categories=["corruption"]
     )
 
@@ -156,7 +156,7 @@ def test_another_country_is_not_searched(db):
     ))
     db.commit()
 
-    context = _macedonian_legal_context(
+    context = macedonian_legal_context(
         db, "mk", "Izet Mexhiti", None, allegation_categories=["corruption"]
     )
 
@@ -170,11 +170,11 @@ def test_election_rules_surface_from_the_allegation_text(db):
         ]
     }
 
-    context = _macedonian_legal_context(
+    context = macedonian_legal_context(
         db,
         "mk",
         "Izet Mexhiti",
-        _allegation_research_notes(risk_item, None),
+        allegation_research_notes(risk_item, None),
         allegation_categories=["corruption"],
     )
 
@@ -190,7 +190,7 @@ def test_allegation_research_notes_joins_notes_and_allegations():
         ]
     }
 
-    assert _allegation_research_notes(risk_item, "Watch the ministry") == (
+    assert allegation_research_notes(risk_item, "Watch the ministry") == (
         "Watch the ministry Accused of rigging a tender."
     )
 
@@ -198,14 +198,14 @@ def test_allegation_research_notes_joins_notes_and_allegations():
 def test_allegation_research_notes_caps_the_sentences():
     risk_item = {"attack_details": [{"allegation": f"claim {index}"} for index in range(9)]}
 
-    notes = _allegation_research_notes(risk_item, None)
+    notes = allegation_research_notes(risk_item, None)
 
     assert notes.split(" claim ")[1:] == ["1", "2", "3", "4"]
 
 
 def test_allegation_research_notes_is_none_when_there_is_nothing():
-    assert _allegation_research_notes({}, None) is None
-    assert _allegation_research_notes({"attack_details": []}, "") is None
+    assert allegation_research_notes({}, None) is None
+    assert allegation_research_notes({"attack_details": []}, "") is None
 
 
 def test_allegation_legal_terms_are_empty_without_categories():
