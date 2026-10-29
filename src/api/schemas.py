@@ -476,6 +476,8 @@ class ClientDailyBriefResponse(BaseModel):
     recommended_actions: list[str]
     matched_articles: list[ArticleResponse]
     copy_text: str
+    # Plain-language version for general readers; absent for working clients.
+    digest: Optional[dict] = None
 
 
 class ClientChatRequest(BaseModel):

@@ -6,6 +6,7 @@ import type {
   ClientChatResponse,
   ClientDashboard,
   ClientDailyBrief,
+  ReaderDigest,
   Incident,
   SavedBriefing,
   SavedTopicWatch,
@@ -59,6 +60,54 @@ export function clientMetricLabels(client?: Client, days = 30) {
     { label: "Risk", caption: "actionable signals" },
     { label: "Cases", caption: "saved incidents" },
   ];
+}
+
+/** A general reader's digest: what happened, who is in it, how confirmed it is.
+ *  Deliberately plain. No severity, no watchlist, no recommended actions. */
+function ReaderDigestPanel({
+  components,
+  digest,
+}: {
+  components: ClientWorkspaceComponents;
+  digest: ReaderDigest;
+}) {
+  const { Panel, Pill } = components;
+  const tone: Record<ReaderDigest["stories"][number]["confidence"], string> = {
+    widely_reported: "green",
+    reported_twice: "green",
+    reported_once: "coral",
+    unknown: "gold",
+  };
+
+  return (
+    <Panel eyebrow="Your digest" title={digest.headline} className="span-2">
+      <div className="stack">
+        <p>{digest.summary}</p>
+        {digest.stories.length ? (
+          <div className="draft-list">
+            {digest.stories.map((story) => (
+              <article className="draft-card" key={story.article_id}>
+                <strong>{story.what_happened}</strong>
+                {story.who_is_involved.length ? (
+                  <div className="tag-row">
+                    {story.who_is_involved.map((name) => <Pill key={name}>{name}</Pill>)}
+                  </div>
+                ) : null}
+                <p className="muted">{story.why_you_see_this}</p>
+                <div className="card-meta">
+                  <Pill tone={tone[story.confidence]}>{story.how_widely_reported}</Pill>
+                </div>
+                <a href={story.url} target="_blank" rel="noreferrer">
+                  Read it on {story.source_name}
+                </a>
+              </article>
+            ))}
+          </div>
+        ) : null}
+        <p className="muted">{digest.note}</p>
+      </div>
+    </Panel>
+  );
 }
 
 type PanelProps = {
@@ -1182,6 +1231,9 @@ export function ClientPersonaWorkspace({
             </Panel>
           ) : null}
 
+          {dailyBrief?.digest ? (
+            <ReaderDigestPanel components={components} digest={dailyBrief.digest} />
+          ) : (
           <Panel eyebrow="Latest Coverage" title={dailyBrief?.headline || "What changed recently"} className="span-2">
             <div className="persona-two-column">
               <div className="stack">
@@ -1201,6 +1253,7 @@ export function ClientPersonaWorkspace({
               </div>
             </div>
           </Panel>
+          )}
         </>
       ) : null}
 
