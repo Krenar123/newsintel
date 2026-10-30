@@ -3,8 +3,26 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminLegalLibrary } from "./adminLegal";
 import { AdminUsers } from "./adminUsers";
 import { AdminFacebookPages } from "./adminFacebook";
+import * as clientRisk from "./clientRiskActions";
 import * as ops from "./opsActions";
 import { AdminAttackReview } from "./adminAttackReview";
+import {
+  OperationsFreshnessPanel,
+  WarRoomOpsCommand,
+  WarRoomSourceHealth,
+  WarRoomWatchlistRisks,
+} from "./opsPanels";
+import {
+  WarRoomExecutiveBrief,
+  WarRoomGateChecks,
+  WarRoomIntelligenceQA,
+  WarRoomMorningBrief,
+  WarRoomReliability,
+  WarRoomRunbook,
+  WarRoomSchedulerStatus,
+  WarRoomSpreadRadar,
+  WarRoomTopStories,
+} from "./warRoomPanels";
 import { AdminBackups, AdminLiveOps, AdminSchedulerControl } from "./adminPipeline";
 import {
   AdminArticleAudit,
@@ -1078,72 +1096,6 @@ function SafetyNotice({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function OperationsFreshnessPanel({
-  scheduler,
-  liveOps,
-  sourceHealth,
-  articleQuality,
-  onStart,
-  onRunOnce,
-}: {
-  scheduler?: import("./api").SchedulerStatus;
-  liveOps?: LiveOpsStatus;
-  sourceHealth?: IngestionSourceHealth;
-  articleQuality?: ArticleQualityAudit;
-  onStart?: () => void;
-  onRunOnce?: () => void;
-}) {
-  const tone = liveOps?.overall === "healthy" ? "green" : liveOps?.overall === "watch" ? "gold" : scheduler?.stale_warning ? "coral" : "green";
-  return (
-    <Panel
-      eyebrow="Live Operation"
-      title="Freshness and Scraper Reliability"
-      className="span-2"
-      action={<Pill tone={tone}>{liveOps?.overall?.replaceAll("_", " ") || scheduler?.status || "checking"}</Pill>}
-    >
-      <div className="ops-command-grid">
-        <article className="brief-item">
-          <Activity size={20} />
-          <strong>{scheduler?.interval_minutes ?? liveOps?.target_interval_minutes ?? "-"} min cadence</strong>
-          <p>Last run {scheduler?.stale_minutes ?? liveOps?.scheduler.stale_minutes ?? "-"} minutes ago; next expected {dateLabel(scheduler?.next_expected_run_at || liveOps?.scheduler.next_expected_run_at)}.</p>
-        </article>
-        <article className="brief-item">
-          <ShieldCheck size={20} />
-          <strong>{liveOps?.ingestion.caught_up_sources ?? sourceHealth?.summary?.caught_up_count ?? 0} caught-up sources</strong>
-          <p>Duplicate stopping prevents wasting time once portals are already current.</p>
-        </article>
-        <article className="brief-item">
-          <Globe2 size={20} />
-          <strong>{sourceHealth?.summary?.healthy_count ?? "-"} healthy sources</strong>
-          <p>{sourceHealth?.summary?.attention_count ?? liveOps?.ingestion.attention_sources ?? 0} sources need attention.</p>
-        </article>
-        <article className="brief-item">
-          <FileText size={20} />
-          <strong>{articleQuality?.issue_count ?? 0} quality flags</strong>
-          <p>Article quality should stay clean before demos and exports.</p>
-        </article>
-      </div>
-      {liveOps?.last_run ? (
-        <div className="ops-run-strip">
-          <Pill tone={liveOps.last_run.status === "completed" ? "green" : liveOps.last_run.status === "failed" ? "coral" : "gold"}>
-            run #{liveOps.last_run.id} {liveOps.last_run.status}
-          </Pill>
-          <Pill>{liveOps.last_run.total_raw} raw</Pill>
-          <Pill tone="green">{liveOps.last_run.total_new} new</Pill>
-          <Pill>{liveOps.last_run.total_duplicate + liveOps.last_run.total_duplicate_fuzzy} dupes</Pill>
-          <Pill tone={liveOps.last_run.total_error ? "coral" : "green"}>{liveOps.last_run.total_error} errors</Pill>
-          <Pill>finished {dateLabel(liveOps.last_run.finished_at || liveOps.last_run.started_at)}</Pill>
-        </div>
-      ) : null}
-      <div className="tag-row ops-action-row">
-        {onStart ? <button className="primary-button inline-action" type="button" onClick={onStart}>Start Scheduler</button> : null}
-        {onRunOnce ? <button className="text-button" type="button" onClick={onRunOnce}>Run One Cycle</button> : null}
-        {liveOps?.recommendations.slice(0, 4).map((item) => <Pill tone="gold" key={item}>{item}</Pill>)}
-      </div>
-    </Panel>
-  );
-}
-
 export function App() {
   const [currentUser, setCurrentUser] = useState<User | undefined>(() => {
     const saved = localStorage.getItem("newsintel_user");
@@ -1210,10 +1162,10 @@ export function App() {
     notes: "",
   });
   const [watchlistSaveStatus, setWatchlistSaveStatus] = useState("");
-  const [watchlistAlertStatus, setWatchlistAlertStatus] = useState("");
   const [responsePackStatus, setResponsePackStatus] = useState("");
   const [timelineStatus, setTimelineStatus] = useState("");
   const [incidentSaveStatus, setIncidentSaveStatus] = useState("");
+  const [watchlistAlertStatus, setWatchlistAlertStatus] = useState("");
   const [incidentUpdateStatus, setIncidentUpdateStatus] = useState("");
   const [incidentReportStatus, setIncidentReportStatus] = useState("");
   const [responsePackReportStatus, setResponsePackReportStatus] = useState("");
@@ -1261,9 +1213,7 @@ export function App() {
   const [riskAlertStatus, setRiskAlertStatus] = useState("");
   const [opsStatus, setOpsStatus] = useState("");
   const [alertOpsStatus, setAlertOpsStatus] = useState("");
-  const [backupStatusText, setBackupStatusText] = useState("");
   const [sourceConfigStatus, setSourceConfigStatus] = useState("");
-  const [schedulerActionStatus, setSchedulerActionStatus] = useState("");
   const [selectedSourceDrilldown, setSelectedSourceDrilldown] = useState<SourceDrilldown | undefined>();
   const [scraperPreflightStatus, setScraperPreflightStatus] = useState("");
   const [selectedScraperPreflight, setSelectedScraperPreflight] = useState<ScraperPreflight | undefined>();
@@ -1692,18 +1642,6 @@ export function App() {
     await ops.runIngestionNow(queryClient, setOpsStatus);
   }
 
-  async function runSchedulerAction(action: "start" | "stop" | "run_once") {
-    await ops.runSchedulerAction(queryClient, setSchedulerActionStatus, action);
-  }
-
-  async function createDatabaseBackup() {
-    await ops.createDatabaseBackup(queryClient, setBackupStatusText);
-  }
-
-  async function showRestorePlan(filename: string) {
-    await ops.showRestorePlan(filename, setBackupStatusText);
-  }
-
   /** Editing a source from the health panel or the drilldown drawer.
    *  Neither shows a status sentence; the refreshed row is the feedback. */
   function editSource(sourceId: number, input: SourceUpdateInput) {
@@ -1729,13 +1667,6 @@ export function App() {
       setScraperPreflightStatus(`${result.source_name}: ${result.status}, ${result.success_count}/${result.discovered_urls} extracted.`);
     } catch (error) {
       setScraperPreflightStatus(error instanceof Error ? error.message : "Scraper preflight failed");
-    }
-  }
-
-  async function runPilotPreflight() {
-    const first = await ops.runPilotPreflight(queryClient, setScraperPreflightStatus);
-    if (first) {
-      setSelectedScraperPreflight(first);
     }
   }
 
@@ -1919,50 +1850,16 @@ export function App() {
   async function saveRiskItemAsIncident(watchlistItemId: number) {
     if (!activeClientId) return;
     setIncidentSaveStatus("Preparing case file...");
-    try {
-      const pack = await api.responsePack(activeClientId, watchlistItemId);
-      await api.createIncident(activeClientId, {
-        watchlist_item_id: pack.watchlist_item.id,
-        title: pack.watchlist_item.label,
-        severity: pack.severity,
-        status: pack.severity === "critical" ? "legal_review" : "open",
-        summary: pack.situation_summary,
-        recommended_posture: pack.recommended_posture,
-        legal_review_flags: pack.legal_review_flags,
-        evidence_steps: pack.evidence_steps,
-        draft_responses: pack.draft_responses,
-        source_article_ids: pack.source_articles.map((article) => article.id),
-      });
-      setIncidentSaveStatus("Case saved with evidence trail.");
-      queryClient.invalidateQueries({ queryKey: ["client-incidents", activeClientId] });
-    } catch (error) {
-      setIncidentSaveStatus(error instanceof Error ? error.message : "Could not save case");
-    }
+    setIncidentSaveStatus(await clientRisk.saveRiskItemAsIncident(queryClient, activeClientId, watchlistItemId));
   }
 
   async function createWatchlistAlert(itemId: number) {
     const item = clientDash?.watchlist.find((entry) => entry.id === itemId);
     if (!item) return;
     setWatchlistAlertStatus("Creating watchlist alert...");
-    const criteria = item.entity_id
-      ? { entity_id: item.entity_id, source: "watchlist" }
-      : { keywords: [item.value || item.label], match_all: false, source: "watchlist", source_id: item.source_id };
-    const alertType = item.entity_id ? "entity" : "keyword";
-    try {
-      await api.createAlert({
-        name: `Watchlist: ${item.label}`,
-        user_email: currentUser?.email || "admin@newsintel.local",
-        alert_type: alertType,
-        channel: "in_app",
-        criteria,
-        country_code: "mk",
-        cooldown_minutes: item.priority <= 2 ? 30 : 120,
-      });
-      setWatchlistAlertStatus(`Alert created for ${item.label}.`);
-      queryClient.invalidateQueries({ queryKey: ["alerts"] });
-    } catch (error) {
-      setWatchlistAlertStatus(error instanceof Error ? error.message : "Could not create alert");
-    }
+    setWatchlistAlertStatus(await clientRisk.createWatchlistAlert(
+      queryClient, item, currentUser?.email || "admin@newsintel.local",
+    ));
   }
 
   async function createSavedTopicAlert(topic: SavedTopicWatch, alertMode: "new_article" | "multi_source" | "attack_language") {
@@ -2590,8 +2487,7 @@ export function App() {
               liveOps={liveOpsData}
               sourceHealth={sourceHealthData}
               articleQuality={articleQualityData}
-              onStart={currentUser.role === "admin" ? () => runSchedulerAction("start") : undefined}
-              onRunOnce={currentUser.role === "admin" ? () => runSchedulerAction("run_once") : undefined}
+              canRunScheduler={currentUser.role === "admin"}
             />
             {currentUser.role === "admin" ? (
               <PostIngestionCleanupPanel
@@ -2822,234 +2718,35 @@ export function App() {
             </div>
 
             <div className="dashboard-grid">
-              <Panel
-                eyebrow="Pilot Readiness"
-                title="Daily Operations Command"
-                className="span-2"
-                action={<Pill tone={launchChecklistData?.overall === "ready" ? "green" : "gold"}>{launchChecklistData?.overall?.replaceAll("_", " ") || "checking"}</Pill>}
-              >
-                <div className="ops-command-grid">
-                  <article className="brief-item">
-                    <ShieldCheck size={20} />
-                    <strong>Scheduler</strong>
-                    <p>
-                      {schedulerStatusData
-                        ? `${schedulerStatusData.status}; last run ${schedulerStatusData.stale_minutes ?? "unknown"} min ago; heartbeat ${schedulerStatusData.heartbeat?.age_minutes ?? "none"} min.`
-                        : "Scheduler status is loading."}
-                    </p>
-                  </article>
-                  <article className="brief-item">
-                    <Globe2 size={20} />
-                    <strong>Sources</strong>
-                    <p>
-                      {sourceHealthData?.summary
-                        ? `${sourceHealthData.summary.healthy_count} healthy, ${sourceHealthData.summary.attention_count} need attention, ${sourceHealthData.summary.caught_up_count} caught up.`
-                        : "Source health is loading."}
-                    </p>
-                  </article>
-                  <article className="brief-item">
-                    <FileText size={20} />
-                    <strong>Backups</strong>
-                    <p>{backupData?.latest ? `Latest backup ${dateLabel(backupData.latest.created_at)}.` : "Create a backup before major ingestion or demos."}</p>
-                  </article>
-                  <article className="brief-item">
-                    <Bell size={20} />
-                    <strong>Client Ops</strong>
-                    <p>{clientBriefReadinessData.filter((item) => item.ready).length} clients ready for daily briefs; {alertData.filter((alert) => alert.is_active).length} alerts active.</p>
-                  </article>
-                </div>
-                <div className="tag-row ops-action-row">
-                  <button className="primary-button inline-action" type="button" onClick={() => runSchedulerAction("start")}>
-                    Start Scheduler
-                  </button>
-                  <button className="text-button" type="button" onClick={() => runSchedulerAction("run_once")}>
-                    Run One Cycle
-                  </button>
-                  <button className="text-button" type="button" onClick={runPilotPreflight}>
-                    Scraper Preflight
-                  </button>
-                  <button className="text-button" type="button" onClick={createDatabaseBackup}>
-                    Backup DB
-                  </button>
-                  <button className="text-button" type="button" onClick={() => setView("admin")}>
-                    Admin Detail
-                  </button>
-                </div>
-                {schedulerActionStatus ? <p className="muted">{schedulerActionStatus}</p> : null}
-                {scraperPreflightStatus ? <p className="muted">{scraperPreflightStatus}</p> : null}
-                {backupStatusText ? <p className="muted">{backupStatusText}</p> : null}
-              </Panel>
+              <WarRoomOpsCommand
+                launchChecklistData={launchChecklistData}
+                schedulerStatusData={schedulerStatusData}
+                sourceHealthData={sourceHealthData}
+                backupData={backupData}
+                clientBriefReadinessData={clientBriefReadinessData}
+                alertData={alertData}
+                onPreflightResult={setSelectedScraperPreflight}
+                onOpenAdmin={() => setView("admin")}
+              />
 
-              <Panel
-                eyebrow="Intelligence QA"
-                title="Demo Readiness Score"
-                action={<Pill tone={(intelligenceQAData?.score ?? 0) >= 80 ? "green" : "gold"}>
-                  {intelligenceQAData?.score ?? "-"} / 100
-                </Pill>}
-              >
-                {intelligenceQAData ? (
-                  <div className="stack">
-                    <div className="tag-row">
-                      <Pill tone={intelligenceQAData.status === "demo_ready" ? "green" : "gold"}>
-                        {intelligenceQAData.status.replaceAll("_", " ")}
-                      </Pill>
-                      <Pill>{dateLabel(intelligenceQAData.generated_at)}</Pill>
-                    </div>
-                    <div className="source-list">
-                      {intelligenceQAData.checks.map((check) => (
-                        <article className="source-card" key={`qa-${check.key}`}>
-                          <div className="source-main">
-                            <div>
-                              <div className="card-meta">
-                                <Pill tone={check.status === "pass" ? "green" : check.status === "fail" ? "coral" : "gold"}>{check.status}</Pill>
-                              </div>
-                              <strong>{check.label}</strong>
-                              <p>{check.detail}</p>
-                              {check.status !== "pass" ? <p className="muted">{check.recommendation}</p> : null}
-                            </div>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="empty-state">Intelligence QA is loading.</div>
-                )}
-              </Panel>
+              <WarRoomIntelligenceQA intelligenceQAData={intelligenceQAData} />
 
-              <Panel eyebrow="Launch Checklist" title="Pilot Gate Checks" className="span-2">
-                <div className="brief-grid checklist-grid">
-                  {launchChecklistData?.checks.map((check) => (
-                    <article className="brief-item" key={`demo-${check.key}`}>
-                      <Pill tone={check.status === "pass" ? "green" : check.status === "manual" ? "gold" : "coral"}>
-                        {check.status}
-                      </Pill>
-                      <strong>{check.label}</strong>
-                      <p>{check.detail}</p>
-                    </article>
-                  )) || <div className="empty-state">Launch checklist is loading.</div>}
-                </div>
-              </Panel>
+              <WarRoomGateChecks launchChecklistData={launchChecklistData} />
 
-              <Panel eyebrow="Onboarding" title="Sales Demo Runbook" className="span-2">
-                <div className="brief-grid">
-                  <article className="brief-item">
-                    <Search size={20} />
-                    <strong>1. Topic intelligence</strong>
-                    <p>Search a Cyrillic or Latin term, then show source spread and evidence.</p>
-                    <button className="text-button" type="button" onClick={() => { setSearch("makedonija"); setView("articles"); }}>
-                      Open Search
-                    </button>
-                  </article>
-                  <article className="brief-item">
-                    <CircleDot size={20} />
-                    <strong>2. Story validation</strong>
-                    <p>Open a cross-source story and explain single-source vs validated coverage.</p>
-                    <button className="text-button" type="button" onClick={() => setView("stories")}>
-                      Open Stories
-                    </button>
-                  </article>
-                  <article className="brief-item">
-                    <UsersRound size={20} />
-                    <strong>3. Entity dossier</strong>
-                    <p>Show timeline, sentiment, sources, connected entities, alerts, and PDF.</p>
-                    <button className="text-button" type="button" onClick={() => setView("entities")}>
-                      Open Entities
-                    </button>
-                  </article>
-                  <article className="brief-item">
-                    <FileText size={20} />
-                    <strong>4. Party briefing</strong>
-                    <p>Generate a source-grounded press briefing with legal and verification guardrails.</p>
-                    <button className="text-button" type="button" onClick={() => { setClientTab("briefs"); setView("clients"); }}>
-                      Open War Room
-                    </button>
-                  </article>
-                </div>
-              </Panel>
+              <WarRoomRunbook
+                onOpenSearch={() => { setSearch("makedonija"); setView("articles"); }}
+                onOpenView={setView}
+                onOpenBriefs={() => { setClientTab("briefs"); setView("clients"); }}
+              />
 
-              <Panel eyebrow="Demo Brief" title="Executive War Room" className="span-2">
-                <div className="stack">
-                  <h3>{dailyBriefData?.headline || "North Macedonia intelligence brief"}</h3>
-                  <div className="brief-grid">
-                    <article className="brief-item">
-                      <ShieldCheck size={20} />
-                      <strong>Risk posture</strong>
-                      <p>{politicalRiskData?.drivers[0] || "Risk score is loading from stored coverage."}</p>
-                    </article>
-                    <article className="brief-item">
-                      <CircleDot size={20} />
-                      <strong>Story validation</strong>
-                      <p>
-                        {storyClusterData[0]
-                          ? `${storyClusterData[0].title} is reported by ${storyClusterData[0].original_source_count ?? storyClusterData[0].source_count} original sources.`
-                          : "No validated story cluster loaded yet."}
-                      </p>
-                    </article>
-                    <article className="brief-item">
-                      <UsersRound size={20} />
-                      <strong>Client focus</strong>
-                      <p>
-                        {clientDash?.risk_items[0]
-                          ? `${clientDash.risk_items[0].label}: ${clientDash.risk_items[0].recommended_action}`
-                          : "Client watchlist is ready for political figures, parties, agencies, and media analysts."}
-                      </p>
-                    </article>
-                  </div>
-                  <div className="tag-row">
-                    {(dailyBriefData?.recommended_actions ?? [
-                      "Verify sourced claims before response.",
-                      "Use source attribution in public statements.",
-                      "Monitor cross-source spread before escalation.",
-                    ]).slice(0, 4).map((action) => (
-                      <Pill tone="gold" key={action}>{action}</Pill>
-                    ))}
-                  </div>
-                </div>
-              </Panel>
+              <WarRoomExecutiveBrief
+                dailyBriefData={dailyBriefData}
+                politicalRiskData={politicalRiskData}
+                storyClusterData={storyClusterData}
+                clientDash={clientDash}
+              />
 
-              <Panel
-                eyebrow="Story Spread"
-                title="Spread Radar"
-                action={<Pill tone={storySpreadData?.summary.validated ? "green" : "gold"}>
-                  {storySpreadData?.summary.validated ?? 0} validated
-                </Pill>}
-              >
-                {storySpreadData ? (
-                  <div className="stack">
-                    <div className="metric-grid compact-metrics">
-                      <Metric label="Multi-source" value={storySpreadData.summary.multi_source} caption="original portals" icon={Globe2} />
-                      <Metric label="Aggregator" value={storySpreadData.summary.aggregator_indexed} caption="indexed spread" icon={Activity} />
-                      <Metric label="Single-source" value={storySpreadData.summary.single_source} caption="verify first" icon={Bell} />
-                    </div>
-                    <div className="source-list">
-                      {storySpreadData.stories.slice(0, 5).map((cluster) => (
-                        <article className="source-card" key={`spread-${cluster.id}`}>
-                          <div className="source-main">
-                            <div>
-                              <div className="card-meta">
-                                <Pill tone={cluster.status === "validated" ? "green" : cluster.status === "multi_source" ? "gold" : "coral"}>
-                                  {(cluster.spread_label || cluster.status).replaceAll("_", " ")}
-                                </Pill>
-                                <Pill>{cluster.original_source_count ?? cluster.source_count} original</Pill>
-                                {cluster.aggregator_source_count ? <Pill tone="gold">{cluster.aggregator_source_count} aggregator</Pill> : null}
-                                {cluster.spread_velocity !== undefined ? <Pill>{cluster.spread_velocity}/h</Pill> : null}
-                              </div>
-                              <strong>{cluster.title}</strong>
-                              <p>{cluster.validation_explanation}</p>
-                            </div>
-                            <button className="text-button" type="button" onClick={() => setSelectedStoryCluster(cluster)}>
-                              Inspect
-                            </button>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="empty-state">Story spread loads after clusters are built.</div>
-                )}
-              </Panel>
+              <WarRoomSpreadRadar storySpreadData={storySpreadData} onSelectCluster={setSelectedStoryCluster} />
 
               <RiskPanel
                 risk={politicalRiskData}
@@ -3058,216 +2755,23 @@ export function App() {
                 alertStatus={riskAlertStatus}
               />
 
-              <Panel eyebrow="Source Trust" title="Operational Health">
-                {sourceHealthData?.summary ? (
-                  <div className="stack">
-                    <div className="tag-row">
-                      <Pill tone="green">{sourceHealthData.summary.healthy_count} healthy</Pill>
-                      <Pill tone="gold">{sourceHealthData.summary.caught_up_count} caught up</Pill>
-                      <Pill tone={sourceHealthData.summary.attention_count ? "coral" : "green"}>
-                        {sourceHealthData.summary.attention_count} attention
-                      </Pill>
-                      {sourceHealthData.summary.latest_run_age_minutes !== null && sourceHealthData.summary.latest_run_age_minutes !== undefined ? (
-                        <Pill>{sourceHealthData.summary.latest_run_age_minutes} min old</Pill>
-                      ) : null}
-                    </div>
-                    {sourceHealthData.run ? (
-                      <div className="metric-grid compact-metrics">
-                        <Metric label="New" value={sourceHealthData.run.total_new} caption="last run" icon={Activity} />
-                        <Metric
-                          label="Dupes"
-                          value={sourceHealthData.run.total_duplicate + sourceHealthData.run.total_duplicate_fuzzy}
-                          caption="skipped"
-                          icon={CircleDot}
-                        />
-                      </div>
-                    ) : null}
-                    {sourceHealthData.summary.recommendations.slice(0, 3).map((item) => (
-                      <p className="muted" key={item}>{item}</p>
-                    ))}
-                    <p className="muted">Scheduler target: run ingestion every 10-15 minutes and stop each source once duplicate streaks show it is caught up.</p>
-                    <button className="text-button" type="button" onClick={runIngestionNow}>
-                      Run Ingestion Now
-                    </button>
-                    <button className="text-button" type="button" onClick={prefillSubscriptionFromClient}>
-                      Set Up Daily Digest
-                    </button>
-                    {opsStatus ? <p className="muted">{opsStatus}</p> : null}
-                  </div>
-                ) : (
-                  <div className="empty-state">Source health loads for admin users.</div>
-                )}
-              </Panel>
+              <WarRoomSourceHealth
+                sourceHealthData={sourceHealthData}
+                onSetUpDigest={prefillSubscriptionFromClient}
+              />
 
-              <Panel
-                eyebrow="Source Trust"
-                title="Reliability Scorecard"
-                action={<Pill tone={(sourceReliabilityData?.summary.average_score ?? 0) >= 70 ? "green" : "gold"}>
-                  {sourceReliabilityData?.summary.average_score ?? "-"} avg
-                </Pill>}
-              >
-                {sourceReliabilityData ? (
-                  <div className="stack">
-                    <div className="metric-grid compact-metrics">
-                      <Metric label="Excellent" value={sourceReliabilityData.summary.excellent_count} caption="85+ score" icon={ShieldCheck} />
-                      <Metric label="Stable" value={sourceReliabilityData.summary.stable_count} caption="70+ score" icon={Activity} />
-                      <Metric label="Watch" value={sourceReliabilityData.summary.watch_count} caption="needs review" icon={Bell} />
-                      <Metric label="Broken" value={sourceReliabilityData.summary.broken_count} caption="fix first" icon={CircleDot} />
-                    </div>
-                    <div className="tag-row">
-                      {sourceReliabilityData.summary.recommendations.slice(0, 4).map((item) => (
-                        <Pill tone="gold" key={item}>{item}</Pill>
-                      ))}
-                    </div>
-                    <div className="source-list">
-                      {sourceReliabilityData.sources.slice(0, 12).map((source) => (
-                        <article className="source-card" key={`reliability-${source.source_name}`}>
-                          <div className="source-main">
-                            <div>
-                              <div className="card-meta">
-                                <Pill tone={source.status === "excellent" || source.status === "stable" ? "green" : source.status === "watch" ? "gold" : "coral"}>
-                                  {source.status}
-                                </Pill>
-                                <Pill>{source.source_type}</Pill>
-                                <Pill>{source.political_leaning}</Pill>
-                                {source.configured_reliability !== null && source.configured_reliability !== undefined ? (
-                                  <Pill>{Math.round(source.configured_reliability * 100)}% configured</Pill>
-                                ) : null}
-                              </div>
-                              {source.source_url ? (
-                                <a href={source.source_url} target="_blank" rel="noreferrer">{source.source_name}</a>
-                              ) : (
-                                <strong>{source.source_name}</strong>
-                              )}
-                              <p>
-                                {source.new_total} new / {source.duplicate_total} dupes / {source.error_total} errors across {source.attempts} recent runs.
-                                {" "}Latest: {source.latest_status.replaceAll("_", " ")} at {dateLabel(source.latest_checked_at)}
-                              </p>
-                              <div className="tag-row">
-                                <Pill>{Math.round(source.duplicate_rate * 100)}% duplicate</Pill>
-                                <Pill tone={source.error_rate ? "coral" : "green"}>{Math.round(source.error_rate * 100)}% error</Pill>
-                                <Pill>{source.healthy_runs} healthy runs</Pill>
-                                {source.stopped_early_runs ? <Pill tone="gold">{source.stopped_early_runs} caught up</Pill> : null}
-                              </div>
-                              {source.recommendations.slice(0, 2).map((item) => (
-                                <p className="muted" key={`${source.source_name}-${item}`}>{item}</p>
-                              ))}
-                              {source.latest_error_sample ? <p className="limit-warning">{source.latest_error_sample}</p> : null}
-                            </div>
-                            <div className="trend-score">{source.score}</div>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="empty-state">Reliability scorecard loads after ingestion history exists.</div>
-                )}
-              </Panel>
+              <WarRoomReliability sourceReliabilityData={sourceReliabilityData} />
 
-              <Panel
-                eyebrow="Automation"
-                title="Scheduler Status"
-                action={<Pill tone={schedulerStatusData?.stale_warning ? "coral" : "green"}>{schedulerStatusData?.status || "unknown"}</Pill>}
-              >
-                {schedulerStatusData ? (
-                  <div className="stack">
-                    <div className="tag-row">
-                      <Pill>{schedulerStatusData.interval_minutes} min interval</Pill>
-                      <Pill tone={schedulerStatusData.inferred_running ? "green" : "coral"}>
-                        {schedulerStatusData.inferred_running ? "inferred running" : "attention needed"}
-                      </Pill>
-                      <Pill tone={schedulerStatusData.heartbeat?.healthy ? "green" : "gold"}>
-                        heartbeat {schedulerStatusData.heartbeat?.age_minutes ?? "none"} min
-                      </Pill>
-                      {schedulerStatusData.stale_minutes !== null && schedulerStatusData.stale_minutes !== undefined ? (
-                        <Pill>{schedulerStatusData.stale_minutes} min old</Pill>
-                      ) : null}
-                    </div>
-                    <p className="muted">Last run: {dateLabel(schedulerStatusData.last_run_at)}. Next expected: {dateLabel(schedulerStatusData.next_expected_run_at)}.</p>
-                    {schedulerStatusData.heartbeat?.payload?.status ? (
-                      <p className="muted">Heartbeat: {String(schedulerStatusData.heartbeat.payload.status)}.</p>
-                    ) : null}
-                    <p className="muted">{schedulerStatusData.start_command}</p>
-                  </div>
-                ) : (
-                  <div className="empty-state">Scheduler status loads for admin users.</div>
-                )}
-              </Panel>
+              <WarRoomSchedulerStatus schedulerStatusData={schedulerStatusData} />
 
-              <Panel eyebrow="Client Defense" title="Watchlist Risks">
-                <div className="stack">
-                  {clientDash?.risk_items.length ? (
-                    clientDash.risk_items.slice(0, 5).map((item) => (
-                      <article className="risk-event" key={item.watchlist_item_id}>
-                        <div className="card-meta">
-                          <Pill tone={item.severity === "critical" || item.severity === "high" ? "coral" : "gold"}>
-                            {item.severity}
-                          </Pill>
-                          <Pill>{item.source_count} sources</Pill>
-                          <Pill>{item.article_count} articles</Pill>
-                        </div>
-                        <strong>{item.label}</strong>
-                        <p>{item.recommended_action}</p>
-                        <div className="card-meta">
-                          <button className="text-button" type="button" onClick={() => openResponsePack(item.watchlist_item_id)}>
-                            Response Pack
-                          </button>
-                          <button className="text-button" type="button" onClick={() => saveRiskItemAsIncident(item.watchlist_item_id)}>
-                            Save Case
-                          </button>
-                          <button className="text-button" type="button" onClick={() => createWatchlistAlert(item.watchlist_item_id)}>
-                            Create Alert
-                          </button>
-                        </div>
-                      </article>
-                    ))
-                  ) : (
-                    <div className="empty-state">No active client risk items in the selected period.</div>
-                  )}
-                  {incidentSaveStatus ? <p className="muted">{incidentSaveStatus}</p> : null}
-                  {watchlistAlertStatus ? <p className="muted">{watchlistAlertStatus}</p> : null}
-                </div>
-              </Panel>
+              <WarRoomWatchlistRisks
+                clientDash={clientDash}
+                activeClientId={activeClientId}
+                userEmail={currentUser?.email || "admin@newsintel.local"}
+                onOpenResponsePack={openResponsePack}
+              />
 
-              <Panel eyebrow="Daily Digest" title="Morning Brief Preview" className="span-2">
-                {dailyBriefData ? (
-                  <div className="stack">
-                    <div className="card-meta">
-                      <Pill tone={dailyBriefData.risk.level === "high" || dailyBriefData.risk.level === "critical" ? "coral" : "gold"}>
-                        Risk {dailyBriefData.risk.score}/100
-                      </Pill>
-                      <Pill>{dailyBriefData.period_days} day window</Pill>
-                      <Pill>{dateLabel(dailyBriefData.generated_at)}</Pill>
-                    </div>
-                    <h3>{dailyBriefData.headline}</h3>
-                    <div className="brief-grid">
-                      <article className="brief-item">
-                        <Newspaper size={20} />
-                        <strong>{dailyBriefData.top_articles.length} lead articles</strong>
-                        <p>{dailyBriefData.top_articles[0]?.title || "No top article available."}</p>
-                      </article>
-                      <article className="brief-item">
-                        <CircleDot size={20} />
-                        <strong>{dailyBriefData.validated_stories.length} validated stories</strong>
-                        <p>{dailyBriefData.validated_stories[0]?.summary || "No cross-source story in this brief window."}</p>
-                      </article>
-                      <article className="brief-item">
-                        <UsersRound size={20} />
-                        <strong>{dailyBriefData.trending_entities[0]?.name || "No top entity"}</strong>
-                        <p>{dailyBriefData.recommended_actions[0] || "Continue monitoring."}</p>
-                      </article>
-                    </div>
-                    <div className="tag-row">
-                      {dailyBriefData.recommended_actions.slice(0, 5).map((action) => (
-                        <Pill tone="gold" key={action}>{action}</Pill>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="empty-state">Daily brief is loading from stored news and story clusters.</div>
-                )}
-              </Panel>
+              <WarRoomMorningBrief dailyBriefData={dailyBriefData} articleTotal={articles.data?.total} />
 
               <Panel eyebrow="Press Conference" title="Party Briefing" className="span-2">
                 <form className="admin-form" onSubmit={preparePartyBriefing}>
@@ -3322,24 +2826,7 @@ export function App() {
                 ) : null}
               </Panel>
 
-              <Panel eyebrow="Evidence" title="Top Cross-Source Stories" className="span-2">
-                <div className="stack">
-                  {storyClusterData.slice(0, 4).map((cluster) => (
-                    <article className="trend-card" key={cluster.id}>
-                      <div>
-                        <div className="card-meta">
-                          <Pill tone={cluster.status === "validated" ? "green" : "gold"}>{cluster.status.replaceAll("_", " ")}</Pill>
-                          <Pill>{cluster.source_count} sources</Pill>
-                          <Pill>{cluster.article_count} articles</Pill>
-                        </div>
-                        <h3>{cluster.title}</h3>
-                        <p>{cluster.summary}</p>
-                      </div>
-                      <div className="trend-score">{cluster.source_count}</div>
-                    </article>
-                  ))}
-                </div>
-              </Panel>
+              <WarRoomTopStories storyClusterData={storyClusterData} />
             </div>
           </section>
         ) : null}
