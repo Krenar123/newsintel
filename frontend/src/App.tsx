@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminLegalLibrary } from "./adminLegal";
 import { AdminUsers } from "./adminUsers";
 import { AdminFacebookPages } from "./adminFacebook";
+import { AdminEntityReview } from "./adminEntityReview";
+import { reviewEntity } from "./entityActions";
 import { useOperationsData } from "./useOperationsData";
 import type { View } from "./views";
 import { EntityDetailPanel, StoryClusterDetail } from "./detailPanels";
@@ -1526,6 +1528,13 @@ export function App() {
     entityLexiconData,
   } = useOperationsData({ role: currentUser?.role, view, staffAccess });
 
+  /** Hiding a junk entity from a cleanup list. The row disappearing when
+   *  the queue refetches is the feedback, so the status sentence is
+   *  dropped; the review panel keeps its own. */
+  function hideEntity(entityId: number) {
+    void reviewEntity(queryClient, entityId, "hidden");
+  }
+
   const activeClientId = currentUser?.role === "client"
     ? currentUser.client_id ?? undefined
     : selectedClientId ?? clients.data?.[0]?.id;
@@ -1760,102 +1769,6 @@ export function App() {
   }
 
 
-
-  async function reviewEntity(entityId: number, status: string, entityType?: string) {
-    setEntityReviewStatus("Saving entity review...");
-    try {
-      await api.updateEntity(entityId, {
-        status,
-        entity_type: entityType,
-        review_notes: status === "hidden" ? "Hidden from admin review queue" : "Reviewed in dashboard",
-      });
-      setEntityReviewStatus("Saved");
-      queryClient.invalidateQueries({ queryKey: ["entity-review"] });
-      queryClient.invalidateQueries({ queryKey: ["entity-lexicon-coverage"] });
-      queryClient.invalidateQueries({ queryKey: ["entities"] });
-      queryClient.invalidateQueries({ queryKey: ["trends"] });
-    } catch (error) {
-      setEntityReviewStatus(error instanceof Error ? error.message : "Review failed");
-    }
-  }
-
-  async function mergeEntity(entityId: number) {
-    const targetEntityId = Number(mergeTargets[entityId]);
-    if (!targetEntityId) {
-      setEntityReviewStatus("Choose a target entity first.");
-      return;
-    }
-    setEntityReviewStatus("Merging entity...");
-    try {
-      await api.mergeEntity(entityId, targetEntityId);
-      setEntityReviewStatus("Merged");
-      setMergeTargets({ ...mergeTargets, [entityId]: "" });
-      queryClient.invalidateQueries({ queryKey: ["entity-review"] });
-      queryClient.invalidateQueries({ queryKey: ["entity-lexicon-coverage"] });
-      queryClient.invalidateQueries({ queryKey: ["entities"] });
-      queryClient.invalidateQueries({ queryKey: ["trends"] });
-    } catch (error) {
-      setEntityReviewStatus(error instanceof Error ? error.message : "Merge failed");
-    }
-  }
-
-  async function bulkHideNoiseEntities() {
-    setEntityReviewStatus("Checking entity quality...");
-    try {
-      const result = await api.bulkHideNoiseEntities();
-      setEntityReviewStatus(`Auto-hidden ${result.hidden} noisy entities after checking ${result.checked}.`);
-      queryClient.invalidateQueries({ queryKey: ["entity-review"] });
-      queryClient.invalidateQueries({ queryKey: ["entity-quality-report"] });
-      queryClient.invalidateQueries({ queryKey: ["entity-lexicon-coverage"] });
-      queryClient.invalidateQueries({ queryKey: ["intelligence-qa"] });
-      queryClient.invalidateQueries({ queryKey: ["ops-fix-queue"] });
-      queryClient.invalidateQueries({ queryKey: ["entities"] });
-      queryClient.invalidateQueries({ queryKey: ["trends"] });
-      queryClient.invalidateQueries({ queryKey: ["political-risk"] });
-    } catch (error) {
-      setEntityReviewStatus(error instanceof Error ? error.message : "Bulk cleanup failed");
-    }
-  }
-
-  async function mergeLexiconAliases() {
-    setEntityReviewStatus("Merging curated lexicon aliases...");
-    try {
-      const result = await api.mergeLexiconAliases();
-      setEntityReviewStatus(`Merged ${result.merged} alias entities from ${result.checked_aliases} curated aliases.`);
-      queryClient.invalidateQueries({ queryKey: ["entity-review"] });
-      queryClient.invalidateQueries({ queryKey: ["entity-quality-report"] });
-      queryClient.invalidateQueries({ queryKey: ["entity-lexicon-coverage"] });
-      queryClient.invalidateQueries({ queryKey: ["intelligence-qa"] });
-      queryClient.invalidateQueries({ queryKey: ["ops-fix-queue"] });
-      queryClient.invalidateQueries({ queryKey: ["entities"] });
-      queryClient.invalidateQueries({ queryKey: ["trends"] });
-      queryClient.invalidateQueries({ queryKey: ["political-risk"] });
-    } catch (error) {
-      setEntityReviewStatus(error instanceof Error ? error.message : "Alias merge failed");
-    }
-  }
-
-  async function addEntityToLexicon(entityId: number) {
-    setEntityLexiconStatus("Adding entity to curated lexicon...");
-    try {
-      const result = await api.addEntityToLexicon(entityId);
-      setEntityLexiconStatus(
-        result.status === "already_exists"
-          ? `${result.name} is already in the curated lexicon.`
-          : `${result.name} added to the curated lexicon. Backup created before writing.`,
-      );
-      queryClient.invalidateQueries({ queryKey: ["entity-lexicon-coverage"] });
-      queryClient.invalidateQueries({ queryKey: ["entity-review"] });
-      queryClient.invalidateQueries({ queryKey: ["entity-quality-report"] });
-      queryClient.invalidateQueries({ queryKey: ["intelligence-qa"] });
-      queryClient.invalidateQueries({ queryKey: ["ops-fix-queue"] });
-      queryClient.invalidateQueries({ queryKey: ["entities"] });
-      queryClient.invalidateQueries({ queryKey: ["trends"] });
-      queryClient.invalidateQueries({ queryKey: ["political-risk"] });
-    } catch (error) {
-      setEntityLexiconStatus(error instanceof Error ? error.message : "Could not add entity to lexicon");
-    }
-  }
 
   function refreshQualityViews() {
     queryClient.invalidateQueries({ queryKey: ["article-quality"] });
@@ -2969,7 +2882,7 @@ export function App() {
                 sourceHealth={sourceHealthData}
                 onSourceDrilldown={openSourceDrilldown}
                 onArticleReview={reviewArticleQuality}
-                onEntityHide={(entityId) => reviewEntity(entityId, "hidden")}
+                onEntityHide={(entityId) => hideEntity(entityId)}
                 onBulkExclude={bulkExcludeQualityArticles}
               />
             ) : null}
@@ -3775,7 +3688,7 @@ export function App() {
                               </button>
                             ) : null}
                             {item.area === "entity_quality" && item.entity_id ? (
-                              <button className="text-button" type="button" onClick={() => reviewEntity(item.entity_id!, "hidden")}>
+                              <button className="text-button" type="button" onClick={() => hideEntity(item.entity_id!)}>
                                 Hide
                               </button>
                             ) : null}
@@ -3797,7 +3710,7 @@ export function App() {
                 sourceHealth={sourceHealthData}
                 onSourceDrilldown={openSourceDrilldown}
                 onArticleReview={reviewArticleQuality}
-                onEntityHide={(entityId) => reviewEntity(entityId, "hidden")}
+                onEntityHide={(entityId) => hideEntity(entityId)}
                 onBulkExclude={bulkExcludeQualityArticles}
               />
 
@@ -4160,185 +4073,7 @@ export function App() {
                 )}
               </Panel>
 
-              <Panel
-                eyebrow="Data Quality"
-                title="Entity Review"
-                action={
-                  <div className="tag-row">
-                    <Pill tone={entityReviewData.length ? "gold" : "green"}>{entityReviewData.length} queued</Pill>
-                    <button className="text-button" type="button" onClick={bulkHideNoiseEntities}>
-                      Auto-hide Noise
-                    </button>
-                    <button className="text-button" type="button" onClick={mergeLexiconAliases}>
-                      Merge Lexicon Aliases
-                    </button>
-                  </div>
-                }
-              >
-                {entityQualityData ? (
-                  <div className="stack">
-                    <div className="metric-grid compact-metrics">
-                      <Metric label="Checked" value={entityQualityData.checked} caption="unapproved entities" icon={UsersRound} />
-                      <Metric label="Suspicious" value={entityQualityData.suspicious_count} caption="validator flags" icon={Bell} />
-                    </div>
-                    <div className="tag-row">
-                      {Object.entries(entityQualityData.reason_counts).slice(0, 8).map(([reason, count]) => (
-                        <Pill tone="gold" key={reason}>{reason.replaceAll("_", " ")}: {count}</Pill>
-                      ))}
-                    </div>
-                    {entityQualityData.examples.length ? (
-                      <div className="draft-list">
-                        {entityQualityData.examples.slice(0, 6).map((entity) => (
-                          <article className="draft-card" key={`quality-${entity.id}`}>
-                            <div className="card-meta">
-                              <Pill>{entity.entity_type}</Pill>
-                              <Pill tone="gold">{entity.total_mentions} mentions</Pill>
-                              {entity.reasons.slice(0, 3).map((reason) => (
-                                <Pill tone="coral" key={`${entity.id}-${reason}`}>{reason.replaceAll("_", " ")}</Pill>
-                              ))}
-                            </div>
-                            <strong>{entity.name}</strong>
-                          </article>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-                <div className="source-list">
-                  {entityReviewData.length ? (
-                    entityReviewData.map((entity) => (
-                      <article className="source-card" key={entity.id}>
-                        <div className="source-main">
-                          <div>
-                            <div className="card-meta">
-                              <Pill tone={entity.status === "hidden" ? "coral" : entity.status === "approved" ? "green" : "gold"}>
-                                {entity.status.replaceAll("_", " ")}
-                              </Pill>
-                              <Pill>{entity.entity_type}</Pill>
-                              <Pill tone="gold">{entity.total_mentions} mentions</Pill>
-                              <Pill>{entity.trust_tier?.replaceAll("_", " ") || "legacy"}</Pill>
-                              {entity.confidence != null ? <Pill>{Math.round(entity.confidence * 100)}% candidate score</Pill> : null}
-                            </div>
-                            <strong>{entity.name}</strong>
-                            <p>{entity.canonical_name}</p>
-                            {entity.provenance?.length ? <p className="muted">Found by {entity.provenance.join(", ")}.</p> : null}
-                            {entity.decision_reasons?.length ? (
-                              <p className="muted">{entity.decision_reasons.map((reason) => reason.replaceAll("_", " ")).join(" · ")}</p>
-                            ) : null}
-                            {entity.review_notes ? <p className="muted">{entity.review_notes}</p> : null}
-                            <div className="filter-row">
-                              <select
-                                value={mergeTargets[entity.id] || ""}
-                                onChange={(event) => setMergeTargets({ ...mergeTargets, [entity.id]: event.target.value })}
-                              >
-                                <option value="">Merge target</option>
-                                {entityData
-                                  .filter((target) => target.id !== entity.id)
-                                  .slice(0, 120)
-                                  .map((target) => (
-                                    <option value={target.id} key={target.id}>
-                                      {target.name} · {target.entity_type} · {target.total_mentions}
-                                    </option>
-                                  ))}
-                              </select>
-                              <button className="text-button" type="button" onClick={() => mergeEntity(entity.id)}>
-                                Merge
-                              </button>
-                            </div>
-                          </div>
-                          <div className="stack">
-                            <button className="text-button" type="button" onClick={() => reviewEntity(entity.id, "approved")}>
-                              Approve
-                            </button>
-                            <button className="text-button" type="button" onClick={() => reviewEntity(entity.id, "hidden")}>
-                              Hide
-                            </button>
-                            <button className="text-button" type="button" onClick={() => reviewEntity(entity.id, "needs_review")}>
-                              Needs Review
-                            </button>
-                            <select
-                              value={entity.entity_type}
-                              onChange={(event) => reviewEntity(entity.id, "approved", event.target.value)}
-                            >
-                              <option value="person">Person</option>
-                              <option value="organization">Organization</option>
-                              <option value="location">Location</option>
-                            </select>
-                          </div>
-                        </div>
-                      </article>
-                    ))
-                  ) : (
-                    <div className="empty-state">No suspicious entities in the current review queue.</div>
-                  )}
-                </div>
-                {entityReviewStatus ? <p className="muted">{entityReviewStatus}</p> : null}
-              </Panel>
-
-              <Panel
-                eyebrow="Entity Accuracy"
-                title="Lexicon Coverage"
-                action={<Pill tone={(entityLexiconData?.missing_count ?? 0) || (entityLexiconData?.uncovered_count ?? 0) ? "gold" : "green"}>
-                  {entityLexiconData?.matched_count ?? 0} matched
-                </Pill>}
-              >
-                {entityLexiconData ? (
-                  <div className="stack">
-                    <div className="metric-grid compact-metrics">
-                      <Metric label="Known" value={entityLexiconData.known_count} caption="curated YAML" icon={UsersRound} />
-                      <Metric label="Matched" value={entityLexiconData.matched_count} caption="found in DB" icon={ShieldCheck} />
-                      <Metric label="Missing" value={entityLexiconData.missing_count} caption="curated not found" icon={Bell} />
-                      <Metric label="Uncovered" value={entityLexiconData.uncovered_count} caption="DB not curated" icon={CircleDot} />
-                    </div>
-                    <div className="tag-row">
-                      {entityLexiconData.recommendations.map((item) => (
-                        <Pill tone="gold" key={item}>{item}</Pill>
-                      ))}
-                    </div>
-                    <div className="drawer-section">
-                      <p className="eyebrow">High-Mention Entities Not In Lexicon</p>
-                      <div className="source-list">
-                        {entityLexiconData.uncovered_entities.length ? entityLexiconData.uncovered_entities.slice(0, 8).map((entity) => (
-                          <article className="source-card" key={`uncovered-${entity.entity_id}`}>
-                            <div className="source-main">
-                              <div>
-                                <div className="card-meta">
-                                  <Pill>{entity.entity_type}</Pill>
-                                  <Pill tone="gold">{entity.total_mentions} mentions</Pill>
-                                  <Pill>{entity.status}</Pill>
-                                </div>
-                                <strong>{entity.name}</strong>
-                                <p>{entity.suggested_action}</p>
-                              </div>
-                              <div className="button-row">
-                                <button className="text-button" type="button" onClick={() => addEntityToLexicon(entity.entity_id)}>
-                                  Add to Lexicon
-                                </button>
-                                <button className="text-button" type="button" onClick={() => reviewEntity(entity.entity_id, "approved")}>
-                                  Approve
-                                </button>
-                              </div>
-                            </div>
-                          </article>
-                        )) : <div className="empty-state">No high-mention uncovered entities in the current sample.</div>}
-                      </div>
-                    </div>
-                    <div className="drawer-section">
-                      <p className="eyebrow">Curated Entities Missing From DB</p>
-                      <div className="tag-row">
-                        {entityLexiconData.missing_examples.slice(0, 16).map((entity) => (
-                          <Pill key={`missing-${entity.name}`}>{entity.name}</Pill>
-                        ))}
-                      </div>
-                    </div>
-                    <p className="muted">{entityLexiconData.lexicon_path}</p>
-                    {entityLexiconStatus ? <p className="muted">{entityLexiconStatus}</p> : null}
-                  </div>
-                ) : (
-                  <div className="empty-state">Lexicon coverage is loading.</div>
-                )}
-              </Panel>
-
+              <AdminEntityReview entityQualityData={entityQualityData} entityData={entityData} />
               <Panel
                 eyebrow="Scrapers"
                 title="Ingestion Health"
