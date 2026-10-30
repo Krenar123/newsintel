@@ -53,7 +53,7 @@ from src.operations.backup import (
     verify_backup,
 )
 from src.intelligence.legal_demand import build_legal_priorities
-from src.intelligence.situation import build_brief_summary
+from src.intelligence.situation import build_brief_summary, build_situation_summary
 from src.intelligence.review_backlog import SHAKY_CONFIDENCE, build_attack_review_backlog
 from src.intelligence.verification import build_verification_desk, does_own_reporting
 from src.intelligence.digest import (
@@ -9030,7 +9030,20 @@ def _build_client_chat_response(
         candidate_articles,
         limit=16 if allow_wider_context else 12,
     )
-    if retrieval.abstained and _chat_uses_scope_context(clean_question):
+    # A question asked inside a client's own workspace is about that
+    # client. When wider context is off, the candidate pool is already
+    # nothing but their matched articles, so widening the query with
+    # their own watchlist terms cannot reach anything they may not
+    # see -- and without it, two of the four prompts this workspace
+    # offers as buttons ("Which portals are spreading this?", "What
+    # can I safely say in response?") abstained and told the client
+    # there was no coverage about them, beside a panel counting ten
+    # mentions. The marker test stays for the wider-context case,
+    # where pulling the persona into an unrelated search would skew
+    # it.
+    if retrieval.abstained and (
+        not allow_wider_context or _chat_uses_scope_context(clean_question)
+    ):
         scope_terms = " ".join(
             item.value.strip()
             for item in watchlist[:4]
@@ -9101,6 +9114,7 @@ def _build_client_chat_response(
         matched_entities=matched_entities,
         citations=citations,
         legal_context=legal_context,
+        days=effective_days,
     )
     claims = _client_chat_claims(citations, legal_context)
     suggested_actions = _client_chat_actions(
@@ -9265,7 +9279,13 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
     text_value = question.lower()
     attack_terms = ["attack", "attacked", "critic", "scandal", "accus", "напад", "крити", "обвин", "скандал"]
     source_terms = ["source", "portal", "media", "who mentioned", "where", "извор", "портал", "медиум", "каде"]
-    response_terms = ["respond", "reply", "answer", "statement", "одговор", "реакц", "изјава"]
+    # "respon", not "respond": the workspace offers "What can I safely
+    # say in response?" as a one-click prompt, and "respond" is not a
+    # substring of "response", so its own button fell through to
+    # research mode -- where the question's words match no article and
+    # the client is told there is no coverage about them, beside a
+    # dashboard showing ten mentions.
+    response_terms = ["respon", "reply", "answer", "statement", "одговор", "реакц", "изјава"]
     latest_terms = ["latest", "new", "today", "recent", "послед", "нов", "денес", "најнов"]
     if any(term in text_value for term in response_terms):
         return "response_help"
@@ -9466,6 +9486,7 @@ def _client_chat_answer(
     matched_entities: list[dict],
     citations: list[dict],
     legal_context: list[dict],
+    days: int = 30,
 ) -> str:
     client_label = client.name.replace("Defense Desk", "").strip() or client.name
     if not articles:
@@ -9495,14 +9516,25 @@ def _client_chat_answer(
     if mode == "attacks":
         if risk_items:
             top = risk_items[0]
-            categories = ", ".join(
-                category.replace("_", " ") for category in (top.get("attack_categories") or {}).keys()
-            ) or "coverage volume / sentiment"
-            return (
-                f"I found {len(risk_items)} risk item(s) for {client_label}. The strongest item is "
-                f"{top['label']} with {top['article_count']} articles across {top['source_count']} sources. "
-                f"The main detected themes are {categories}. Latest matched report: {latest_source} [{latest_label}]."
+            # "Who is criticizing me and why?" was answered with a
+            # count of risk items and a count of articles -- both
+            # already on the screen around the chat box, and neither
+            # of them the question. The detections store who said it,
+            # what they said, which outlet carried it and when, so the
+            # answer is composed from those, the same way the brief
+            # and the response pack are.
+            situation = build_situation_summary(
+                top.get("label") or client_label, top, days,
             )
+            tail = (
+                f" The most recent matched report is from {latest_source} [{latest_label}]."
+            )
+            if len(risk_items) > 1:
+                others = ", ".join(
+                    item.get("label", "?") for item in risk_items[1:4]
+                )
+                tail += f" Also flagged in this window: {others}."
+            return situation["text"] + tail
         return (
             f"I found {len(articles)} recent mentions for {client_label}, but no strong attack-language risk item in this window. "
             f"The latest mention is a report from {latest_source}: {latest.title} [{latest_label}]."
@@ -9514,10 +9546,15 @@ def _client_chat_answer(
             f"Top portals/sources in this answer: {top_sources or 'none'}."
         )
     if mode == "response_help":
+        # The branch below used to sit outside this `if`, so `top` was
+        # unbound whenever a client had coverage but no risk item, and
+        # the no-risk answer underneath it was unreachable. "What can I
+        # safely say in response?" is one of four buttons this
+        # workspace offers, and for a quiet client it returned a 500.
         if risk_items:
             top = risk_items[0]
-        return (
-            f"For a response, start with the highest-risk item: {top['label']} ({top['severity']}). "
+            return (
+                f"For a response, start with the highest-risk item: {top['label']} ({top['severity']}). "
                 f"Use the response pack for that item, cite [{latest_label}], and avoid claims not supported by the database. "
                 + (
                     f"A legal research reference is available [{legal_context[0].get('label', 'L1')}], but it still requires the review status shown in the source trail."

@@ -1102,10 +1102,22 @@ export function PoliticalFigureWorkspace({
                         : `${chatAnswer.retrieval?.returned_count ?? chatAnswer.confidence.article_count ?? 0} ranked evidence`}
                     </Pill>
                   </div>
-                  {chatAnswer.summary.split("\n").filter(Boolean).slice(0, 3).map((line) => <p key={line}>{line}</p>)}
+                  {/* The answer to the question that was asked. This
+                      panel used to print chatAnswer.summary and stop
+                      there -- the raw "[S1] Telma (2026-10-28): ..."
+                      evidence lines -- so a figure who asked who was
+                      criticising them got a citation dump and no
+                      answer. The evidence belongs under it, where the
+                      rest of the product puts it. */}
+                  {chatAnswer.answer ? <p className="figure-assistant-reply">{chatAnswer.answer}</p> : null}
                   {chatAnswer.citations.length ? (
                     <details>
                       <summary>View cited evidence ({chatAnswer.citations.length})</summary>
+                      <div className="figure-assistant-evidence">
+                        {chatAnswer.summary.split("\n").filter(Boolean).slice(0, 5).map((line) => (
+                          <p key={line}>{line}</p>
+                        ))}
+                      </div>
                       <div className="mini-source-list">
                         {chatAnswer.citations.slice(0, 5).map((item) => (
                           <a href={item.url || undefined} target="_blank" rel="noreferrer" key={item.article_id}>

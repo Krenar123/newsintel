@@ -3441,6 +3441,19 @@ strong {
   border-top: 1px solid var(--line);
 }
 
+.figure-assistant-reply {
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+/* The evidence lines are reference material, not the answer. */
+.figure-assistant-evidence p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 0 6px;
+}
+
 .figure-assistant-answer details summary {
   color: var(--blue);
   font-weight: 650;
