@@ -21,7 +21,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { api } from "./api";
-import type { ScraperPreflight } from "./api";
+import type { IngestionRunProgress, ScraperPreflight } from "./api";
 
 /** The corpus itself, and the reads derived straight from it. */
 const CONTENT_KEYS = ["articles", "entities", "trends", "political-risk"];
@@ -90,6 +90,76 @@ export async function runIngestionNow(queryClient: QueryClient, report: Report) 
   }
 }
 
+/** How often to ask what became of a started run, and when to stop
+ *  asking. A full cycle is minutes, not seconds, so polling faster buys
+ *  nothing; the ceiling is there because a process that was never going
+ *  to finish must not leave the line saying "running" forever. */
+const RUN_POLL_SECONDS = 5;
+const RUN_WAIT_CEILING_SECONDS = 15 * 60;
+
+const sleep = (seconds: number) =>
+  new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+
+function elapsed(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  return minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+}
+
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+function describe(run: NonNullable<IngestionRunProgress["run"]>): string {
+  const took = elapsed(run.elapsed_seconds);
+  if (run.status === "failed") {
+    return `Run #${run.id} failed after ${took}${run.notes ? `: ${run.notes}` : "."}`;
+  }
+  const errors = run.total_error ? `, ${count(run.total_error, "error")}` : "";
+  return `Run #${run.id} finished in ${took}: ${count(run.total_new, "new article")}, ${count(run.total_duplicate, "duplicate")}${errors}.`;
+}
+
+/** Follow a run the dashboard started, until it ends or we give up.
+ *
+ *  Nothing did this before. The click reported "started" and then went
+ *  quiet: no finish, no failure, no counts, and no refresh of the pages
+ *  the run had just changed. An operator's only option was to reload and
+ *  guess whether anything had happened.
+ */
+export async function followIngestionRun(
+  queryClient: QueryClient,
+  report: Report,
+  since: string,
+) {
+  for (let waited = 0; waited < RUN_WAIT_CEILING_SECONDS; waited += RUN_POLL_SECONDS) {
+    await sleep(RUN_POLL_SECONDS);
+    let progress: IngestionRunProgress;
+    try {
+      progress = await api.ingestionRunSince(since);
+    } catch (error) {
+      report(message(error, "Lost track of the run; check the scheduler logs."));
+      return;
+    }
+    if (progress.state === "pending") {
+      report("Scheduler started. Waiting for the run to begin...");
+      continue;
+    }
+    const run = progress.run!;
+    if (progress.state === "running") {
+      // The scheduler writes its totals when the run ends, so there is
+      // no partial count to show; the elapsed time is the honest signal
+      // that something is still happening.
+      report(`Run #${run.id} in progress, ${elapsed(run.elapsed_seconds)} so far...`);
+      continue;
+    }
+    report(describe(run));
+    // Now the corpus really has changed, which is the moment the start
+    // of this action could not refresh for.
+    refresh(queryClient, CONTENT_KEYS, STORY_KEYS, QUALITY_KEYS, PIPELINE_KEYS);
+    return;
+  }
+  report("Still running after 15 minutes. Check the scheduler logs for progress.");
+}
+
 export async function runSchedulerAction(
   queryClient: QueryClient,
   report: Report,
@@ -97,15 +167,20 @@ export async function runSchedulerAction(
 ) {
   report(`${action.replace("_", " ")} requested...`);
   try {
-    const result = action === "start"
-      ? await api.startScheduler()
-      : action === "stop"
-        ? await api.stopScheduler()
-        : await api.runSchedulerOnce();
+    if (action === "run_once") {
+      const started = await api.runSchedulerOnce();
+      report(`Scheduler ${String(started.status || action)}.`);
+      // The spawned process returns before it has done anything, so the
+      // corpus is unchanged here; only the pipeline's own state differs.
+      // The content refresh happens when the run actually ends.
+      refresh(queryClient, PIPELINE_KEYS, QUALITY_KEYS);
+      if (started.requested_at) {
+        await followIngestionRun(queryClient, report, started.requested_at);
+      }
+      return;
+    }
+    const result = action === "start" ? await api.startScheduler() : await api.stopScheduler();
     report(`Scheduler ${String(result.status || action)}.`);
-    // run_once starts a background process and returns immediately, so
-    // the corpus has not changed yet and CONTENT_KEYS would refetch the
-    // same data. Only the pipeline's own state is different.
     refresh(queryClient, PIPELINE_KEYS, QUALITY_KEYS);
   } catch (error) {
     report(message(error, "Scheduler action failed"));
