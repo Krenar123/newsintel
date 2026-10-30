@@ -148,3 +148,52 @@ def test_the_guard_reads_each_gate_style(enabled, runs_on):
         parsed = set(re.findall(r'view === "([a-z]+)"', enabled))
 
     assert parsed == runs_on
+
+
+def hook_returns() -> list[str]:
+    """The names useOperationsData hands back to App."""
+    source = OPS_HOOK.read_text(encoding="utf-8")
+    block = source[source.rindex("return {") : source.rindex("}")]
+    return re.findall(r"^\s{4}(\w+),$", block, re.M)
+
+
+def test_the_hook_hands_back_nothing_app_stops_reading():
+    """A panel that moves into its own file takes its query with it, and
+    the hook's copy is easy to leave behind. That copy is not merely dead:
+    it declares the same query key with a different enabled gate, so which
+    one wins depends on which mounts first.
+
+    Three were found this way after the entity review and attack review
+    panels moved out -- entity-review, entity-lexicon-coverage and
+    attack-review-queue were all being declared twice.
+    """
+    app = app_body()
+
+    unread = [
+        name
+        for name in hook_returns()
+        if not re.search(rf"\b{re.escape(name)}\b", app.replace(f"    {name},\n", "", 1))
+    ]
+
+    assert unread == [], f"useOperationsData returns {unread}, which App never reads"
+
+
+def test_a_query_key_is_declared_in_one_place():
+    """Two components may share a key on purpose -- that is how React Query
+    serves one request to two readers. Two *declarations* with different
+    gates is the accident."""
+    gated = {}
+    for path in sorted(SRC.glob("*.ts*")):
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r'queryKey:\s*\["([a-z-]+)"', text):
+            block = text[max(0, match.start() - 400) : match.start() + 400]
+            if "enabled:" in block:
+                gated.setdefault(match.group(1), []).append(path.name)
+
+    clashes = {
+        key: sorted(set(files))
+        for key, files in gated.items()
+        if len(set(files)) > 1
+    }
+
+    assert clashes == {}, f"same key gated differently in two files: {clashes}"
