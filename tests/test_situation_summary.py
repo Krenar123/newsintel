@@ -174,3 +174,100 @@ def test_an_unparseable_date_is_dropped_rather_than_printed():
     result = build([detail(published_at="not a date")])
 
     assert "not a date" not in result["text"]
+
+
+# -- Across a whole watchlist -------------------------------------------
+
+from src.intelligence.situation import build_brief_summary  # noqa: E402
+
+
+def item(label, severity="high", details=(), categories=None, article_count=None):
+    return {
+        "label": label,
+        "severity": severity,
+        "attack_details": list(details),
+        "attack_categories": categories or {},
+        "attack_count": len(details),
+        "article_count": article_count if article_count is not None else (len(details) or 1),
+    }
+
+
+def brief(items, watchlist_size=None, article_count=7, source_count=3, days=1):
+    return build_brief_summary(
+        watchlist_size if watchlist_size is not None else len(items),
+        items, article_count, source_count, days,
+    )
+
+
+def test_the_brief_leads_with_the_most_serious_thing_anyone_said():
+    result = brief([
+        item("Quiet Name", severity="low"),
+        item("Loud Name", severity="critical", details=[detail(allegation="A serious claim.")]),
+    ])
+
+    assert result["sentences"][0].startswith("Loud Name:")
+    assert '"A serious claim."' in result["sentences"][0]
+
+
+def test_other_active_subjects_are_named_with_their_themes():
+    result = brief([
+        item("Lead", severity="critical", details=[detail()]),
+        item("Second", severity="high", categories={"corruption": 2}),
+    ])
+
+    assert "Also active: Second (corruption)." in result["text"]
+
+
+def test_quiet_subjects_are_counted_not_listed():
+    """An agency with ten names wants to know which three moved."""
+    result = brief(
+        [item("Lead", details=[detail()])],
+        watchlist_size=10,
+    )
+
+    assert "9 tracked subject(s) had no coverage in this window." in result["text"]
+
+
+def test_the_quiet_count_uses_the_watchlist_not_the_risk_items():
+    """Risk items exclude subjects with no signal, which are exactly
+    the ones this line exists to report."""
+    result = brief([item("Lead", details=[detail()])], watchlist_size=1)
+
+    assert "had no coverage" not in result["text"]
+
+
+def test_nothing_at_all_says_so_without_counts_of_nothing():
+    result = brief([], watchlist_size=4, article_count=0)
+
+    assert "Nothing matched this watchlist in the last 1 days" in result["text"]
+    assert "4 tracked subject(s), no coverage." in result["text"]
+
+
+def test_coverage_with_no_confident_attacker_is_not_dressed_up():
+    result = brief([
+        item("Name", details=[detail(confidence=0.2)], categories={"corruption": 1}),
+    ])
+
+    assert "no attacker identified confidently enough to name" in result["text"]
+
+
+def test_the_brief_is_traceable_too():
+    result = brief([
+        item("Lead", severity="critical", details=[detail(article_id=9)]),
+        item("Second", severity="high", details=[detail(article_id=12)]),
+    ])
+
+    assert result["grounded_in"] == [9, 12]
+
+
+@pytest.mark.parametrize("allegation,expected_tail", [
+    ("A claim without a stop", '"A claim without a stop".'),
+    ("A claim with one.", '"A claim with one."'),
+    ("A clipped claim...", '"A clipped claim..."'),
+])
+def test_the_quote_is_not_altered_but_the_sentence_still_ends(allegation, expected_tail):
+    """The extracted sentence is verbatim and sometimes clipped without
+    a stop, which ran the next sentence straight on from the quote."""
+    result = build([detail(allegation=allegation)])
+
+    assert expected_tail in result["sentences"][0]

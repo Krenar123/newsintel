@@ -67,7 +67,11 @@ def _lead(detail: dict, target: str) -> str:
     when = _date_label(detail.get("published_at"))
     on = f" on {when}" if when else ""
     if allegation:
-        return f'{outlet} reported{on}: "{allegation}"'
+        # The quote stays verbatim; the stop goes outside it when the
+        # extracted sentence was clipped without one, so the next
+        # sentence does not run straight on from the closing quote.
+        stop = "" if allegation[-1] in ".!?" else "."
+        return f'{outlet} reported{on}: "{allegation}"{stop}'
     attacker = detail.get("attacker")
     said = f"{attacker} accused {target}" if attacker else f"{target} was accused"
     return f"{said}. {outlet} carried it{on}."
@@ -174,5 +178,98 @@ def build_situation_summary(
         "text": " ".join(sentences),
         "sentences": sentences,
         # Every id a sentence above was built from.
+        "grounded_in": grounded,
+    }
+
+SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "none": 4}
+
+
+def build_brief_summary(
+    watchlist_size: int,
+    risk_items: list[dict],
+    article_count: int,
+    source_count: int,
+    days: int,
+) -> dict:
+    """The same treatment across a whole watchlist.
+
+    The daily brief said "Found 7 relevant items across 3 sources for
+    this political_figure client. 0 high-priority risk signals need
+    review." -- three numbers and a client type, which is what the
+    reader is holding the page to find out past.
+
+    A figure watches one name and an agency watches a dozen, so this
+    leads with the most serious thing anyone actually said, names the
+    other tracked subjects that moved, and counts only the ones that
+    did not.
+    """
+    if not article_count:
+        return {
+            "text": (
+                f"Nothing matched this watchlist in the last {days} days. "
+                f"{watchlist_size} tracked subject(s), no coverage."
+            ),
+            "sentences": [],
+            "grounded_in": [],
+        }
+
+    active = [item for item in risk_items if item.get("article_count")]
+    ranked = sorted(
+        active,
+        key=lambda item: (
+            SEVERITY_RANK.get(item.get("severity", "none"), 9),
+            -(item.get("attack_count") or 0),
+        ),
+    )
+
+    sentences: list[str] = []
+    grounded: list[int] = []
+
+    lead_item = next(
+        (item for item in ranked if _confident(item.get("attack_details") or [])),
+        None,
+    )
+    if lead_item:
+        details = _confident(lead_item["attack_details"])
+        lead = max(details, key=lambda detail: detail.get("confidence") or 0)
+        label = lead_item.get("label") or "a tracked subject"
+        sentences.append(f"{label}: {_lead(lead, label)}")
+        if lead.get("article_id"):
+            grounded.append(lead["article_id"])
+    elif ranked:
+        labels = ", ".join(item.get("label", "?") for item in ranked[:3])
+        sentences.append(
+            f"Coverage matched {labels}, with no attacker identified confidently "
+            f"enough to name."
+        )
+
+    others = [item for item in ranked if item is not lead_item]
+    if others:
+        clauses = []
+        for item in others[:NAMED_THEMES]:
+            themes = list(item.get("attack_categories") or {})
+            theme_text = (
+                f" ({', '.join(theme.replace('_', ' ') for theme in themes[:2])})"
+                if themes else ""
+            )
+            clauses.append(f"{item.get('label', '?')}{theme_text}")
+            for detail in _confident(item.get("attack_details") or [])[:1]:
+                if detail.get("article_id") and detail["article_id"] not in grounded:
+                    grounded.append(detail["article_id"])
+        rest = len(others) - len(clauses)
+        more = f", and {rest} more" if rest > 0 else ""
+        sentences.append(f"Also active: {'; '.join(clauses)}{more}.")
+
+    quiet = watchlist_size - len(active)
+    if quiet > 0:
+        sentences.append(f"{quiet} tracked subject(s) had no coverage in this window.")
+
+    sentences.append(
+        f"In total {article_count} item(s) across {source_count} outlet(s)."
+    )
+
+    return {
+        "text": " ".join(sentences),
+        "sentences": sentences,
         "grounded_in": grounded,
     }

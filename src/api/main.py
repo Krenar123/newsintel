@@ -53,6 +53,7 @@ from src.operations.backup import (
     verify_backup,
 )
 from src.intelligence.legal_demand import build_legal_priorities
+from src.intelligence.situation import build_brief_summary
 from src.intelligence.review_backlog import SHAKY_CONFIDENCE, build_attack_review_backlog
 from src.intelligence.verification import build_verification_desk, does_own_reporting
 from src.intelligence.digest import (
@@ -6109,7 +6110,10 @@ def get_client_daily_brief(
     risk_items = _build_watchlist_risk_items(db, watchlist, since)
     evidence_brief = build_evidence_brief(matched_articles, limit=5)
     headline = _client_brief_headline(client, risk_items, matched_articles)
-    summary = _client_brief_summary(client, matched_articles, risk_items)
+    summary = _client_brief_summary(
+        client, matched_articles, risk_items, days=days,
+        watchlist_size=len(watchlist),
+    )
     recommended_actions = _client_brief_actions(client, matched_articles, risk_items)
     # A general reader gets the plain digest instead of the operator summary.
     # Both are returned: staff opening the same client still need the analyst view.
@@ -9511,11 +9515,14 @@ def _client_chat_answer(
             f"[{latest_label}] In total, this answer uses {len(articles)} matched article(s) across {len(source_counts)} source(s)."
         )
     entity_names = ", ".join(item["name"] for item in matched_entities[:5])
+    # The substance first. Counting what was searched is not an answer
+    # to "what is happening with me", and the headline is stored.
     return (
-        f"I searched the permitted database for {client_label} and this question. "
-        f"I found {len(articles)} matched article(s) across {len(source_counts)} source(s). "
-        f"Connected entities include: {entity_names or 'none detected in the selected articles'}. "
-        f"Latest matched report: {latest_source} [{latest_label}]."
+        f"The most recent matched report is {latest_source}: \"{latest.title}\" "
+        f"[{latest_label}]. "
+        f"It sits among {len(articles)} matched article(s) across "
+        f"{len(source_counts)} source(s) in the permitted data for {client_label}. "
+        f"Connected entities: {entity_names or 'none detected in the selected articles'}."
     )
 
 
@@ -9557,6 +9564,8 @@ def _client_brief_summary(
     client: Client,
     articles: list[Article],
     risk_items: list[dict],
+    days: int = 1,
+    watchlist_size: int | None = None,
 ) -> str:
     source_count = len({article.source_id for article in articles})
     client_type = client.client_type.value if hasattr(client.client_type, "value") else str(client.client_type)
@@ -9565,11 +9574,22 @@ def _client_brief_summary(
             f"No stored articles matched this {client_type} watchlist in the selected window. "
             "Keep monitoring and broaden the watchlist if the client expects active coverage."
         )
-    high_count = sum(1 for item in risk_items if item.get("severity") in ("high", "critical"))
+    # Composed from the detections rather than counted over them, the
+    # same way the response pack's summary is.
+    composed = build_brief_summary(
+        # The real watchlist, not the risk items: those exclude
+        # subjects with no signal, which are exactly the ones the
+        # "had no coverage" line exists to report.
+        watchlist_size=watchlist_size if watchlist_size is not None else len(risk_items),
+        risk_items=risk_items,
+        article_count=len(articles),
+        source_count=source_count,
+        days=days,
+    )
     return (
-        f"Found {len(articles)} relevant items across {source_count} sources for this {client_type} client. "
-        f"{high_count} high-priority risk signals need review. "
-        "Use the evidence bullets below as source-backed references, not as independent factual conclusions."
+        composed["text"]
+        + " Use the evidence bullets below as source-backed references, not as "
+        "independent factual conclusions."
     )
 
 
