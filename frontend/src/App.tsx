@@ -1425,6 +1425,17 @@ export function App() {
       ),
     ),
   });
+  // Only a client whose own name is the coverage has a previous line to
+  // stay consistent with, and the endpoint refuses anyone else.
+  const attackChanges = useQuery({
+    queryKey: ["attack-changes", activeClientId],
+    queryFn: () => api.attackChanges(activeClientId!),
+    enabled: Boolean(
+      activeClientId
+      && clientPageDataEnabled
+      && clientDashboard.data?.client.client_type === "political_figure",
+    ),
+  });
   const savedTopics = useQuery<SavedTopicWatch[]>({
     queryKey: ["client-saved-topics", activeClientId],
     queryFn: () => api.clientSavedTopics(activeClientId!),
@@ -3384,6 +3395,7 @@ export function App() {
                     components={workspaceComponents}
                     dateLabel={dateLabel}
                     clientDash={clientDash}
+                    changes={attackChanges.data}
                     selectedTab={clientTab}
                     incidents={incidentData}
                     status={[responsePackStatus, timelineStatus, incidentSaveStatus, watchlistAlertStatus].filter(Boolean).join(" ")}

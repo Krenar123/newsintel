@@ -507,6 +507,21 @@ class VerificationDeskResponse(BaseModel):
     note: str
 
 
+class AttackChangeReportResponse(BaseModel):
+    """What changed about a figure's coverage since the window before."""
+    client: ClientResponse
+    generated_at: datetime.datetime
+    window_days: int
+    lines_tracked: int
+    new_lines: int
+    escalating_lines: int
+    recurring_lines: int
+    quiet_lines: int
+    headline: str
+    lines: list[dict]
+    note: str
+
+
 class ClientChatRequest(BaseModel):
     """Ask a grounded question against a client's permitted intelligence data."""
     question: str = Field(..., min_length=2, max_length=1200)

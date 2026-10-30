@@ -6,6 +6,8 @@ import type {
   ClientChatResponse,
   ClientDashboard,
   AgencyTriage,
+  AttackChangeReport,
+  AttackLine,
   VerificationDesk,
   VerificationStory,
   ClientDailyBrief,
@@ -254,6 +256,90 @@ function VerificationDeskPanel({
   );
 }
 
+/** What changed about this person since the window before.
+ *
+ *  Organised by line of attack rather than by article, because that is
+ *  the unit the figure has to answer. A returning accusation has to
+ *  match whatever was said the first time -- a changed line becomes the
+ *  story -- and a new one has nothing to contradict, so the state badge
+ *  carries more weight here than the count beside it.
+ *
+ *  Quiet lines are kept and shown last. Knowing an accusation stopped is
+ *  what lets someone stop spending attention on it.
+ */
+function AttackChangePanel({
+  report,
+}: {
+  report: AttackChangeReport;
+}) {
+  const stateTone: Record<AttackLine["state"], string> = {
+    new: "coral",
+    escalating: "coral",
+    recurring: "gold",
+    quiet: "green",
+  };
+  const stateLabel: Record<AttackLine["state"], string> = {
+    new: "new",
+    escalating: "spreading",
+    recurring: "same as before",
+    quiet: "stopped",
+  };
+
+  return (
+    <Panel
+      eyebrow="Since last time"
+      title={report.headline}
+      className="span-2"
+      action={
+        <Pill tone={report.new_lines || report.escalating_lines ? "coral" : "green"}>
+          {`${report.new_lines} new of ${report.lines_tracked}`}
+        </Pill>
+      }
+    >
+      <div className="stack">
+        {report.lines.length ? (
+          <div className="draft-list">
+            {report.lines.map((line) => (
+              <article className="draft-card" key={line.theme}>
+                <div className="card-meta">
+                  <Pill tone={stateTone[line.state]}>{stateLabel[line.state]}</Pill>
+                  <Pill>
+                    {`${line.article_count} now, ${line.previous_article_count} before`}
+                  </Pill>
+                  {line.new_outlets.length ? (
+                    <Pill tone="coral">{`new in ${line.new_outlets.join(", ")}`}</Pill>
+                  ) : null}
+                  {line.new_attackers.length ? (
+                    <Pill tone="coral">{`${line.new_attackers.join(", ")} is new`}</Pill>
+                  ) : null}
+                </div>
+                <strong>{line.theme.replaceAll("_", " ")}</strong>
+                <p>{line.what_it_means}</p>
+                {line.attackers.length ? (
+                  <p className="muted">{`Named: ${line.attackers.join(", ")}.`}</p>
+                ) : null}
+                {line.latest_headline ? (
+                  <p className="muted">
+                    {line.latest_url ? (
+                      <a href={line.latest_url} target="_blank" rel="noreferrer">
+                        {line.latest_headline}
+                      </a>
+                    ) : line.latest_headline}
+                    {line.latest_source ? ` - ${line.latest_source}` : ""}
+                  </p>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">No attack language matched in this window.</div>
+        )}
+        <p className="muted">{report.note}</p>
+      </div>
+    </Panel>
+  );
+}
+
 type PanelProps = {
   eyebrow?: string;
   title: string;
@@ -286,6 +372,7 @@ type WorkspaceSharedProps = {
   dateLabel: DateLabel;
   triage?: AgencyTriage;
   verification?: VerificationDesk;
+  changes?: AttackChangeReport;
 };
 
 export function clientTabItems(client?: Client, staffAccess = false): Array<{ id: ClientTab; label: string; detail: string }> {
@@ -773,6 +860,7 @@ function ClientChatPanel({
 export function PoliticalFigureWorkspace({
   components,
   dateLabel,
+  changes,
   clientDash,
   selectedTab,
   incidents,
@@ -958,6 +1046,8 @@ export function PoliticalFigureWorkspace({
                 </div>
               )}
             </Panel>
+
+            {changes ? <AttackChangePanel report={changes} /> : null}
 
             <section className="figure-assistant-card" aria-labelledby="figure-assistant-title">
               <div className="figure-assistant-heading">

@@ -852,6 +852,39 @@ export type AgencyTriage = {
   note: string;
 };
 
+export type AttackLine = {
+  theme: string;
+  /** Whether this accusation is new, getting louder, the same as before,
+   *  or gone. It decides whether there is an earlier statement to stay
+   *  consistent with. */
+  state: "new" | "escalating" | "recurring" | "quiet";
+  article_count: number;
+  previous_article_count: number;
+  outlets: string[];
+  new_outlets: string[];
+  attackers: string[];
+  new_attackers: string[];
+  latest_headline?: string | null;
+  latest_url?: string | null;
+  latest_source?: string | null;
+  latest_published_at?: string | null;
+  what_it_means: string;
+};
+
+export type AttackChangeReport = {
+  client: Client;
+  generated_at: string;
+  window_days: number;
+  lines_tracked: number;
+  new_lines: number;
+  escalating_lines: number;
+  recurring_lines: number;
+  quiet_lines: number;
+  headline: string;
+  lines: AttackLine[];
+  note: string;
+};
+
 export type VerificationStory = {
   cluster_id: number;
   title: string;
@@ -2034,6 +2067,8 @@ export const api = {
     request<ClientDailyBrief>(`/api/v1/clients/${clientId}/briefs/daily?days=1`),
   agencyTriage: (clientId: number, days = 7) =>
     request<AgencyTriage>(`/api/v1/clients/${clientId}/triage?days=${days}`),
+  attackChanges: (clientId: number, days = 7) =>
+    request<AttackChangeReport>(`/api/v1/clients/${clientId}/changes?days=${days}`),
   verificationDesk: (clientId: number, days = 7) =>
     request<VerificationDesk>(`/api/v1/clients/${clientId}/verification?days=${days}`),
   clientChat: (clientId: number, input: ClientChatInput) =>
