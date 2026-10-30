@@ -852,6 +852,25 @@ export type AgencyTriage = {
   note: string;
 };
 
+/** A question this briefing's own gaps invite, with the weakness it came
+ *  from. Ordered hardest first. */
+export type PressQuestion = {
+  question: string;
+  why_they_will_ask: string;
+  how_to_answer: string;
+  risk: "high" | "medium" | "low";
+  evidence: Array<{ source_name?: string | null; claim?: string | null; url?: string | null }>;
+};
+
+export type PressQuestionSet = {
+  topic: string;
+  questions_prepared: number;
+  high_risk: number;
+  headline: string;
+  questions: PressQuestion[];
+  note: string;
+};
+
 export type AttackLine = {
   theme: string;
   /** Whether this accusation is new, getting louder, the same as before,
@@ -1056,6 +1075,7 @@ export type PartyBriefing = {
   briefing_strategy: GuidanceStrategy;
   suggested_talking_points: string[];
   press_conference_outline: string[];
+  press_questions?: PressQuestionSet;
   draft_outputs: {
     press_statement?: string;
     short_social_response?: string;

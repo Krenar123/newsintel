@@ -65,6 +65,25 @@ def build_citation_pack(evidence_brief: list[dict]) -> list[dict]:
     return citations
 
 
+# The briefing builds extra claims out of form fields and labels them so
+# the matcher knows where each came from. The label is scaffolding, not
+# something the party said, and printing it back at them reads as though
+# the product is quoting them to themselves. Every presenter below uses
+# display_claim for that reason.
+CLAIM_LABEL_PREFIXES = (
+    "Entity to mention: ",
+    "Opponent/claim to address: ",
+)
+
+
+def display_claim(claim: str) -> str:
+    """The claim without the label the briefing attached to it."""
+    for prefix in CLAIM_LABEL_PREFIXES:
+        if claim.startswith(prefix):
+            return claim[len(prefix):]
+    return claim
+
+
 def build_claim_support_matrix(
     topic: str,
     requirements: Optional[str],
@@ -103,7 +122,10 @@ def build_claim_support_matrix(
             safe_use = "Use cautiously as one-source reporting; do not make it the central factual claim without another source."
 
         rows.append({
+            # The claim as matched, and the claim as shown. They differ
+            # when the briefing attached a label to it.
             "claim": claim,
+            "display_claim": display_claim(claim),
             "status": status,
             "supporting_article_count": len(support),
             "supporting_source_count": source_count,
@@ -151,7 +173,7 @@ def claim_matrix_verification_notes(matrix: list[dict]) -> list[str]:
     notes = []
     for row in matrix:
         status = row.get("status")
-        claim = row.get("claim")
+        claim = row.get("display_claim") or row.get("claim")
         if status == "unsupported_by_current_data":
             notes.append(f"Unsupported by current stored data: {claim}")
         elif status == "single_source":
@@ -165,7 +187,7 @@ def claim_matrix_do_not_say(matrix: list[dict]) -> list[str]:
     warnings = []
     for row in matrix:
         status = row.get("status")
-        claim = row.get("claim")
+        claim = row.get("display_claim") or row.get("claim")
         if status == "unsupported_by_current_data":
             warnings.append(f"Do not state as fact because the current database does not support it: {claim}")
         elif status == "legal_review_required":

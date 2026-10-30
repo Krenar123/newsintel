@@ -20,6 +20,7 @@ import {
 import type {
   GroundingContract,
   PartyBriefing,
+  PressQuestion,
   ResponseDraft,
   SavedBriefing,
   SavedBriefingInput,
@@ -548,6 +549,72 @@ export function PressConferenceDrafts({ briefing }: { briefing: PartyBriefing })
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** The questions this briefing invites, hardest first.
+ *
+ *  Separate from the press drafts on purpose. The drafts are what the
+ *  party intends to say; this is what they will be asked once they have
+ *  said it, and the two are rehearsed differently -- one is read, the
+ *  other has to be answered without notes.
+ *
+ *  Each question carries the weakness it came from rather than only the
+ *  answer, because a speaker who knows why a question is coming can
+ *  handle the version of it they did not anticipate.
+ */
+export function PressQuestionPanel({ briefing }: { briefing: PartyBriefing }) {
+  const prepared = briefing.press_questions;
+  if (!prepared?.questions.length) return null;
+
+  const riskTone: Record<PressQuestion["risk"], string> = {
+    high: "coral",
+    medium: "gold",
+    low: "default",
+  };
+
+  return (
+    <Panel
+      eyebrow="Expect to be asked"
+      title={prepared.headline}
+      className="span-2"
+      action={
+        <Pill tone={prepared.high_risk ? "coral" : "green"}>
+          {`${prepared.high_risk} hard of ${prepared.questions_prepared}`}
+        </Pill>
+      }
+    >
+      <div className="stack">
+        <div className="draft-list">
+          {prepared.questions.map((item) => (
+            <article className="draft-card" key={item.question}>
+              <div className="card-meta">
+                <Pill tone={riskTone[item.risk]}>{`${item.risk} risk`}</Pill>
+              </div>
+              <strong>{item.question}</strong>
+              <p className="muted">{item.why_they_will_ask}</p>
+              <p>{item.how_to_answer}</p>
+              {item.evidence.length ? (
+                <p className="muted">
+                  {"Have ready: "}
+                  {item.evidence.map((citation, index) => (
+                    <span key={citation.url || index}>
+                      {index ? ", " : ""}
+                      {citation.url ? (
+                        <a href={citation.url} target="_blank" rel="noreferrer">
+                          {citation.source_name}
+                        </a>
+                      ) : citation.source_name}
+                    </span>
+                  ))}
+                </p>
+              ) : null}
+            </article>
+          ))}
+        </div>
+        <p className="muted">{prepared.note}</p>
+      </div>
+    </Panel>
   );
 }
 
