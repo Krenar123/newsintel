@@ -1168,6 +1168,10 @@ export type CitationItem = {
   reliability_score?: number | null;
   published_at?: string | null;
   url?: string | null;
+  /** Whether these citations may be one story rather than several.
+   *  "later_coverage" is deliberately not a claim of corroboration:
+   *  timing cannot tell a second check from a separate development. */
+  corroboration?: "first_report" | "same_moment" | "standalone" | "unknown";
   safe_use: string;
 };
 

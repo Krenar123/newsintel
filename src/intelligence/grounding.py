@@ -13,9 +13,11 @@ no model call -- the strength of a claim must not depend on whether an AI
 provider happened to be configured.
 """
 
+import datetime
 import re
 from typing import Optional
 
+from src.intelligence.verification import INDEPENDENT_GAP_MINUTES
 from src.models.database import Article
 from src.search.terms import briefing_terms
 
@@ -42,6 +44,94 @@ def build_evidence_brief(articles: list[Article], limit: int = 6) -> list[dict]:
     return evidence
 
 
+def _as_moment(value) -> Optional[datetime.datetime]:
+    if not value:
+        return None
+    if isinstance(value, datetime.datetime):
+        return value
+    try:
+        return datetime.datetime.fromisoformat(str(value).replace("Z", ""))
+    except ValueError:
+        return None
+
+
+def _corroboration(citations: list[dict]) -> None:
+    """Mark the cited sources that may be one story rather than several.
+
+    A list of citations reads as a count of sources. Where several
+    outlets published within the hour of each other it is one story
+    reaching several desks, and counting them overcounts -- for a
+    journalist about to repeat it and for a figure deciding how
+    worried to be.
+
+    Bursts are found anywhere in the list, not measured from its
+    earliest item. A citation pack spans weeks, so anchoring to the
+    first article put a genuine seventeen-minute burst three hours
+    later into the same bucket as everything else and hid exactly the
+    thing this looks for.
+
+    What it still does not say is that a later article confirms an
+    earlier one. Across weeks and several distinct allegations, an
+    article two days after another is as likely to be a separate
+    development as a second check, and timing cannot tell those apart.
+    Only simultaneity is a finding here; the verification desk draws
+    the stronger conclusion, and it can, because it works inside one
+    story cluster.
+
+    The timing rule lives in verification.py and is imported rather
+    than restated, because two copies of a threshold drift.
+    """
+    dated = [
+        (item, moment)
+        for item, moment in ((item, _as_moment(item.get("published_at"))) for item in citations)
+        if moment
+    ]
+    for item in citations:
+        item["corroboration"] = "unknown"
+    if not dated:
+        return
+
+    gap = datetime.timedelta(minutes=INDEPENDENT_GAP_MINUTES)
+    dated.sort(key=lambda pair: pair[1])
+    burst: list[tuple[dict, datetime.datetime]] = []
+
+    def close(group):
+        if not group:
+            return
+        outlets = {item.get("source_name") for item, _ in group}
+        if len(group) < 2 or len(outlets) < 2:
+            for item, _ in group:
+                item["corroboration"] = "standalone"
+            return
+        group[0][0]["corroboration"] = "first_report"
+        for item, _ in group[1:]:
+            item["corroboration"] = "same_moment"
+
+    for pair in dated:
+        if burst and pair[1] - burst[-1][1] > gap:
+            close(burst)
+            burst = []
+        burst.append(pair)
+    close(burst)
+
+
+CORROBORATION_USE = {
+    "first_report": (
+        "The earliest of several outlets that published within "
+        f"{INDEPENDENT_GAP_MINUTES} minutes of each other."
+    ),
+    "same_moment": (
+        f"Published within {INDEPENDENT_GAP_MINUTES} minutes of another outlet's "
+        "report, so it may be the same copy rather than a second check."
+    ),
+    "standalone": (
+        "No other cited outlet published alongside it. Whether anything here "
+        "confirms it is a question the timing does not answer."
+    ),
+    "unknown": "No publication time stored, so this cannot be judged.",
+}
+
+
 def build_citation_pack(evidence_brief: list[dict]) -> list[dict]:
     """Turn evidence items into explicit citation-ready references."""
     citations = []
@@ -62,6 +152,9 @@ def build_citation_pack(evidence_brief: list[dict]) -> list[dict]:
                 "Do not turn it into a proven fact, legal conclusion, or accusation without independent verification."
             ),
         })
+    _corroboration(citations)
+    for citation in citations:
+        citation["safe_use"] += " " + CORROBORATION_USE[citation["corroboration"]]
     return citations
 
 

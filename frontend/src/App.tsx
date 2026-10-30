@@ -4195,6 +4195,13 @@ export function App() {
                         <Pill tone="green">[{item.label}]</Pill>
                         {item.source_name ? <Pill>{item.source_name}</Pill> : null}
                         {item.published_at ? <Pill tone="gold">{dateLabel(item.published_at)}</Pill> : null}
+                        {/* Counting citations overcounts when they are
+                            one story reaching several desks. */}
+                        {item.corroboration === "same_moment"
+                          ? <Pill tone="coral">same moment as another outlet</Pill>
+                          : item.corroboration === "first_report"
+                            ? <Pill tone="gold">first of a simultaneous group</Pill>
+                            : null}
                       </div>
                       {item.url ? <a href={item.url} target="_blank" rel="noreferrer">{item.claim || item.inline}</a> : <strong>{item.claim || item.inline}</strong>}
                       <p className="muted">{item.safe_use}</p>
