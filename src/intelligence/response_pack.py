@@ -31,6 +31,12 @@ from src.intelligence.grounding import (
     build_grounding_contract,
     claim_matrix_verification_notes,
 )
+from src.intelligence.legal_articles import (
+    allegation_label,
+    article_citation,
+    find_articles,
+    legal_reading,
+)
 from src.intelligence.legal_context import (
     allegation_research_notes,
     macedonian_legal_context,
@@ -74,6 +80,21 @@ def build_response_pack(
         item.label,
         allegation_research_notes(risk_item, item.notes),
         allegation_categories=risk_item.get("attack_categories") or {},
+    )
+    # The third part of the answer, beside what happened and what
+    # happened before: the provisions whose own wording matches the
+    # allegation, quoted rather than summarised, and only the ones in
+    # force when the coverage ran.
+    legal_articles = legal_reading(
+        [
+            article_citation(article, at=since)
+            for article in find_articles(
+                db,
+                _article_search_terms(risk_item.get("attack_categories") or {}),
+                at=since,
+            )
+        ],
+        allegation_label(risk_item.get("attack_categories") or {}),
     )
     claim_support_matrix = build_claim_support_matrix(
         topic=item.label,
@@ -239,6 +260,7 @@ def build_response_pack(
         "recommended_posture": posture,
         "legal_review_flags": legal_flags,
         "legal_context": legal_context,
+        "legal_articles": legal_articles,
         "evidence_steps": evidence_steps,
         "draft_responses": draft_responses,
     }
@@ -470,6 +492,31 @@ def _archive_start(db: Session) -> Optional[datetime.datetime]:
     return db.query(func.min(func.coalesce(
         Article.published_at, Article.fetched_at, Article.ingested_at
     ))).scalar()
+
+
+def _article_search_terms(attack_categories: dict) -> list[str]:
+    """The allegation's own vocabulary, in all three languages.
+
+    Interleaved across categories rather than concatenated. Retrieval
+    caps how many terms it will put in one query, and a concatenated
+    list means the first category spends the whole budget: a story
+    alleging both a personal attack and corruption searched only for
+    "liar" and "traitor" and found nothing, which is precisely the
+    story where the legal text matters.
+
+    The target's name is deliberately not included: a politician's name
+    never appears in a statute, so adding it only dilutes the match.
+    """
+    by_category = [
+        list(CATEGORY_TERMS.get(category, []))
+        for category in attack_categories
+    ]
+    interleaved: list[str] = []
+    for position in range(max((len(terms) for terms in by_category), default=0)):
+        for terms in by_category:
+            if position < len(terms):
+                interleaved.append(terms[position])
+    return list(dict.fromkeys(interleaved))
 
 
 def _allegation_precedent(

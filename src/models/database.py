@@ -451,6 +451,62 @@ class LegalDocument(Base):
     )
 
 
+class LegalArticle(Base):
+    """One citable article of a law, stored verbatim.
+
+    A law held as a single blob cannot be cited. "The Criminal Code
+    mentions corruption" is not usable in a public response; "Article
+    353(1) says <exact words>" is, and the difference is whether the
+    text is stored at the granularity a lawyer and a journalist both
+    work in.
+
+    The in-force dates matter as much as the text. Macedonian law is
+    amended often, and quoting a repealed article as current is worse
+    than quoting nothing: it is confidently wrong in public, which is
+    the failure this product exists to prevent. Retrieval filters on
+    these, and an article with no end date is treated as current only
+    because the stored record says so.
+    """
+    __tablename__ = "legal_articles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    legal_document_id: Mapped[int] = mapped_column(
+        ForeignKey("legal_documents.id"), index=True
+    )
+    # As printed: "353", "353-a", "12(2)". Not an integer; the numbering
+    # is not one.
+    article_number: Mapped[str] = mapped_column(String(50), index=True)
+    heading: Mapped[Optional[str]] = mapped_column(String(500))
+    text: Mapped[str] = mapped_column(Text)
+    language: Mapped[str] = mapped_column(String(10), default="mk", index=True)
+
+    in_force_from: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, index=True)
+    in_force_to: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, index=True)
+    amended_note: Mapped[Optional[str]] = mapped_column(Text)
+
+    # Counsel signs off article by article, because nobody reviews a
+    # whole code in one sitting. Defaults to needing review.
+    source_status: Mapped[LegalSourceStatus] = mapped_column(
+        Enum(LegalSourceStatus), default=LegalSourceStatus.NEEDS_REVIEW, index=True
+    )
+    official_reference: Mapped[Optional[str]] = mapped_column(String(500))
+    search_text: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=func.now())
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, default=func.now(), onupdate=func.now()
+    )
+
+    document: Mapped["LegalDocument"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint(
+            "legal_document_id", "article_number", "language",
+            name="uq_legal_article_number",
+        ),
+        Index("ix_legal_article_force", "in_force_from", "in_force_to"),
+    )
+
+
 class LegalReview(Base):
     """Immutable audit record for a legal-reference review decision."""
     __tablename__ = "legal_reviews"

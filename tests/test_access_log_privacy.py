@@ -137,10 +137,16 @@ def test_a_posted_body_is_not_recorded(api, captured):
 
 def test_a_client_id_in_the_path_is_not_logged_either(api, captured):
     """The template drops path parameters, so the line does not name
-    which client was being read."""
-    api.get("/api/v1/clients/42/dashboard")
+    which client was being read.
 
-    assert "42" not in json.dumps(captured, default=str)
+    Asserted on the route field rather than the whole blob: a random
+    request id or a duration will contain any two digits you look for.
+    """
+    api.get("/api/v1/clients/4242/dashboard")
+
+    line = request_lines(captured)[-1]
+    assert "4242" not in line["route"]
+    assert line["route"] == "/api/v1/clients/{client_id}/dashboard"
 
 
 class TestUnhandledErrors:
