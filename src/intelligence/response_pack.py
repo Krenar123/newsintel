@@ -37,6 +37,7 @@ from src.intelligence.legal_articles import (
     find_articles,
     legal_reading,
 )
+from src.intelligence.situation import build_situation_summary
 from src.intelligence.legal_context import (
     allegation_research_notes,
     macedonian_legal_context,
@@ -62,11 +63,13 @@ def build_response_pack(
     target = item.label
     latest_titles = [article.title for article in source_articles[:3]]
 
-    summary = (
-        f"{target} has {article_count} recent matched items across "
-        f"{source_count} sources. Detected {attack_count} attack-language "
-        f"signals and {negative_count} negative sentiment signals."
+    # Composed from the detections rather than counted over them: who
+    # said it, what they said, which outlet and when are all stored,
+    # and none of them used to appear.
+    situation = build_situation_summary(
+        target, risk_item, max(1, (utc_now() - since).days),
     )
+    summary = situation["text"]
     if latest_titles:
         summary += f" Latest examples: {'; '.join(latest_titles)}."
 
@@ -256,6 +259,7 @@ def build_response_pack(
         "grounding_contract": grounding_contract,
         "attack_analysis": attack_analysis,
         "precedent": precedent,
+        "situation": situation,
         "response_strategy": response_strategy,
         "recommended_posture": posture,
         "legal_review_flags": legal_flags,

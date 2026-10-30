@@ -646,6 +646,9 @@ class ResponsePackResponse(BaseModel):
     generation: dict = Field(default_factory=dict)
     grounding_contract: dict = Field(default_factory=dict)
     attack_analysis: dict = Field(default_factory=dict)
+    # The summary's sentences and the article ids behind them, so a
+    # reader can check any clause rather than trusting the prose.
+    situation: dict = Field(default_factory=dict)
     precedent: dict = Field(default_factory=dict)
     response_strategy: dict = Field(default_factory=dict)
     recommended_posture: str
