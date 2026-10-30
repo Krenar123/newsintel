@@ -245,3 +245,40 @@ def test_the_reading_does_not_attribute_a_match_to_one_allegation(db, code):
     reading = legal_reading([article_citation(row, at=NOW)], None)
 
     assert "the allegation language in this coverage" in reading["headline"]
+
+
+def test_original_text_with_amendments_behind_it_warns_loudest(db, code):
+    """Fluent, confident and out of date is the worst failure available
+    here -- louder than not having counsel's sign-off."""
+    row = article(
+        db, code, "353", "Корупција.",
+        text_version="original", later_amendments=4,
+        source_status=LegalSourceStatus.LAWYER_VERIFIED,
+    )
+
+    citation = article_citation(row, at=NOW)
+
+    assert citation["reflects_amendments"] is False
+    assert "4 later amending act(s)" in citation["safe_use"]
+    assert "do not read it out as the current wording" in citation["safe_use"]
+
+
+def test_consolidated_text_is_not_warned_about(db, code):
+    row = article(db, code, "353", "Корупција.", text_version="consolidated", later_amendments=4)
+
+    assert article_citation(row, at=NOW)["reflects_amendments"] is True
+
+
+def test_consolidated_text_is_ranked_first(db, code):
+    article(db, code, "100", "Корупција, оригинал.", text_version="original")
+    article(db, code, "353", "Корупција, пречистен.", text_version="consolidated")
+
+    assert find_articles(db, ["корупција"], at=NOW)[0].article_number == "353"
+
+
+def test_the_reading_counts_how_much_is_out_of_date(db, code):
+    row = article(db, code, "353", "Корупција.", text_version="original", later_amendments=2)
+
+    reading = legal_reading([article_citation(row, at=NOW)], "corruption")
+
+    assert "1 of them are text as first enacted" in reading["detail"]
