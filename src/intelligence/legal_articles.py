@@ -105,11 +105,14 @@ def _usage(article: LegalArticle) -> str:
     # The loudest caveat first: text as first enacted, with amendments
     # known to exist and not applied, is the one that reads fluent and
     # is wrong. It outranks whether counsel has seen it.
-    if (article.later_amendments or 0) and article.text_version != "consolidated":
+    # later_amendments counts only acts that postdate this text, so a
+    # superseded consolidation warns too.
+    if article.later_amendments or 0:
+        version = "Consolidated text" if article.text_version == "consolidated" else "Text as first enacted"
         return (
-            f"Text as first enacted. {article.later_amendments} later amending act(s) "
-            "name this law and are not reflected here, so do not read it out as the "
-            "current wording; get the consolidated text first."
+            f"{version} from {article.in_force_from.date().isoformat() if article.in_force_from else 'an unknown date'}. "
+            f"{article.later_amendments} amending act(s) came after it and are not "
+            "reflected here, so do not read it out as the current wording."
         )
     if article.source_status in SIGNED_OFF:
         return (
@@ -143,9 +146,7 @@ def article_citation(article: LegalArticle, at: Optional[datetime.datetime] = No
         "text_version": article.text_version,
         "later_amendments": article.later_amendments or 0,
         # Consolidated, or original with nothing behind it.
-        "reflects_amendments": (
-            article.text_version == "consolidated" or not (article.later_amendments or 0)
-        ),
+        "reflects_amendments": not (article.later_amendments or 0),
         "status": article.source_status.value,
         "safe_use": _usage(article),
         "amended_note": article.amended_note,

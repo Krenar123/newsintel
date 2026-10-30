@@ -21,7 +21,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from import_legal_corpus import (  # noqa: E402
     amended_law_title,
-    count_amendments,
+    amendment_dates,
+    amendments_after,
     import_records,
     load_corpus,
     parse_articles,
@@ -122,7 +123,7 @@ def db(tmp_path):
 
 def run(db, corpus):
     records = load_corpus(corpus)
-    stats = import_records(db, records, count_amendments(records))
+    stats = import_records(db, records, amendment_dates(records))
     db.commit()
     return stats
 
@@ -234,3 +235,139 @@ def test_importing_twice_changes_nothing(db, corpus):
 ])
 def test_the_amended_law_is_read_from_the_title(title, expected):
     assert amended_law_title(title) == expected
+
+
+CONSOLIDATED_SAME_TITLE = """---
+title: "Закон за материјално обезбедување"
+identifier: "Службен весник на РМ 44/2011"
+language: mk
+date: 2011-04-01
+in_force_from: 2011-04-08
+status: in_force
+text_version: consolidated
+---
+
+# Закон за материјално обезбедување
+
+#### Член 2
+
+Корисник е лице кое ги исполнува новите услови.
+"""
+
+
+def test_consolidated_text_replaces_the_original_under_the_same_title(db, corpus, tmp_path):
+    """54 laws in the real corpus appear under one title in both
+    versions. In path order the older original claimed the article
+    numbers and the consolidated text was dropped as a duplicate --
+    the wrong text winning, silently."""
+    (corpus / "zakoni" / "2011").mkdir(parents=True)
+    (corpus / "zakoni" / "2011" / "consolidated.md").write_text(
+        CONSOLIDATED_SAME_TITLE, encoding="utf-8",
+    )
+
+    run(db, corpus)
+
+    article_two = (
+        db.query(LegalArticle)
+        .join(LegalDocument)
+        .filter(
+            LegalDocument.title == "Закон за материјално обезбедување",
+            LegalArticle.article_number == "2",
+        )
+        .one()
+    )
+
+    assert article_two.text_version == "consolidated"
+    assert "новите услови" in article_two.text
+    assert article_two.in_force_from.date().isoformat() == "2011-04-08"
+
+
+def test_an_original_never_overwrites_a_consolidated_article(db, corpus):
+    """The upgrade goes one way only, so the outcome does not depend on
+    which file the walk reached first."""
+    (corpus / "zakoni" / "2011").mkdir(parents=True)
+    (corpus / "zakoni" / "2011" / "consolidated.md").write_text(
+        CONSOLIDATED_SAME_TITLE, encoding="utf-8",
+    )
+    run(db, corpus)
+    run(db, corpus)
+
+    article_two = (
+        db.query(LegalArticle)
+        .join(LegalDocument)
+        .filter(
+            LegalDocument.title == "Закон за материјално обезбедување",
+            LegalArticle.article_number == "2",
+        )
+        .one()
+    )
+
+    assert article_two.text_version == "consolidated"
+
+
+import datetime as _dt
+
+
+@pytest.mark.parametrize("text_date,amendment_dates_,expected", [
+    # A 2012 consolidation already contains the 2010 amendment.
+    (_dt.datetime(2012, 1, 1), [_dt.datetime(2010, 1, 1)], 0),
+    # But not the 2015 one.
+    (_dt.datetime(2012, 1, 1), [_dt.datetime(2015, 1, 1)], 1),
+    (_dt.datetime(2012, 1, 1), [_dt.datetime(2010, 1, 1), _dt.datetime(2015, 1, 1)], 1),
+    # Unknown text date: warn about all of them, which is the safe way
+    # to be wrong.
+    (None, [_dt.datetime(2010, 1, 1), _dt.datetime(2015, 1, 1)], 2),
+])
+def test_only_amendments_after_the_text_count(text_date, amendment_dates_, expected):
+    """Counting every amending act made a current consolidation look
+    stale; counting none would let a superseded one pass as current."""
+    assert amendments_after(amendment_dates_, text_date) == expected
+
+
+def test_a_superseded_consolidation_is_warned_about(db, corpus):
+    """The hole found on real data: a consolidated article with
+    amendments after it showed no warning at all."""
+    from src.intelligence.legal_articles import article_citation
+
+    (corpus / "zakoni" / "2011").mkdir(parents=True)
+    (corpus / "zakoni" / "2011" / "consolidated.md").write_text(
+        CONSOLIDATED_SAME_TITLE.replace("2011-04-08", "1997-01-01"), encoding="utf-8",
+    )
+    run(db, corpus)
+
+    article_two = (
+        db.query(LegalArticle)
+        .join(LegalDocument)
+        .filter(
+            LegalDocument.title == "Закон за материјално обезбедување",
+            LegalArticle.article_number == "2",
+        )
+        .one()
+    )
+    citation = article_citation(article_two)
+
+    assert article_two.text_version == "consolidated"
+    assert article_two.later_amendments == 1
+    assert citation["reflects_amendments"] is False
+    assert "Consolidated text" in citation["safe_use"]
+
+
+def test_a_rerun_corrects_an_amendment_count_it_got_wrong_before(db, corpus):
+    """Idempotent is not the same as self-correcting. The rule for
+    counting amendments changed once already, and a re-run that cannot
+    fix its own stored answer leaves the old one looking authoritative."""
+    run(db, corpus)
+    stale = (
+        db.query(LegalArticle)
+        .join(LegalDocument)
+        .filter(LegalDocument.title == "Закон за материјално обезбедување")
+        .first()
+    )
+    stale.later_amendments = 99
+    db.commit()
+
+    stats = run(db, corpus)
+
+    assert stats["recounted"] >= 1
+    db.refresh(stale)
+    assert stale.later_amendments == 1

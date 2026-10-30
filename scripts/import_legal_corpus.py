@@ -64,6 +64,17 @@ AMENDING_PREFIX = re.compile(r"^Закон\s+за\s+(?:измен|допoлн|д
 AMENDS_TITLE = re.compile(r"\bна\s+(Закон(?:от)?\s+за\s+.+)$", re.IGNORECASE)
 
 
+def _as_date(value: str | None):
+    import datetime
+
+    if not value:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def parse_front_matter(text: str) -> tuple[dict, str]:
     """Split YAML-ish front matter from the body.
 
@@ -138,32 +149,56 @@ def load_corpus(root: Path, limit: int | None = None) -> list[dict]:
     return records
 
 
-def count_amendments(records: list[dict]) -> dict[str, int]:
-    """How many amending acts name each law, by normalised title."""
-    counts: dict[str, int] = {}
+def amendment_dates(records: list[dict]) -> dict[str, list]:
+    """When each law was amended, by normalised title.
+
+    Dates rather than a count, because "how many amendments exist" is
+    the wrong question for consolidated text. A 2012 consolidation
+    already contains everything before it; only the amendments that
+    came afterwards leave it out of date, and counting all of them
+    made a current text look stale while counting none would have let
+    a superseded consolidation pass as current.
+    """
+    dates: dict[str, list] = {}
     for record in records:
         if record["meta"].get("text_version") != "amendment":
             continue
         target = amended_law_title(record["meta"].get("title", ""))
-        if target:
-            counts[target] = counts.get(target, 0) + 1
-    return counts
+        if not target:
+            continue
+        when = _as_date(record["meta"].get("in_force_from")) or _as_date(
+            record["meta"].get("date")
+        )
+        dates.setdefault(target, []).append(when)
+    return dates
 
 
-def _as_date(value: str | None):
-    import datetime
-
-    if not value:
-        return None
-    try:
-        return datetime.datetime.fromisoformat(value)
-    except ValueError:
-        return None
+def amendments_after(dates: list, text_date) -> int:
+    """Amendments this text cannot already contain."""
+    if not text_date:
+        # Without a date for the text, every amendment is a candidate;
+        # over-warning is the safe direction.
+        return len(dates)
+    return sum(1 for when in dates if when and when > text_date)
 
 
-def import_records(session, records: list[dict], amendment_counts: dict[str, int]) -> dict:
+def import_records(session, records: list[dict], amendments_by_law: dict[str, list]) -> dict:
     """Upsert laws and their articles. Re-running changes nothing."""
-    stats = {"laws": 0, "articles": 0, "skipped_amendments": 0, "skipped_empty": 0}
+    stats = {
+        "laws": 0, "articles": 0, "upgraded": 0, "recounted": 0,
+        "skipped_amendments": 0, "skipped_empty": 0,
+    }
+
+    # Consolidated first. 54 laws appear under one title in both
+    # versions, and in path order the older original claimed the
+    # article numbers and the consolidated text was skipped as a
+    # duplicate -- the wrong text winning, which is the whole failure
+    # this feature guards against. The upgrade rule below makes the
+    # outcome independent of order; this just avoids the churn.
+    records = sorted(
+        records,
+        key=lambda record: record["meta"].get("text_version") != "consolidated",
+    )
 
     for record in records:
         meta = record["meta"]
@@ -198,8 +233,10 @@ def import_records(session, records: list[dict], amendment_counts: dict[str, int
             session.flush()
             stats["laws"] += 1
 
-        later = amendment_counts.get(normalise_law_title(title), 0)
         in_force = _as_date(meta.get("in_force_from")) or _as_date(meta.get("date"))
+        later = amendments_after(
+            amendments_by_law.get(normalise_law_title(title), []), in_force
+        )
 
         for number, text in record["articles"]:
             existing = (
@@ -212,6 +249,23 @@ def import_records(session, records: list[dict], amendment_counts: dict[str, int
                 .first()
             )
             if existing:
+                # Refresh the amendment count even when the text is
+                # unchanged: the rule for computing it can change, and
+                # a re-run that cannot correct its own metadata leaves
+                # the old answer in place looking authoritative.
+                if existing.later_amendments != later:
+                    existing.later_amendments = later
+                    stats["recounted"] += 1
+                # Consolidated text replaces text as first enacted.
+                # Never the reverse.
+                if version == "consolidated" and existing.text_version != "consolidated":
+                    existing.text = text
+                    existing.text_version = version
+                    existing.in_force_from = in_force or existing.in_force_from
+                    existing.official_reference = meta.get("identifier")
+                    existing.later_amendments = later
+                    existing.search_text = search_blob(text, title)
+                    stats["upgraded"] += 1
                 continue
             session.add(LegalArticle(
                 legal_document_id=document.id,
@@ -244,12 +298,12 @@ def main() -> int:
         return 1
 
     records = load_corpus(args.corpus, args.limit)
-    amendment_counts = count_amendments(records)
+    amendments_by_law = amendment_dates(records)
     citable = [r for r in records if r["meta"].get("text_version") in CITABLE_VERSIONS]
     print(
         f"Read {len(records)} file(s): {len(citable)} citable, "
         f"{len(records) - len(citable)} amending acts, "
-        f"{len(amendment_counts)} law(s) with amendments behind them."
+        f"{len(amendments_by_law)} law(s) with amending acts."
     )
     if args.dry_run:
         consolidated = sum(
@@ -263,13 +317,15 @@ def main() -> int:
     create_all_tables(engine)
     session = get_session_factory(engine)()
     try:
-        stats = import_records(session, records, amendment_counts)
+        stats = import_records(session, records, amendments_by_law)
         session.commit()
     finally:
         session.close()
 
     print(
-        f"Imported {stats['articles']} article(s) across {stats['laws']} new law(s). "
+        f"Imported {stats['articles']} article(s) across {stats['laws']} new law(s), "
+        f"upgraded {stats['upgraded']} from original to consolidated text, "
+        f"recounted amendments on {stats['recounted']}. "
         f"Skipped {stats['skipped_amendments']} amending act(s) and "
         f"{stats['skipped_empty']} file(s) with no article headings."
     )

@@ -247,26 +247,44 @@ def test_the_reading_does_not_attribute_a_match_to_one_allegation(db, code):
     assert "the allegation language in this coverage" in reading["headline"]
 
 
-def test_original_text_with_amendments_behind_it_warns_loudest(db, code):
+def test_text_with_amendments_after_it_warns_loudest(db, code):
     """Fluent, confident and out of date is the worst failure available
     here -- louder than not having counsel's sign-off."""
     row = article(
         db, code, "353", "Корупција.",
         text_version="original", later_amendments=4,
+        in_force_from=datetime.datetime(1996, 1, 1),
         source_status=LegalSourceStatus.LAWYER_VERIFIED,
     )
 
     citation = article_citation(row, at=NOW)
 
     assert citation["reflects_amendments"] is False
-    assert "4 later amending act(s)" in citation["safe_use"]
-    assert "do not read it out as the current wording" in citation["safe_use"]
+    assert "Text as first enacted from 1996-01-01" in citation["safe_use"]
+    assert "4 amending act(s) came after it" in citation["safe_use"]
 
 
-def test_consolidated_text_is_not_warned_about(db, code):
-    row = article(db, code, "353", "Корупција.", text_version="consolidated", later_amendments=4)
+def test_a_consolidation_nothing_has_amended_is_not_warned_about(db, code):
+    """later_amendments counts only acts that postdate the text, so zero
+    means this consolidation is still current."""
+    row = article(db, code, "353", "Корупција.", text_version="consolidated", later_amendments=0)
 
     assert article_citation(row, at=NOW)["reflects_amendments"] is True
+
+
+def test_a_superseded_consolidation_warns_too(db, code):
+    """The hole found on real data: a 2012 consolidation with a 2015
+    amendment behind it is as out of date as any original, and showed
+    no warning because the check keyed on version rather than dates."""
+    row = article(
+        db, code, "353", "Корупција.", text_version="consolidated",
+        later_amendments=2, in_force_from=datetime.datetime(2012, 1, 1),
+    )
+
+    citation = article_citation(row, at=NOW)
+
+    assert citation["reflects_amendments"] is False
+    assert "Consolidated text from 2012-01-01" in citation["safe_use"]
 
 
 def test_consolidated_text_is_ranked_first(db, code):
