@@ -1284,6 +1284,64 @@ def entity_quality_report(
     }
 
 
+# How many rows the staleness check looks at. A full recompute over the
+# corpus is not worth doing on a dashboard request; a bounded sample
+# answers the only question being asked, which is whether a backfill is
+# owed.
+SEARCH_SAMPLE_SIZE = 300
+
+
+def _stale_search_rows(db: Session, country_code: str) -> dict:
+    """Rows whose stored blob was built by an older normalizer.
+
+    Missing blobs were already reported; these are worse, because they
+    look indexed. The blob is built from the title plus other fields, so
+    every token the current normalizer gets from the title has to appear
+    in it. One that does not means the normalizer has changed since the
+    row was written, and the stored text no longer matches what a search
+    now produces -- which is exactly what happened to the words holding
+    Ѓ and Ќ.
+    """
+    def stale(rows, source_text) -> tuple[int, list[str]]:
+        count = 0
+        examples: list[str] = []
+        for row in rows:
+            stored = row.search_text or ""
+            if not stored:
+                continue  # already counted as missing
+            expected = search_blob(source_text(row)).split()
+            if any(token not in stored for token in expected):
+                count += 1
+                if len(examples) < 5:
+                    examples.append(source_text(row) or "")
+        return count, examples
+
+    articles = (
+        db.query(Article)
+        .join(Source)
+        .filter(Source.country_code == country_code)
+        .order_by(Article.id.desc())
+        .limit(SEARCH_SAMPLE_SIZE)
+        .all()
+    )
+    entities = (
+        db.query(Entity)
+        .filter(Entity.status != EntityStatus.HIDDEN)
+        .order_by(Entity.id.desc())
+        .limit(SEARCH_SAMPLE_SIZE)
+        .all()
+    )
+    article_stale, article_examples = stale(articles, lambda row: row.title)
+    entity_stale, entity_examples = stale(entities, lambda row: row.name)
+    return {
+        "sampled_articles": len(articles),
+        "sampled_entities": len(entities),
+        "stale_article_search_text": article_stale,
+        "stale_entity_search_text": entity_stale,
+        "stale_examples": [*article_examples, *entity_examples][:5],
+    }
+
+
 @app.get("/api/v1/admin/search/quality")
 def search_quality_report(
     country_code: str = "mk",
@@ -1341,9 +1399,13 @@ def search_quality_report(
         })
 
     missing_total = missing_article_search + missing_entity_search
+    staleness = _stale_search_rows(db, country_code)
+    stale_total = (
+        staleness["stale_article_search_text"] + staleness["stale_entity_search_text"]
+    )
     weak_queries = [item for item in query_checks if item["status"] != "pass"]
     status = "ready"
-    if missing_total:
+    if missing_total or stale_total:
         status = "needs_backfill"
     elif weak_queries:
         status = "needs_review"
@@ -1351,6 +1413,12 @@ def search_quality_report(
     recommendations = []
     if missing_total:
         recommendations.append("Run scripts/backfill_search_text.py --force after ingestion or entity cleanup.")
+    if stale_total:
+        recommendations.append(
+            f"{stale_total} of {staleness['sampled_articles'] + staleness['sampled_entities']} "
+            "sampled rows were indexed by an older normalizer and will not match searches "
+            "that now work. Run scripts/backfill_search_text.py --force."
+        )
     if weak_queries:
         recommendations.append("Review weak demo queries; add aliases to the entity lexicon or ingest more source coverage.")
     if not recommendations:
@@ -1363,6 +1431,7 @@ def search_quality_report(
         "entity_count": entity_count,
         "missing_article_search_text": missing_article_search,
         "missing_entity_search_text": missing_entity_search,
+        **staleness,
         "query_checks": query_checks,
         "recommendations": recommendations,
         "backfill_command": ".\\venv\\Scripts\\python.exe scripts\\backfill_search_text.py --force",

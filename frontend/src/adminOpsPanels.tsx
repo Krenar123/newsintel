@@ -190,6 +190,24 @@ export function AdminSearchQuality({
             <Metric label="Article Gaps" value={searchQualityData.missing_article_search_text} caption="missing search text" icon={Search} accent />
             <Metric label="Entity Gaps" value={searchQualityData.missing_entity_search_text} caption="missing search text" icon={Brain} accent />
           </div>
+          {/* A stale row looks indexed, so it never showed up in the gap
+              counts above; it just quietly failed to match. */}
+          {searchQualityData.stale_article_search_text + searchQualityData.stale_entity_search_text ? (
+            <div className="limit-warning">
+              <strong>
+                {`${searchQualityData.stale_article_search_text + searchQualityData.stale_entity_search_text} of `}
+                {`${searchQualityData.sampled_articles + searchQualityData.sampled_entities} sampled rows `}
+                {"were indexed by an older normalizer."}
+              </strong>
+              <p>
+                {"They look indexed but will not match searches that now work. "}
+                {"Run the backfill below."}
+              </p>
+              {searchQualityData.stale_examples.length ? (
+                <p className="muted">{`For example: ${searchQualityData.stale_examples.slice(0, 3).join("; ")}`}</p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="draft-list">
             {searchQualityData.query_checks.map((check) => (
               <article className="draft-card" key={check.label}>

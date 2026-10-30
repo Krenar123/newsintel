@@ -118,6 +118,13 @@ export type SearchQuality = {
   entity_count: number;
   missing_article_search_text: number;
   missing_entity_search_text: number;
+  /** Rows that look indexed but were written by an older normalizer, so
+   *  they will not match searches that now work. Counted over a sample. */
+  stale_article_search_text: number;
+  stale_entity_search_text: number;
+  sampled_articles: number;
+  sampled_entities: number;
+  stale_examples: string[];
   query_checks: Array<{
     label: string;
     query: string;
