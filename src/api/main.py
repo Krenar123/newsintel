@@ -9624,16 +9624,39 @@ def _client_brief_actions(
     return actions[:6]
 
 
+def _evidence_copy_lines(evidence_brief: list[dict], limit: int, empty: str) -> list[str]:
+    """Evidence as it has to read once it leaves the product.
+
+    Source name and date alone cannot be checked by whoever receives
+    the paste, and the summary above now quotes an article, so without
+    a label there is nothing tying the quote to the outlet that said
+    it. The response pack's copy already carried both; these two did
+    not, and they are the ones a client forwards to a comms team.
+    """
+    lines = []
+    for index, item in enumerate(evidence_brief[:limit], start=1):
+        url = item.get("url")
+        tail = f" {url}" if url else " (no URL stored)"
+        # The date only. This text is pasted into an email, and
+        # "2026-10-29T15:07:05.275986" is noise there.
+        published = str(item.get("published_at") or "")[:10] or "no date"
+        lines.append(
+            f"- [S{index}] {item.get('claim')} "
+            f"({item.get('source_name')}, {published})"
+            f"{tail}"
+        )
+    return lines or [empty]
+
+
 def _client_brief_copy_text(
     headline: str,
     summary: str,
     evidence_brief: list[dict],
     recommended_actions: list[str],
 ) -> str:
-    evidence_lines = [
-        f"- {item.get('claim')} ({item.get('source_name')}, {item.get('published_at') or 'no date'})"
-        for item in evidence_brief[:5]
-    ] or ["- No matched source items in this period."]
+    evidence_lines = _evidence_copy_lines(
+        evidence_brief, 5, "- No matched source items in this period.",
+    )
     action_lines = [f"- {action}" for action in recommended_actions]
     return "\n".join([
         headline,
@@ -9655,10 +9678,9 @@ def _entity_brief_copy_text(
     related_entities: list[dict],
     recommended_actions: list[str],
 ) -> str:
-    evidence_lines = [
-        f"- {item.get('claim')} ({item.get('source_name')}, {item.get('published_at') or 'no date'})"
-        for item in evidence_brief[:6]
-    ] or ["- No recent source-backed evidence found."]
+    evidence_lines = _evidence_copy_lines(
+        evidence_brief, 6, "- No recent source-backed evidence found.",
+    )
     related_lines = [
         f"- {item.get('name')} ({item.get('shared_articles')} shared articles)"
         for item in related_entities[:6]
