@@ -1572,6 +1572,25 @@ export type LegalQuality = {
       confidence_score: number;
     }>;
   }>;
+  /** Where counsel time would help most: the library's own gaps ranked
+   *  by how often the product actually needs each area. */
+  counsel_priorities: {
+    window_days: number;
+    areas_tracked: number;
+    unbacked_in_use: number;
+    headline: string;
+    areas: Array<{
+      key: string;
+      label: string;
+      demand: number;
+      state: "unbacked" | "unverified" | "assigned" | "covered";
+      priority: number;
+      reference_count: number;
+      signed_off_count: number;
+      what_to_ask_counsel: string;
+    }>;
+    note: string;
+  };
   coverage_summary: {
     covered: number;
     research_lead: number;

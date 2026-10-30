@@ -41,6 +41,7 @@ from config import settings
 from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
 from src.intelligence.figure_changes import build_attack_change_report, defends_one_name
 from src.intelligence.press_questions import build_press_questions
+from src.intelligence.legal_demand import build_legal_priorities
 from src.intelligence.review_backlog import SHAKY_CONFIDENCE, build_attack_review_backlog
 from src.intelligence.verification import build_verification_desk, does_own_reporting
 from src.intelligence.digest import (
@@ -167,6 +168,9 @@ import structlog
 
 configure_logging(settings.log_level, json_logs=settings.app_env.lower() in {"production", "prod"})
 logger = structlog.get_logger()
+
+# How far back demand for a legal area is counted.
+LEGAL_DEMAND_WINDOW_DAYS = 30
 
 REQUIRED_LEGAL_COVERAGE = [
     {
@@ -4057,6 +4061,45 @@ def legal_library_quality(
     if research_leads:
         labels = ", ".join(item["label"] for item in research_leads[:4])
         recommendations.append(f"Verify exact official texts or counsel review for research-lead areas: {labels}.")
+    # Which of those gaps is actually costing the product something.
+    # Demand comes from detected allegation language, supply from the
+    # coverage rows above, so the two cannot disagree about "covered".
+    attack_categories: dict[str, int] = {}
+    since = utc_now() - datetime.timedelta(days=LEGAL_DEMAND_WINDOW_DAYS)
+    for article in (
+        db.query(Article)
+        .join(Source)
+        .filter(Source.country_code == country_code, active_article_filter())
+        .filter(Article.published_at >= since)
+        .limit(500)
+        .all()
+    ):
+        text_value = f"{article.title} {article.content or ''}".lower()
+        for category in _attack_categories(text_value):
+            attack_categories[category] = attack_categories.get(category, 0) + 1
+    open_assignments = {
+        row.legal_document_id
+        for row in db.query(LegalReviewAssignment)
+        .filter(LegalReviewAssignment.completed_at == None)
+        .all()
+    }
+    assigned_keys = {
+        item["key"]
+        for item in required_coverage
+        if any(
+            reference_id in open_assignments
+            for reference_id in (item.get("reference_ids") or [])
+        )
+    }
+    counsel_priorities = build_legal_priorities(
+        required_coverage,
+        attack_categories,
+        assigned_keys,
+        LEGAL_DEMAND_WINDOW_DAYS,
+    )
+    if counsel_priorities["unbacked_in_use"]:
+        recommendations.insert(0, counsel_priorities["headline"])
+
     if not recommendations:
         recommendations.append("Legal library is ready as a research aid; final legal positions still require counsel.")
 
@@ -4080,6 +4123,7 @@ def legal_library_quality(
             for area, count in sorted(area_counts.items(), key=lambda item: (-item[1], item[0]))[:12]
         ],
         "required_coverage": required_coverage,
+        "counsel_priorities": counsel_priorities,
         "coverage_summary": {
             "covered": len([item for item in required_coverage if item["status"] == "covered"]),
             "research_lead": len(research_leads),
@@ -4132,6 +4176,9 @@ def _legal_required_coverage(documents: list[LegalDocument]) -> list[dict]:
                     LegalSourceStatus.UNOFFICIAL_COPY,
                 }
             ]),
+            # Every match, not just the three shown, so an open counsel
+            # assignment on a lower-ranked reference is still visible.
+            "reference_ids": [document.id for document in matches],
             "top_references": [
                 {
                     "id": document.id,
