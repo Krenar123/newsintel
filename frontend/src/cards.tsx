@@ -1,0 +1,314 @@
+/** The repeated list items: one article, one source, one risk, one alert.
+ *
+ *  Each takes a record and optional callbacks and renders it the same way
+ *  everywhere it appears, so a source's reliability or a risk's severity
+ *  reads identically on the overview, in a client workspace and in a drawer.
+ */
+import type {
+  Alert,
+  Article,
+  Client,
+  ClientDashboard,
+  Entity,
+  FacebookPageMonitor,
+  Incident,
+  Narrative,
+  SourceStat,
+  Trend,
+} from "./api";
+import { Pill, dateLabel } from "./ui";
+
+export function ArticleCard({ article, onInspect }: { article: Article; onInspect?: (article: Article) => void }) {
+  const summary = article.summaries?.[0]?.text || "No summary available yet.";
+
+  return (
+    <article className="article-card">
+      <div className="card-meta">
+        <Pill>{article.source_name}</Pill>
+        <Pill tone="green">{article.ingestion_method}</Pill>
+        {article.platform ? <Pill tone="green">{article.platform}</Pill> : null}
+        <Pill tone="gold">Published {dateLabel(article.published_at)}</Pill>
+        <Pill tone="default">Fetched {dateLabel(article.fetched_at)}</Pill>
+        <Pill>{article.language}</Pill>
+      </div>
+      <a className="article-title" href={article.url} target="_blank" rel="noreferrer">
+        {article.title}
+      </a>
+      <p>{summary}</p>
+      <div className="tag-row">
+        {article.categories.slice(0, 3).map((category) => (
+          <Pill key={`${article.id}-${category.category}`} tone="coral">
+            {category.category}
+          </Pill>
+        ))}
+        {article.entities.slice(0, 5).map((entity) => (
+          <Pill key={`${article.id}-${entity.entity_id}`}>{entity.name}</Pill>
+        ))}
+        {onInspect ? (
+          <button className="text-button" onClick={() => onInspect(article)}>
+            Inspect
+          </button>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+export function EntityRows({
+  entities,
+  selectedId,
+  onSelect,
+}: {
+  entities: Entity[];
+  selectedId?: number;
+  onSelect: (id: number) => void;
+}) {
+  if (!entities.length) return <div className="empty-state">No entities match the current filters.</div>;
+
+  return (
+    <div className="entity-table">
+      {entities.map((entity) => (
+        <button
+          className={`entity-row ${selectedId === entity.id ? "is-active" : ""}`}
+          key={entity.id}
+          onClick={() => onSelect(entity.id)}
+        >
+          <strong>{entity.name}</strong>
+          <div className="card-meta">
+            <Pill>{entity.entity_type}</Pill>
+            <Pill tone="gold">{entity.total_mentions} mentions</Pill>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function TrendCard({ trend }: { trend: Trend }) {
+  return (
+    <article className="trend-card">
+      <div>
+        <div className="card-meta">
+          <Pill>{trend.entity_type}</Pill>
+          <Pill tone="green">{trend.trend_direction}</Pill>
+        </div>
+        <h3>{trend.name}</h3>
+        <p>
+          {trend.recent_mentions} mentions across {trend.recent_articles} recent articles. Previous period:{" "}
+          {trend.previous_mentions}.
+        </p>
+      </div>
+      <div className="trend-score">{trend.trend_score.toFixed(1)}</div>
+    </article>
+  );
+}
+
+export function AlertCard({ alert, onDeactivate }: { alert: Alert; onDeactivate?: (alertId: number) => void }) {
+  return (
+    <article className="alert-card">
+      <div className="card-meta">
+        <Pill>{alert.alert_type}</Pill>
+        <Pill tone="gold">{alert.channel}</Pill>
+        <Pill tone={alert.is_active ? "green" : "coral"}>{alert.is_active ? "active" : "inactive"}</Pill>
+      </div>
+      <h3>{alert.name}</h3>
+      <p>{JSON.stringify(alert.criteria)}</p>
+      {alert.is_active && onDeactivate ? (
+        <button className="text-button" type="button" onClick={() => onDeactivate(alert.id)}>
+          Deactivate
+        </button>
+      ) : null}
+    </article>
+  );
+}
+
+export function SourceCard({ source }: { source: SourceStat }) {
+  const processedRatio = source.article_count
+    ? Math.round((source.processed_count / source.article_count) * 100)
+    : 0;
+
+  return (
+    <article className="source-card">
+      <div className="source-main">
+        <div>
+          <div className="card-meta">
+            <Pill>{source.language || "unknown"}</Pill>
+            <Pill tone="gold">{source.source_type}</Pill>
+            <Pill tone={source.is_active ? "green" : "coral"}>
+              {source.is_active ? "active" : "inactive"}
+            </Pill>
+          </div>
+          <a href={source.url} target="_blank" rel="noreferrer">
+            {source.name}
+          </a>
+        </div>
+        <strong>{source.article_count}</strong>
+      </div>
+      <div className="source-bars">
+        <div>
+          <span>Processed</span>
+          <b>{processedRatio}%</b>
+        </div>
+        <div className="sentiment-meter">
+          <span style={{ width: `${Math.max(3, processedRatio)}%` }} />
+        </div>
+      </div>
+      <p>
+        Latest article: {dateLabel(source.latest_article_at)}
+        {source.ownership ? ` · ${source.ownership}` : ""}
+      </p>
+    </article>
+  );
+}
+
+export function ClientCard({
+  client,
+  selected,
+  onSelect,
+}: {
+  client: Client;
+  selected: boolean;
+  onSelect: (id: number) => void;
+}) {
+  return (
+    <button className={`client-card ${selected ? "is-active" : ""}`} onClick={() => onSelect(client.id)}>
+      <div className="card-meta">
+        <Pill tone="green">{client.plan}</Pill>
+        <Pill>{client.client_type}</Pill>
+      </div>
+      <strong>{client.name}</strong>
+      <span>{client.email || client.country_code.toUpperCase()}</span>
+    </button>
+  );
+}
+
+export function RiskCard({
+  item,
+  onResponsePack,
+  onTimeline,
+  onSaveCase,
+  onCreateAlert,
+}: {
+  item: ClientDashboard["risk_items"][number];
+  onResponsePack?: (watchlistItemId: number) => void;
+  onTimeline?: (watchlistItemId: number) => void;
+  onSaveCase?: (watchlistItemId: number) => void;
+  onCreateAlert?: (watchlistItemId: number) => void;
+}) {
+  const tone = item.severity === "critical" || item.severity === "high" ? "coral" : "gold";
+  return (
+    <article className="alert-card">
+      <div className="card-meta">
+        <Pill tone={tone}>{item.severity}</Pill>
+        <Pill>{item.item_type}</Pill>
+        {item.response_assist_enabled ? <Pill tone="green">response assist</Pill> : null}
+      </div>
+      <h3>{item.label}</h3>
+      <p>{item.recommended_action}</p>
+      <div className="card-meta">
+        <Pill>{item.article_count} matches</Pill>
+        <Pill>{item.source_count} sources</Pill>
+        <Pill tone="coral">{item.attack_count} attack signals</Pill>
+        {onResponsePack ? (
+          <button className="text-button" onClick={() => onResponsePack(item.watchlist_item_id)}>
+            Response Pack
+          </button>
+        ) : null}
+        {onTimeline ? (
+          <button className="text-button" onClick={() => onTimeline(item.watchlist_item_id)}>
+            Timeline
+          </button>
+        ) : null}
+        {onSaveCase ? (
+          <button className="text-button" onClick={() => onSaveCase(item.watchlist_item_id)}>
+            Save Case
+          </button>
+        ) : null}
+        {onCreateAlert ? (
+          <button className="text-button" onClick={() => onCreateAlert(item.watchlist_item_id)}>
+            Create Alert
+          </button>
+        ) : null}
+      </div>
+      {item.attack_categories && Object.keys(item.attack_categories).length ? (
+        <div className="tag-row">
+          {Object.entries(item.attack_categories).map(([category, count]) => (
+            <Pill key={category} tone="gold">{category.replaceAll("_", " ")} · {count}</Pill>
+          ))}
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+export function IncidentCard({
+  incident,
+  onOpen,
+}: {
+  incident: Incident;
+  onOpen?: (incident: Incident) => void;
+}) {
+  const tone = incident.severity === "critical" || incident.severity === "high" ? "coral" : "gold";
+  return (
+    <article className="alert-card">
+      <div className="card-meta">
+        <Pill tone={tone}>{incident.severity}</Pill>
+        <Pill>{incident.status}</Pill>
+        <Pill tone="gold">{dateLabel(incident.created_at)}</Pill>
+      </div>
+      <h3>{incident.title}</h3>
+      <p>{incident.summary || "No summary saved."}</p>
+      {onOpen ? (
+        <button className="text-button" onClick={() => onOpen(incident)}>
+          Open Case
+        </button>
+      ) : null}
+    </article>
+  );
+}
+
+export function NarrativeCard({ narrative }: { narrative: Narrative }) {
+  return (
+    <article className="trend-card">
+      <div>
+        <div className="card-meta">
+          <Pill tone="gold">{narrative.article_count} items</Pill>
+          <Pill>{narrative.source_count} sources</Pill>
+        </div>
+        <h3>{narrative.narrative.replaceAll("_", " ")}</h3>
+        {narrative.examples[0] ? (
+          <a className="article-title" href={narrative.examples[0].url} target="_blank" rel="noreferrer">
+            {narrative.examples[0].source_name}: {narrative.examples[0].title}
+          </a>
+        ) : null}
+      </div>
+      <div className="trend-score">{narrative.article_count}</div>
+    </article>
+  );
+}
+
+export function FacebookPageCard({ page }: { page: FacebookPageMonitor }) {
+  return (
+    <article className="source-card">
+      <div className="source-main">
+        <div>
+          <div className="card-meta">
+            <Pill tone="gold">{page.monitor_type}</Pill>
+            <Pill>{page.language}</Pill>
+            <Pill tone={page.is_active ? "green" : "coral"}>
+              {page.is_active ? "active" : "inactive"}
+            </Pill>
+          </div>
+          <a href={page.url} target="_blank" rel="noreferrer">
+            {page.name}
+          </a>
+        </div>
+        <strong>{Math.round(page.reliability_score * 100)}%</strong>
+      </div>
+      <p>
+        Handle: {page.page_handle || page.page_id || "auto from URL"}
+        {page.last_fetched_at ? ` · Last fetched ${dateLabel(page.last_fetched_at)}` : ""}
+      </p>
+    </article>
+  );
+}
