@@ -1289,6 +1289,24 @@ def ensure_runtime_schema(engine):
                     "ON legal_documents (content_hash)"
                 ))
 
+    if "legal_articles" in table_names:
+        # Dev databases are built by create_all rather than alembic, so
+        # a table created before these columns existed would raise on
+        # every query against it.
+        article_columns = {
+            column["name"] for column in inspect(engine).get_columns("legal_articles")
+        }
+        with engine.begin() as conn:
+            if "text_version" not in article_columns:
+                conn.execute(text(
+                    "ALTER TABLE legal_articles ADD COLUMN text_version VARCHAR(30) "
+                    "DEFAULT 'original'"
+                ))
+            if "later_amendments" not in article_columns:
+                conn.execute(text(
+                    "ALTER TABLE legal_articles ADD COLUMN later_amendments INTEGER DEFAULT 0"
+                ))
+
     if "legal_review_assignments" in table_names:
         assignment_columns = {
             column["name"]
