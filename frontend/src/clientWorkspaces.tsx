@@ -13,6 +13,7 @@ import type {
   SavedTopicWatch,
 } from "./api";
 import { ArrowRight, BookOpenText, ExternalLink, MessageCircleQuestion, ShieldAlert } from "lucide-react";
+import { Panel, Pill } from "./ui";
 
 export type ClientTab = "setup" | "briefs" | "risks" | "cases" | "reports";
 
@@ -66,13 +67,10 @@ export function clientMetricLabels(client?: Client, days = 30) {
 /** A general reader's digest: what happened, who is in it, how confirmed it is.
  *  Deliberately plain. No severity, no watchlist, no recommended actions. */
 function ReaderDigestPanel({
-  components,
   digest,
 }: {
-  components: ClientWorkspaceComponents;
   digest: ReaderDigest;
 }) {
-  const { Panel, Pill } = components;
   const tone: Record<ReaderDigest["stories"][number]["confidence"], string> = {
     widely_reported: "green",
     reported_twice: "green",
@@ -115,13 +113,10 @@ function ReaderDigestPanel({
  *  Ordered by movement rather than size, so a story that broke today
  *  outranks one they have been handling all week. */
 function AgencyDeskPanel({
-  components,
   triage,
 }: {
-  components: ClientWorkspaceComponents;
   triage: AgencyTriage;
 }) {
-  const { Panel, Pill } = components;
   const statusTone: Record<AgencyTriage["desks"][number]["status"], string> = {
     needs_attention: "coral",
     monitor: "gold",
@@ -194,8 +189,6 @@ type PillProps = {
 };
 
 export type ClientWorkspaceComponents = {
-  Panel: ComponentType<PanelProps>;
-  Pill: ComponentType<PillProps>;
   ArticleCard: ComponentType<{ article: Article; onInspect?: (article: Article) => void }>;
   RiskCard: ComponentType<{
     item: ClientDashboard["risk_items"][number];
@@ -583,7 +576,6 @@ function personaWorkspaceConfig(client?: Client) {
 }
 
 function ClientChatPanel({
-  components,
   title,
   description,
   placeholder,
@@ -595,7 +587,6 @@ function ClientChatPanel({
   onAskChat,
   onNewChat,
 }: {
-  components: Pick<ClientWorkspaceComponents, "Panel" | "Pill">;
   title: string;
   description: string;
   placeholder: string;
@@ -607,7 +598,6 @@ function ClientChatPanel({
   onAskChat: (question?: string) => void;
   onNewChat: () => void;
 }) {
-  const { Panel, Pill } = components;
 
   return (
     <Panel eyebrow="Ask NewsIntel" title={title} className="span-2 client-chat-panel">
@@ -737,7 +727,7 @@ export function PoliticalFigureWorkspace({
   onAskChat: (question?: string) => void;
   onNewChat: () => void;
 }) {
-  const { Panel, Pill, IncidentCard } = components;
+  const { IncidentCard } = components;
 
   if (!clientDash) {
     return (
@@ -1135,7 +1125,7 @@ export function ClientPersonaWorkspace({
   onInspectArticle: (article: Article) => void;
   onDemoBriefing: (topic: string, objective: string, requirements: string) => void;
 }) {
-  const { Panel, Pill, RiskCard, IncidentCard } = components;
+  const { RiskCard, IncidentCard } = components;
 
   if (!clientDash) {
     return (
@@ -1168,7 +1158,7 @@ export function ClientPersonaWorkspace({
   return (
     <div className="persona-workspace-shell span-2">
       {selectedTab === "briefs" ? <>
-        {triage ? <AgencyDeskPanel components={components} triage={triage} /> : null}
+        {triage ? <AgencyDeskPanel triage={triage} /> : null}
         <Panel
         eyebrow={config.eyebrow}
         title={config.title}
@@ -1198,7 +1188,6 @@ export function ClientPersonaWorkspace({
         </Panel>
 
         <ClientChatPanel
-          components={{ Panel, Pill }}
           title={config.chatTitle}
           description={config.chatDescription}
           placeholder={config.placeholder}
@@ -1305,7 +1294,7 @@ export function ClientPersonaWorkspace({
           ) : null}
 
           {dailyBrief?.digest ? (
-            <ReaderDigestPanel components={components} digest={dailyBrief.digest} />
+            <ReaderDigestPanel digest={dailyBrief.digest} />
           ) : (
           <Panel eyebrow="Latest Coverage" title={dailyBrief?.headline || "What changed recently"} className="span-2">
             <div className="persona-two-column">
