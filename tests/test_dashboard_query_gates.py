@@ -17,12 +17,21 @@ import re
 
 import pytest
 
-APP = pathlib.Path(__file__).resolve().parent.parent / "frontend" / "src" / "App.tsx"
+SRC = pathlib.Path(__file__).resolve().parent.parent / "frontend" / "src"
+APP = SRC / "App.tsx"
+# The operations and quality queries live in their own hook now. They are
+# still gated per page and still read from App's view blocks, so the guard
+# has to read both files or it passes by seeing nothing.
+OPS_HOOK = SRC / "useOperationsData.ts"
 
 
 def app_body() -> str:
     source = APP.read_text(encoding="utf-8")
     return source[source.index("export function App(") :]
+
+
+def query_sources() -> str:
+    return app_body() + "\n" + OPS_HOOK.read_text(encoding="utf-8")
 
 
 def _object_literal(text: str, after: int) -> str:
@@ -72,17 +81,25 @@ def derived_names(text: str) -> dict[str, list[str]]:
 
 
 def test_the_parser_still_finds_the_queries():
-    """If App.tsx is restructured this guard must fail loudly, not quietly
-    pass by finding nothing to check."""
-    found = queries(app_body())
+    """If the dashboard is restructured this guard must fail loudly, not
+    quietly pass by finding nothing to check."""
+    found = queries(query_sources())
 
-    assert len(found) >= 20, f"only parsed {len(found)} queries; the guard has gone blind"
+    assert len(found) >= 30, f"only parsed {len(found)} queries; the guard has gone blind"
     assert view_blocks(app_body()).keys() >= {"admin", "overview", "clients", "articles"}
 
 
+def test_the_guard_covers_the_operations_hook():
+    """These moved out of App once already, and took the guard's sight with
+    them until this test was added."""
+    in_hook = queries(OPS_HOOK.read_text(encoding="utf-8"))
+
+    assert {"schedulerStatus", "sourceHealth", "articleQuality"} <= set(in_hook)
+
+
 def test_no_page_reads_a_query_that_does_not_run_there():
-    text = app_body()
-    blocks = view_blocks(text)
+    text = query_sources()
+    blocks = view_blocks(app_body())
     derived = derived_names(text)
 
     gaps = []

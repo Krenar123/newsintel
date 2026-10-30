@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminLegalLibrary } from "./adminLegal";
 import { AdminUsers } from "./adminUsers";
 import { AdminFacebookPages } from "./adminFacebook";
+import { useOperationsData } from "./useOperationsData";
+import type { View } from "./views";
 import { EntityDetailPanel, StoryClusterDetail } from "./detailPanels";
 import {
   AlertCard,
@@ -152,7 +154,6 @@ import {
   type ClientWorkspaceComponents,
 } from "./clientWorkspaces";
 
-type View = "overview" | "demo" | "admin" | "clients" | "articles" | "entities" | "sources" | "stories" | "trends" | "alerts";
 
 const views: Array<{ id: View; label: string; icon: React.ComponentType<{ size?: number }> }> = [
   { id: "overview", label: "Overview", icon: Gauge },
@@ -1400,16 +1401,6 @@ export function App() {
     [currentUser, allowedViews],
   );
   const staffAccess = currentUser?.role === "admin" || currentUser?.role === "analyst";
-  // Fetch admin data for the pages that actually read it, which is not
-  // always the page it was named after. Several panels read the same numbers
-  // from the overview, the war room and a client workspace, and a query tied
-  // to one page left all the others showing zeroes until someone happened to
-  // open that page and warm the cache. Each call below lists its readers.
-  const adminDataFor = useCallback(
-    (...views: View[]) => currentUser?.role === "admin" && views.includes(view),
-    [currentUser, view],
-  );
-  const adminPageDataEnabled = currentUser?.role === "admin" && view === "admin";
   // Same source of truth as every other page: a client always loads their own
   // workspace, staff load it while they are looking at it.
   const clientPageDataEnabled =
@@ -1507,116 +1498,34 @@ export function App() {
     queryFn: api.clients,
     enabled: staffAccess && view === "clients",
   });
+  // Read by the watchlist form on a client workspace; the admin panel
+  // fetches the same key for itself.
   const facebookPages = useQuery({
     queryKey: ["facebook-pages"],
     queryFn: api.facebookPages,
-    enabled:
-      adminDataFor("admin", "clients"),
+    enabled: currentUser?.role === "admin" && ["admin", "clients"].includes(view),
   });
-  const facebookStatus = useQuery({
-    queryKey: ["facebook-status"],
-    queryFn: api.facebookStatus,
-    enabled: adminPageDataEnabled,
-  });
-  const ingestionRuns = useQuery({
-    queryKey: ["ingestion-runs"],
-    queryFn: api.ingestionRuns,
-    enabled: adminPageDataEnabled,
-  });
-  const schedulerStatus = useQuery({
-    queryKey: ["scheduler-status"],
-    queryFn: api.schedulerStatus,
-    enabled:
-      adminDataFor("admin", "clients", "demo", "overview"),
-    refetchInterval: 60_000,
-  });
-  const liveOps = useQuery<LiveOpsStatus>({
-    queryKey: ["live-ops"],
-    queryFn: api.liveOps,
-    enabled:
-      adminDataFor("admin", "overview"),
-    refetchInterval: 60_000,
-  });
-  const backups = useQuery<BackupStatus>({
-    queryKey: ["backups"],
-    queryFn: api.backups,
-    enabled:
-      adminDataFor("admin", "demo"),
-  });
-  const launchChecklist = useQuery<LaunchChecklist>({
-    queryKey: ["launch-checklist"],
-    queryFn: api.launchChecklist,
-    enabled:
-      adminDataFor("admin", "demo"),
-    refetchInterval: 60_000,
-  });
-  const clientBriefReadiness = useQuery({
-    queryKey: ["client-brief-readiness"],
-    queryFn: api.clientBriefReadiness,
-    // Also read by the admin page and the war room.
-    enabled: staffAccess && ["clients", "admin", "demo"].includes(view),
-  });
-  const sourceHealth = useQuery<IngestionSourceHealth>({
-    queryKey: ["source-health"],
-    queryFn: api.sourceHealth,
-    enabled:
-      adminDataFor("admin", "clients", "demo", "overview"),
-  });
-  const sourceReliability = useQuery<SourceReliability>({
-    queryKey: ["source-reliability"],
-    queryFn: api.sourceReliability,
-    enabled:
-      adminDataFor("admin", "demo"),
-  });
-  const sourceConfigValidation = useQuery<SourceConfigValidation>({
-    queryKey: ["source-config-validation"],
-    queryFn: api.sourceConfigValidation,
-    enabled: adminPageDataEnabled,
-  });
-  const articleQuality = useQuery<ArticleQualityAudit>({
-    queryKey: ["article-quality"],
-    queryFn: api.articleQuality,
-    enabled:
-      adminDataFor("admin", "clients", "demo", "overview"),
-  });
-  const intelligenceQA = useQuery<IntelligenceQA>({
-    queryKey: ["intelligence-qa"],
-    queryFn: api.intelligenceQA,
-    enabled:
-      adminDataFor("admin", "clients", "demo"),
-  });
-  const opsFixQueue = useQuery<OpsFixQueue>({
-    queryKey: ["ops-fix-queue"],
-    queryFn: api.opsFixQueue,
-    enabled:
-      adminDataFor("admin", "overview"),
-  });
-  const entityReviewQueue = useQuery({
-    queryKey: ["entity-review"],
-    queryFn: () => api.entityReviewQueue(),
-    enabled: adminPageDataEnabled,
-  });
-  const entityQualityReport = useQuery<EntityQualityReport>({
-    queryKey: ["entity-quality-report"],
-    queryFn: api.entityQualityReport,
-    enabled:
-      adminDataFor("admin", "overview"),
-  });
-  const attackReviewQueue = useQuery<AttackReviewQueue>({
-    queryKey: ["attack-review-queue"],
-    queryFn: api.attackReviewQueue,
-    enabled: adminPageDataEnabled,
-  });
-  const searchQuality = useQuery<SearchQuality>({
-    queryKey: ["search-quality"],
-    queryFn: api.searchQuality,
-    enabled: adminPageDataEnabled,
-  });
-  const entityLexiconCoverage = useQuery<EntityLexiconCoverage>({
-    queryKey: ["entity-lexicon-coverage"],
-    queryFn: api.entityLexiconCoverage,
-    enabled: adminPageDataEnabled,
-  });
+  const {
+    adminPageDataEnabled,
+    ingestionRunData,
+    schedulerStatusData,
+    liveOpsData,
+    backupData,
+    launchChecklistData,
+    clientBriefReadinessData,
+    sourceHealthData,
+    sourceReliabilityData,
+    sourceConfigValidationData,
+    articleQualityData,
+    intelligenceQAData,
+    opsFixQueueData,
+    entityReviewData,
+    entityQualityData,
+    attackReviewData,
+    searchQualityData,
+    entityLexiconData,
+  } = useOperationsData({ role: currentUser?.role, view, staffAccess });
+
   const activeClientId = currentUser?.role === "client"
     ? currentUser.client_id ?? undefined
     : selectedClientId ?? clients.data?.[0]?.id;
@@ -1695,24 +1604,6 @@ export function App() {
   const incidentData = incidents.data ?? [];
   const evidenceData = evidence.data ?? [];
   const facebookPageData = facebookPages.data ?? [];
-  const facebookOps = facebookStatus.data;
-  const ingestionRunData = ingestionRuns.data ?? [];
-  const schedulerStatusData = schedulerStatus.data;
-  const liveOpsData = liveOps.data;
-  const backupData = backups.data;
-  const launchChecklistData = launchChecklist.data;
-  const clientBriefReadinessData = clientBriefReadiness.data ?? [];
-  const sourceHealthData = sourceHealth.data;
-  const sourceReliabilityData = sourceReliability.data;
-  const sourceConfigValidationData = sourceConfigValidation.data;
-  const articleQualityData = articleQuality.data;
-  const intelligenceQAData = intelligenceQA.data;
-  const opsFixQueueData = opsFixQueue.data;
-  const entityReviewData = entityReviewQueue.data ?? [];
-  const entityQualityData = entityQualityReport.data;
-  const attackReviewData = attackReviewQueue.data;
-  const searchQualityData = searchQuality.data;
-  const entityLexiconData = entityLexiconCoverage.data;
   const selectedEntity = entityData.find((entity) => String(entity.id) === entityPicker);
   const selectedSource = sourceData.find((source) => String(source.source_id) === sourcePicker);
   const selectedFacebookPage = facebookPageData.find((page) => String(page.id) === facebookPicker);
