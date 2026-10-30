@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminLegalLibrary } from "./adminLegal";
 import { AdminUsers } from "./adminUsers";
 import { AdminFacebookPages } from "./adminFacebook";
+import * as ops from "./opsActions";
 import { AdminAttackReview } from "./adminAttackReview";
+import { AdminBackups, AdminLiveOps, AdminSchedulerControl } from "./adminPipeline";
 import { AdminEntityReview } from "./adminEntityReview";
 import { AdminSourceConfig } from "./adminSourceConfig";
 import { updateSourceConfig } from "./sourceActions";
@@ -1825,101 +1827,23 @@ export function App() {
 
 
   async function processQueueNow() {
-    setOpsStatus("Processing saved article queue...");
-    try {
-      const result = await api.processQueue();
-      setOpsStatus(`Processed ${result.processed} articles with ${result.errors} errors.`);
-      queryClient.invalidateQueries({ queryKey: ["articles"] });
-      queryClient.invalidateQueries({ queryKey: ["entities"] });
-      queryClient.invalidateQueries({ queryKey: ["trends"] });
-      queryClient.invalidateQueries({ queryKey: ["political-risk"] });
-      queryClient.invalidateQueries({ queryKey: ["source-health"] });
-      queryClient.invalidateQueries({ queryKey: ["source-reliability"] });
-      queryClient.invalidateQueries({ queryKey: ["scheduler-status"] });
-      queryClient.invalidateQueries({ queryKey: ["live-ops"] });
-      queryClient.invalidateQueries({ queryKey: ["client-brief-readiness"] });
-      queryClient.invalidateQueries({ queryKey: ["intelligence-qa"] });
-      queryClient.invalidateQueries({ queryKey: ["ops-fix-queue"] });
-    } catch (error) {
-      setOpsStatus(error instanceof Error ? error.message : "Processing failed");
-    }
+    await ops.processQueueNow(queryClient, setOpsStatus);
   }
 
   async function runIngestionNow() {
-    setOpsStatus("Running scraper/RSS ingestion now. This can take a few minutes...");
-    try {
-      const ingest = await api.ingestNow();
-      setOpsStatus(`Ingestion saved ${ingest.new} new articles, skipped ${ingest.duplicate} duplicates. Processing queue...`);
-      const process = await api.processQueue();
-      setOpsStatus(
-        `Ingestion complete: ${ingest.new} new / ${ingest.duplicate} duplicates. Processed ${process.processed} articles. Rebuilding clusters...`
-      );
-      await api.rebuildStoryClusters();
-      setOpsStatus(`Done: ${ingest.new} new articles, ${ingest.duplicate} duplicates, ${process.processed} processed.`);
-      queryClient.invalidateQueries({ queryKey: ["articles"] });
-      queryClient.invalidateQueries({ queryKey: ["entities"] });
-      queryClient.invalidateQueries({ queryKey: ["trends"] });
-      queryClient.invalidateQueries({ queryKey: ["political-risk"] });
-      queryClient.invalidateQueries({ queryKey: ["story-clusters"] });
-      queryClient.invalidateQueries({ queryKey: ["story-spread"] });
-      queryClient.invalidateQueries({ queryKey: ["article-quality"] });
-      queryClient.invalidateQueries({ queryKey: ["source-health"] });
-      queryClient.invalidateQueries({ queryKey: ["source-reliability"] });
-      queryClient.invalidateQueries({ queryKey: ["ingestion-runs"] });
-      queryClient.invalidateQueries({ queryKey: ["scheduler-status"] });
-      queryClient.invalidateQueries({ queryKey: ["live-ops"] });
-      queryClient.invalidateQueries({ queryKey: ["client-brief-readiness"] });
-      queryClient.invalidateQueries({ queryKey: ["intelligence-qa"] });
-      queryClient.invalidateQueries({ queryKey: ["ops-fix-queue"] });
-    } catch (error) {
-      setOpsStatus(error instanceof Error ? error.message : "Ingestion failed");
-    }
+    await ops.runIngestionNow(queryClient, setOpsStatus);
   }
 
   async function runSchedulerAction(action: "start" | "stop" | "run_once") {
-    setSchedulerActionStatus(`${action.replace("_", " ")} requested...`);
-    try {
-      const result = action === "start"
-        ? await api.startScheduler()
-        : action === "stop"
-          ? await api.stopScheduler()
-          : await api.runSchedulerOnce();
-      setSchedulerActionStatus(`Scheduler ${String(result.status || action)}.`);
-      queryClient.invalidateQueries({ queryKey: ["scheduler-status"] });
-      queryClient.invalidateQueries({ queryKey: ["live-ops"] });
-      queryClient.invalidateQueries({ queryKey: ["source-health"] });
-      queryClient.invalidateQueries({ queryKey: ["article-quality"] });
-      queryClient.invalidateQueries({ queryKey: ["entity-quality-report"] });
-      queryClient.invalidateQueries({ queryKey: ["launch-checklist"] });
-      queryClient.invalidateQueries({ queryKey: ["intelligence-qa"] });
-      queryClient.invalidateQueries({ queryKey: ["ops-fix-queue"] });
-    } catch (error) {
-      setSchedulerActionStatus(error instanceof Error ? error.message : "Scheduler action failed");
-    }
+    await ops.runSchedulerAction(queryClient, setSchedulerActionStatus, action);
   }
 
   async function createDatabaseBackup() {
-    setBackupStatusText("Creating backup...");
-    try {
-      const result = await api.createBackup();
-      setBackupStatusText(`Backup created: ${result.filename}`);
-      queryClient.invalidateQueries({ queryKey: ["backups"] });
-      queryClient.invalidateQueries({ queryKey: ["launch-checklist"] });
-      queryClient.invalidateQueries({ queryKey: ["intelligence-qa"] });
-      queryClient.invalidateQueries({ queryKey: ["ops-fix-queue"] });
-    } catch (error) {
-      setBackupStatusText(error instanceof Error ? error.message : "Backup failed");
-    }
+    await ops.createDatabaseBackup(queryClient, setBackupStatusText);
   }
 
   async function showRestorePlan(filename: string) {
-    setBackupStatusText("Preparing restore steps...");
-    try {
-      const result = await api.restorePlan(filename);
-      setBackupStatusText(result.steps.join(" | "));
-    } catch (error) {
-      setBackupStatusText(error instanceof Error ? error.message : "Could not prepare restore plan");
-    }
+    await ops.showRestorePlan(filename, setBackupStatusText);
   }
 
   /** Editing a source from the health panel or the drilldown drawer.
@@ -1951,18 +1875,9 @@ export function App() {
   }
 
   async function runPilotPreflight() {
-    setScraperPreflightStatus("Running pilot preflight on top sources...");
-    try {
-      const result = await api.scraperPreflight();
-      const failing = result.sources.filter((source) => ["failing", "no_links", "error"].includes(source.status));
-      setSelectedScraperPreflight(result.sources[0]);
-      setScraperPreflightStatus(
-        `Preflight complete: ${result.summary.healthy || 0} healthy, ${result.summary.degraded || 0} degraded, ${failing.length} failing.`
-      );
-      queryClient.invalidateQueries({ queryKey: ["source-health"] });
-      queryClient.invalidateQueries({ queryKey: ["source-reliability"] });
-    } catch (error) {
-      setScraperPreflightStatus(error instanceof Error ? error.message : "Pilot preflight failed");
+    const first = await ops.runPilotPreflight(queryClient, setScraperPreflightStatus);
+    if (first) {
+      setSelectedScraperPreflight(first);
     }
   }
 
@@ -3662,33 +3577,7 @@ export function App() {
 
               <AdminAttackReview />
 
-              <Panel eyebrow="Backups" title="Database Backup / Restore">
-                <div className="stack">
-                  <div className="tag-row">
-                    <button className="primary-button" type="button" onClick={createDatabaseBackup}>
-                      Create Backup
-                    </button>
-                    {backupData?.latest ? <Pill tone="green">Latest {dateLabel(backupData.latest.created_at)}</Pill> : <Pill tone="gold">No backup</Pill>}
-                  </div>
-                  <p className="muted">{backupData?.restore_note || "Backup status is loading."}</p>
-                  <div className="source-list">
-                    {backupData?.backups.slice(0, 5).map((backup) => (
-                      <article className="source-card" key={backup.filename}>
-                        <div className="source-main">
-                          <div>
-                            <strong>{backup.filename}</strong>
-                            <p>{Math.round(backup.size_bytes / 1024)} KB / {dateLabel(backup.created_at)}</p>
-                          </div>
-                          <button className="text-button" type="button" onClick={() => showRestorePlan(backup.filename)}>
-                            Restore Steps
-                          </button>
-                        </div>
-                      </article>
-                    )) || <div className="empty-state">No backups created yet.</div>}
-                  </div>
-                  {backupStatusText ? <p className="muted">{backupStatusText}</p> : null}
-                </div>
-              </Panel>
+              <AdminBackups backupData={backupData} />
 
               <AdminSourceConfig
                 sourceData={sourceData}
@@ -3900,114 +3789,9 @@ export function App() {
                 )}
               </Panel>
 
-              <Panel
-                eyebrow="Live Ops"
-                title="Continuous Ingestion"
-                action={
-                  <Pill tone={liveOpsData?.overall === "healthy" ? "green" : liveOpsData?.overall === "watch" ? "gold" : "coral"}>
-                    {liveOpsData?.overall?.replaceAll("_", " ") || "loading"}
-                  </Pill>
-                }
-              >
-                {liveOpsData ? (
-                  <div className="stack">
-                    <div className="metric-grid compact-metrics">
-                      <Metric label="Cadence" value={`${liveOpsData.target_interval_minutes}m`} caption="target interval" icon={Activity} />
-                      <Metric label="Freshness" value={liveOpsData.scheduler.stale_minutes ?? "-"} caption="minutes since run" icon={CircleDot} />
-                      <Metric label="Dup Stop" value={liveOpsData.ingestion.caught_up_sources} caption={`threshold ${liveOpsData.duplicate_stop_threshold}`} icon={ShieldCheck} />
-                      <Metric label="Attention" value={liveOpsData.ingestion.attention_sources} caption="sources" icon={Bell} accent />
-                    </div>
-                    <div className="tag-row">
-                      <Pill tone={liveOpsData.scheduler.process_running ? "green" : "gold"}>
-                        {liveOpsData.scheduler.process_running ? "scheduler running" : "process stopped"}
-                      </Pill>
-                      <Pill tone={liveOpsData.scheduler.heartbeat_healthy ? "green" : "gold"}>
-                        heartbeat {liveOpsData.scheduler.heartbeat_age_minutes ?? "none"} min
-                      </Pill>
-                      <Pill>{liveOpsData.ingestion.new_total} new</Pill>
-                      <Pill>{liveOpsData.ingestion.duplicate_total} duplicates</Pill>
-                      <Pill>{Math.round(liveOpsData.ingestion.duplicate_rate * 100)}% duplicate rate</Pill>
-                      <Pill>{liveOpsData.ingestion.rss_only_sources} RSS only</Pill>
-                    </div>
-                    <div className="drawer-section">
-                      <p className="eyebrow">Operator Notes</p>
-                      {liveOpsData.recommendations.map((item) => (
-                        <p className="muted" key={item}>{item}</p>
-                      ))}
-                    </div>
-                    {liveOpsData.attention_sources.length ? (
-                      <div className="drawer-section">
-                        <p className="eyebrow">Needs Attention</p>
-                        <div className="tag-row">
-                          {liveOpsData.attention_sources.slice(0, 6).map((source) => (
-                            <button className="text-button" key={source.id} type="button" onClick={() => openSourceDrilldown(source.source_name)}>
-                              {source.source_name}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div className="empty-state">Live operations status is loading.</div>
-                )}
-              </Panel>
+              <AdminLiveOps liveOpsData={liveOpsData} onSourceDrilldown={openSourceDrilldown} />
 
-              <Panel
-                eyebrow="Automation"
-                title="Scheduler Control"
-                action={<Pill tone={schedulerStatusData?.stale_warning ? "coral" : "green"}>{schedulerStatusData?.status || "unknown"}</Pill>}
-              >
-                {schedulerStatusData ? (
-                  <div className="stack">
-                    <div className="metric-grid compact-metrics">
-                      <Metric label="Interval" value={`${schedulerStatusData.interval_minutes}m`} caption="target cadence" icon={Activity} />
-                      <Metric label="Last Run" value={schedulerStatusData.stale_minutes ?? "-"} caption="minutes ago" icon={CircleDot} />
-                      <Metric label="Next" value={dateLabel(schedulerStatusData.next_expected_run_at)} caption="expected run" icon={Bell} />
-                      <Metric
-                        label="Mode"
-                        value={schedulerStatusData.process?.running ? "On" : schedulerStatusData.inferred_running ? "Fresh" : "Check"}
-                        caption={schedulerStatusData.process?.pid ? `pid ${schedulerStatusData.process.pid}` : "process"}
-                        icon={ShieldCheck}
-                        accent
-                      />
-                    </div>
-                    <div className="tag-row">
-                      <button className="primary-button inline-action" type="button" onClick={() => runSchedulerAction("start")}>
-                        Start Scheduler
-                      </button>
-                      <button className="text-button" type="button" onClick={() => runSchedulerAction("run_once")}>
-                        Run One Cycle
-                      </button>
-                      <button className="text-button" type="button" onClick={() => runSchedulerAction("stop")}>
-                        Stop Scheduler
-                      </button>
-                      <Pill tone={schedulerStatusData.process?.running ? "green" : "gold"}>
-                        {schedulerStatusData.process?.running ? "process running" : "process stopped"}
-                      </Pill>
-                      <Pill tone={schedulerStatusData.heartbeat?.healthy ? "green" : "gold"}>
-                        heartbeat {schedulerStatusData.heartbeat?.age_minutes ?? "none"} min
-                      </Pill>
-                    </div>
-                    {schedulerActionStatus ? <p className="muted">{schedulerActionStatus}</p> : null}
-                    <div className="drawer-section">
-                      <p className="eyebrow">Start Command</p>
-                      <p className="muted">{schedulerStatusData.start_command}</p>
-                      <p className="muted">{schedulerStatusData.stop_hint}</p>
-                      {schedulerStatusData.heartbeat?.payload?.status ? (
-                        <p className="muted">Heartbeat status: {String(schedulerStatusData.heartbeat.payload.status)}</p>
-                      ) : null}
-                    </div>
-                    <div className="drawer-section">
-                      <p className="eyebrow">Logs</p>
-                      <p className="muted">{schedulerStatusData.logs.stdout}</p>
-                      <p className="muted">{schedulerStatusData.logs.stderr}</p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="empty-state">Scheduler status is unavailable.</div>
-                )}
-              </Panel>
+              <AdminSchedulerControl schedulerStatusData={schedulerStatusData} />
 
               <Panel eyebrow="Automation" title="Ingestion Run Timeline">
                 <div className="source-list">
