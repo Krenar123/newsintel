@@ -22,6 +22,10 @@ PUBLIC_ROUTES = {
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/logout"),  # validates the supplied token itself
     ("GET", "/health"),
+    # An orchestrator polling readiness has no bearer token. The
+    # response says only whether the process can serve, never why not;
+    # the reason goes to the log.
+    ("GET", "/health/ready"),
 }
 
 
