@@ -54,14 +54,17 @@ def build_response_pack(
     risk_item: dict,
     source_articles: list[Article],
     since: datetime.datetime,
+    matched_total: int | None = None,
 ) -> dict:
+    """``source_articles`` is the evidence set to show; ``matched_total``
+    is how many matched. The caller caps the first and must pass the
+    second, or the cap gets reported as the amount of coverage."""
     severity = risk_item.get("severity", "none")
     article_count = risk_item.get("article_count", 0)
     source_count = risk_item.get("source_count", 0)
     attack_count = risk_item.get("attack_count", 0)
     negative_count = risk_item.get("negative_count", 0)
     target = item.label
-    latest_titles = [article.title for article in source_articles[:3]]
 
     # Composed from the detections rather than counted over them: who
     # said it, what they said, which outlet and when are all stored,
@@ -69,9 +72,14 @@ def build_response_pack(
     situation = build_situation_summary(
         target, risk_item, max(1, (utc_now() - since).days),
     )
+    # No "Latest examples" tail any more: it appended the three newest
+    # titles with no outlet and no date, and in a burst -- three
+    # portals running one story within twenty minutes -- that printed
+    # the same headline three times under a heading promising
+    # examples. The summary above already names the outlet, the date
+    # and the sentence, and the evidence list below carries the rest
+    # with citation labels.
     summary = situation["text"]
-    if latest_titles:
-        summary += f" Latest examples: {'; '.join(latest_titles)}."
 
     posture = _response_posture(severity, attack_count, client.risk_tolerance)
     legal_flags = _legal_review_flags(source_articles, attack_count, severity)
@@ -106,7 +114,10 @@ def build_response_pack(
         legal_context=legal_context,
         extra_claims=[],
     )
-    confidence = assess_briefing_confidence(source_articles, source_count, legal_context)
+    confidence = assess_briefing_confidence(
+        source_articles, source_count, legal_context,
+        total_articles=matched_total if matched_total is not None else article_count,
+    )
     grounding_contract = build_grounding_contract(
         evidence_brief=evidence_brief,
         citation_pack=citation_pack,

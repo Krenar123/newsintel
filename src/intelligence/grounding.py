@@ -292,20 +292,33 @@ def assess_briefing_confidence(
     articles: list[Article],
     source_count: int,
     legal_context: list[dict],
+    total_articles: Optional[int] = None,
 ) -> dict:
+    """How much coverage stands behind this, and how much of it is shown.
+
+    ``articles`` is the evidence set the caller is going to display,
+    which is capped so a pack stays readable. ``total_articles`` is how
+    many actually matched. They were the same number until a caller
+    capped its list at eight: the pack then reported "8 matched
+    articles in the response window" when there were ten, and -- worse,
+    because volume feeds the score -- rated its own confidence medium
+    instead of high on the strength of the cap. The count a reader sees
+    is the real one; the cap only decides how many get listed.
+    """
     if not articles:
         return {
             "level": "low",
             "score": 15,
             "reason": "No stored source coverage matched the query.",
         }
+    matched = max(total_articles or 0, len(articles))
 
     official_or_lawyer_refs = [
         item for item in legal_context
         if item.get("status") in {"official", "lawyer_verified"}
     ]
     score = 30
-    score += min(30, len(articles) * 3)
+    score += min(30, matched * 3)
     score += min(25, source_count * 5)
     if official_or_lawyer_refs:
         score += 15
@@ -319,7 +332,11 @@ def assess_briefing_confidence(
     return {
         "level": level,
         "score": score,
-        "article_count": len(articles),
+        "article_count": matched,
+        # What the evidence list below actually holds, so a pack that
+        # shows a sample can say so instead of letting its cap pass as
+        # the finding.
+        "evidence_shown": len(articles),
         "source_count": source_count,
         "official_legal_refs": len(official_or_lawyer_refs),
         "reason": (

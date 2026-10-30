@@ -5977,6 +5977,15 @@ def get_client_dashboard(
         )
         if cached:
             payload = dict(cached.payload or {})
+            # Who the client is comes from the row, never from the
+            # cache. Watchlist edits clear this cache, but nothing
+            # clears it when the client record itself changes, so a
+            # renamed, re-typed, downgraded or deactivated account kept
+            # being served its old identity for the whole cache window
+            # -- and client_type picks which workspace, which prompts
+            # and which copy the page renders. Re-reading one row is
+            # cheaper than the bug.
+            payload["client"] = jsonable_encoder(client_to_response(client))
             payload["metrics"] = dict(payload.get("metrics") or {})
             payload["metrics"]["cache_status"] = "hit"
             payload["metrics"]["cache_age_seconds"] = max(
@@ -6858,10 +6867,20 @@ def get_response_pack(
         raise HTTPException(status_code=404, detail="Watchlist item not found")
 
     since = utc_now() - datetime.timedelta(days=days)
-    article_rows = articles_for_watchlist_item(db, item, since)[:12]
-    risk_item = _risk_item_from_article_rows(db, item, article_rows)
-    source_articles = [row[0] for row in article_rows[:8]]
-    pack = build_response_pack(db, client, item, risk_item, source_articles, since)
+    matched_rows = articles_for_watchlist_item(db, item, since)
+    # How much coverage there is, before either cap below. The pack
+    # used to report its own slice bounds as the amount of coverage.
+    matched_total = len(matched_rows)
+    # Analysed over everything that matched, the way the dashboard
+    # does it. Built from the first twelve rows instead, the pack
+    # disagreed with the dashboard that opened it -- same window, same
+    # watchlist item, two different totals on two screens.
+    risk_item = _risk_item_from_article_rows(db, item, matched_rows)
+    source_articles = [row[0] for row in matched_rows[:8]]
+    pack = build_response_pack(
+        db, client, item, risk_item, source_articles, since,
+        matched_total=matched_total,
+    )
 
     return ResponsePackResponse(
         client=client_to_response(client),

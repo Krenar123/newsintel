@@ -100,7 +100,16 @@ export function PrecedentPanel({ precedent }: { precedent: Precedent }) {
 export function ResponseDecisionGate({ pack }: { pack: ResponsePack }) {
   const sourceCount = pack.confidence.source_count ?? 0;
   const articleCount = pack.confidence.article_count ?? 0;
-  const legalFlags = pack.legal_review_flags.length + pack.legal_context.filter((item) => item.requires_lawyer_review).length;
+  const evidenceShown = pack.confidence.evidence_shown ?? articleCount;
+  // Two different things, counted apart. Added together they double
+  // counted: one of the advisories is "legal context includes
+  // references that still require lawyer review", which stands for
+  // the very references being added to it. The panel beside this one
+  // reports the references alone, so the screen showed 11 and 7 for
+  // the same backlog.
+  const legalAdvisories = pack.legal_review_flags.length;
+  const legalReferences = pack.legal_context.filter((item) => item.requires_lawyer_review).length;
+  const legalFlags = legalAdvisories + legalReferences;
   const unsupportedClaims = pack.claim_support_matrix.filter((item) => item.status === "unsupported_by_current_data").length;
   const singleSourceClaims = pack.claim_support_matrix.filter((item) => item.status === "single_source").length;
   const hasDraft = pack.draft_responses.length > 0;
@@ -118,7 +127,11 @@ export function ResponseDecisionGate({ pack }: { pack: ResponsePack }) {
       label: "Evidence",
       value: `${articleCount} articles / ${sourceCount} sources`,
       status: hasEvidence && sourceCount >= 2 ? "pass" : "warn",
-      detail: hasEvidence ? "Attach the citation pack to any response." : "No source-backed evidence is available.",
+      detail: !hasEvidence
+        ? "No source-backed evidence is available."
+        : evidenceShown < articleCount
+          ? `Attach the citation pack to any response. ${evidenceShown} of the ${articleCount} are listed below.`
+          : "Attach the citation pack to any response.",
     },
     {
       label: "Open claims",
@@ -128,7 +141,9 @@ export function ResponseDecisionGate({ pack }: { pack: ResponsePack }) {
     },
     {
       label: "Legal review",
-      value: `${legalFlags} flags`,
+      value: legalReferences
+        ? `${legalAdvisories} advisories / ${legalReferences} references`
+        : `${legalAdvisories} advisories`,
       status: legalFlags ? "stop" : "pass",
       detail: legalFlags ? "Route to legal review before final wording." : "No legal review blockers listed.",
     },
@@ -243,6 +258,8 @@ export function ResponseStrategyPanel({ pack }: { pack: ResponsePack }) {
 
 export function ResponsePacketSummary({ pack, timeline }: { pack: ResponsePack; timeline?: AttackTimeline }) {
   const sourceCount = timeline?.source_count ?? pack.confidence.source_count ?? 0;
+  const articleCount = pack.confidence.article_count ?? 0;
+  const evidenceShown = pack.confidence.evidence_shown ?? articleCount;
   const attackCount = timeline?.attack_event_count ?? 0;
   const spreadLabel = timeline?.spread_label?.replaceAll("_", " ") || (sourceCount > 1 ? "multi source" : "single source");
   const nextAction = pack.grounding_contract?.decision === "hold"
@@ -261,7 +278,10 @@ export function ResponsePacketSummary({ pack, timeline }: { pack: ResponsePack; 
       <article>
         <span>Source Depth</span>
         <strong>{sourceCount} sources</strong>
-        <p>{pack.confidence.article_count ?? 0} matched articles in the response window.</p>
+        <p>
+          {articleCount} matched articles in the response window
+          {evidenceShown < articleCount ? `, ${evidenceShown} shown below` : ""}.
+        </p>
       </article>
       <article>
         <span>Spread</span>
