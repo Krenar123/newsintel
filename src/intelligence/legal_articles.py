@@ -90,6 +90,8 @@ def find_articles(
     # the one to put in front of a spokesperson.
     return (
         query.order_by(
+            # Text that reflects its amendments first, then counsel's.
+            (LegalArticle.text_version == "consolidated").desc(),
             LegalArticle.source_status.in_(SIGNED_OFF).desc(),
             LegalArticle.article_number.asc(),
         )
@@ -100,6 +102,15 @@ def find_articles(
 
 def _usage(article: LegalArticle) -> str:
     """What a spokesperson may safely do with this article."""
+    # The loudest caveat first: text as first enacted, with amendments
+    # known to exist and not applied, is the one that reads fluent and
+    # is wrong. It outranks whether counsel has seen it.
+    if (article.later_amendments or 0) and article.text_version != "consolidated":
+        return (
+            f"Text as first enacted. {article.later_amendments} later amending act(s) "
+            "name this law and are not reflected here, so do not read it out as the "
+            "current wording; get the consolidated text first."
+        )
     if article.source_status in SIGNED_OFF:
         return (
             "Counsel-reviewed text. It may be quoted as what the law says. Whether it "
@@ -129,6 +140,12 @@ def article_citation(article: LegalArticle, at: Optional[datetime.datetime] = No
         "in_force_to": article.in_force_to,
         "current": article.in_force_to is None or article.in_force_to >= at,
         "counsel_reviewed": article.source_status in SIGNED_OFF,
+        "text_version": article.text_version,
+        "later_amendments": article.later_amendments or 0,
+        # Consolidated, or original with nothing behind it.
+        "reflects_amendments": (
+            article.text_version == "consolidated" or not (article.later_amendments or 0)
+        ),
         "status": article.source_status.value,
         "safe_use": _usage(article),
         "amended_note": article.amended_note,
@@ -164,6 +181,7 @@ def legal_reading(citations: list[dict], allegation: Optional[str]) -> dict:
             "articles": [],
         }
     reviewed = [item for item in citations if item["counsel_reviewed"]]
+    stale = [item for item in citations if not item.get("reflects_amendments", True)]
     subject = (
         f"the {allegation.replace('_', ' ')} language"
         if allegation else "the allegation language in this coverage"
@@ -178,6 +196,11 @@ def legal_reading(citations: list[dict], allegation: Optional[str]) -> dict:
             "These are the provisions whose own wording matches the allegation. That "
             "is a reading of the text, not a finding that the law covers what was "
             "reported; only a lawyer can say the second thing."
+            + (
+                f" {len(stale)} of them are text as first enacted with later amendments "
+                "not applied."
+                if stale else ""
+            )
         ),
         "articles": citations,
     }

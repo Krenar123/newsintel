@@ -484,6 +484,18 @@ class LegalArticle(Base):
     in_force_to: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, index=True)
     amended_note: Mapped[Optional[str]] = mapped_column(Text)
 
+    # original | consolidated. Amending acts are not stored as articles:
+    # their "Член 1" reads "in Law X, article 5 is changed to...", which
+    # is an edit instruction, not a statement of law, and quoting one as
+    # law would be wrong in a way that reads fluent.
+    text_version: Mapped[str] = mapped_column(String(30), default="original", index=True)
+
+    # How many later amending acts name this law. The free corpus has
+    # consolidated text for a minority of laws, so an original article
+    # with amendments behind it is exactly the text that must not be
+    # read out as current without saying so.
+    later_amendments: Mapped[int] = mapped_column(Integer, default=0)
+
     # Counsel signs off article by article, because nobody reviews a
     # whole code in one sitting. Defaults to needing review.
     source_status: Mapped[LegalSourceStatus] = mapped_column(
