@@ -141,3 +141,63 @@ def test_a_client_id_in_the_path_is_not_logged_either(api, captured):
     api.get("/api/v1/clients/42/dashboard")
 
     assert "42" not in json.dumps(captured, default=str)
+
+
+class TestUnhandledErrors:
+    """A failure the caller cannot quote back is a failure nobody can
+    trace. Starlette's default 500 is a bare string with none of our
+    headers: the log had a request id and the person reporting the
+    problem had nothing."""
+
+    @pytest.fixture
+    def failing(self, api):
+        """Make one route raise, without touching production code.
+
+        A separate client because TestClient re-raises server exceptions
+        by default; here the whole point is the response the caller
+        actually receives.
+        """
+        from fastapi.testclient import TestClient
+        from src.api import main
+
+        def boom():
+            raise RuntimeError("connection to db:5432 failed for user newsintel")
+
+        main.app.dependency_overrides[main.get_db] = boom
+        try:
+            with TestClient(main.app, raise_server_exceptions=False) as client:
+                yield client
+        finally:
+            main.app.dependency_overrides.pop(main.get_db, None)
+
+    def test_the_response_carries_an_id_that_is_in_the_log(self, failing, captured):
+        response = failing.get("/api/v1/entities", params={"limit": 5})
+
+        assert response.status_code == 500
+        request_id = response.json()["request_id"]
+        assert response.headers["x-request-id"] == request_id
+        assert any(item.get("request_id") == request_id for item in captured)
+
+    def test_the_body_does_not_explain_the_failure(self, failing):
+        """The exception text can carry a query, a row or a connection
+        string."""
+        body = failing.get("/api/v1/entities", params={"limit": 5}).text
+
+        assert "db:5432" not in body
+        assert "newsintel" not in body
+        assert body_detail(body) == "Internal server error."
+
+    def test_the_failure_is_logged_with_its_reason(self, failing, captured):
+        failing.get("/api/v1/entities", params={"limit": 5})
+
+        events = [item["event"] for item in captured]
+        assert "unhandled_exception" in events
+
+    def test_a_search_term_still_does_not_reach_the_log_on_failure(self, failing, captured):
+        failing.get("/api/v1/articles", params={"q": SENSITIVE})
+
+        assert "Mickoski" not in json.dumps(captured, default=str)
+
+
+def body_detail(body: str) -> str:
+    return json.loads(body)["detail"]

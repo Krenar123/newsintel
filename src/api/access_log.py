@@ -63,6 +63,10 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request, call_next):
         request_id = request.headers.get(SAFE_HEADER) or uuid.uuid4().hex[:12]
+        # Put it on the request so the exception handler can return it;
+        # a failure the caller cannot quote back is a failure nobody can
+        # trace.
+        request.state.request_id = request_id
         structlog.contextvars.bind_contextvars(request_id=request_id)
         started = time.perf_counter()
         status = 500
