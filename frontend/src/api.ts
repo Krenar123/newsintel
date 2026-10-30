@@ -1852,6 +1852,10 @@ async function put<T>(path: string, body: unknown): Promise<T> {
   });
 }
 
+/** What the stored-article audit looks at. Shared so the panel and the
+ *  bulk action it sits next to cannot drift apart again. */
+const ARTICLE_AUDIT_SCOPE = "method=scrape&limit=12";
+
 export const api = {
   login: (email: string, password: string) =>
     post<LoginResponse>("/api/v1/auth/login", { email, password }),
@@ -2036,11 +2040,19 @@ export const api = {
       {},
     ),
   launchChecklist: () => request<LaunchChecklist>("/api/v1/admin/launch-checklist?country_code=mk"),
-  articleQuality: () => request<ArticleQualityAudit>("/api/v1/admin/article-quality?country_code=mk&limit=12"),
+  // The audit panel and its "Exclude Flagged" button must agree on scope.
+  // They did not: the panel listed 12 scraped articles while the button
+  // swept 25 across every ingestion method, so an operator could click
+  // next to "0 flagged" and exclude articles they had never been shown.
+  articleQuality: () =>
+    request<ArticleQualityAudit>(`/api/v1/admin/article-quality?country_code=mk&${ARTICLE_AUDIT_SCOPE}`),
   updateArticleQuality: (articleId: number, input: ArticleQualityReviewInput) =>
     patch<Article>(`/api/v1/admin/articles/${articleId}/quality`, input),
   bulkExcludeQualityArticles: () =>
-    post<ArticleBulkExcludeResult>("/api/v1/admin/articles/bulk-exclude-quality?country_code=mk&method=all&limit=25", {}),
+    post<ArticleBulkExcludeResult>(
+      `/api/v1/admin/articles/bulk-exclude-quality?country_code=mk&${ARTICLE_AUDIT_SCOPE}`,
+      {},
+    ),
   intelligenceQA: () => request<IntelligenceQA>("/api/v1/admin/intelligence-qa?country_code=mk"),
   ingestNow: () => post<IngestResult>("/api/v1/ingest/mk", {}),
   processQueue: () => post<{ processed: number; errors: number }>("/api/v1/process?batch_size=200", {}),
