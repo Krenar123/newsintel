@@ -39,6 +39,7 @@ from sqlalchemy import func, desc, case, select, or_, and_, union_all
 
 from config import settings
 from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
+from src.intelligence.figure_changes import build_attack_change_report, defends_one_name
 from src.intelligence.verification import build_verification_desk, does_own_reporting
 from src.intelligence.digest import (
     build_reader_digest,
@@ -123,6 +124,7 @@ from src.api.schemas import (
     ClientCreate, ClientResponse, WatchlistItemCreate, WatchlistItemResponse,
     ClientDashboardResponse, ClientDailyBriefResponse, ClientUsageResponse,
     AgencyTriageResponse,
+    AttackChangeReportResponse,
     VerificationDeskResponse,
     ClientChatRequest, ClientChatResponse,
     ClientChatConversationResponse, ClientChatTurnResponse,
@@ -5871,6 +5873,55 @@ def get_agency_triage(
         client=client_to_response(client),
         generated_at=utc_now(),
         **triage,
+    )
+
+
+@app.get("/api/v1/clients/{client_id}/changes",
+         response_model=AttackChangeReportResponse)
+def get_attack_change_report(
+    client_id: int,
+    days: int = Query(default=7, le=90),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Say what is new about a figure's coverage, not how bad it is."""
+    client = _get_client_or_404(db, client_id)
+    _authorize_client_access(user, client_id)
+    if not defends_one_name(client):
+        raise HTTPException(
+            status_code=400,
+            detail="The change report is for clients whose own name is the coverage.",
+        )
+    since = utc_now() - datetime.timedelta(days=days)
+    # The window immediately before this one, of equal length, so the
+    # comparison is like for like rather than against all history.
+    previous_since = since - datetime.timedelta(days=days)
+    watchlist = _dedupe_watchlist_items(
+        db.query(ClientWatchlistItem)
+        .filter(ClientWatchlistItem.client_id == client_id)
+        .order_by(ClientWatchlistItem.priority.asc())
+        .all()
+    )
+    current_items = _build_watchlist_risk_items(db, watchlist, since)
+    previous_items = _build_watchlist_risk_items(db, watchlist, previous_since)
+    # The previous call spans both windows, so this one's own detections
+    # have to come out or every line would look like it was there before.
+    current_ids = {
+        detail.get("article_id")
+        for item in current_items
+        for detail in (item.get("attack_details") or [])
+    }
+    for item in previous_items:
+        item["attack_details"] = [
+            detail for detail in (item.get("attack_details") or [])
+            if detail.get("article_id") not in current_ids
+        ]
+    report = build_attack_change_report(current_items, previous_items, days)
+
+    return AttackChangeReportResponse(
+        client=client_to_response(client),
+        generated_at=utc_now(),
+        **report,
     )
 
 
