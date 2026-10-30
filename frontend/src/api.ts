@@ -852,6 +852,41 @@ export type AgencyTriage = {
   note: string;
 };
 
+export type VerificationStory = {
+  cluster_id: number;
+  title: string;
+  summary?: string | null;
+  /** What the journalist may do with this story right now. */
+  verdict: "confirm_first" | "check_attribution" | "safe_to_cite";
+  why: string;
+  what_to_check: string;
+  original_source_count: number;
+  /** Outlets that published alongside the first report: what syndication
+   *  looks like, rather than confirmation. */
+  same_moment_sources: string[];
+  /** Outlets that published late enough to have checked for themselves. */
+  independent_sources: string[];
+  aggregator_source_count: number;
+  average_reliability: number;
+  article_count: number;
+  spread_hours?: number | null;
+  first_published_at?: string | null;
+  last_published_at?: string | null;
+};
+
+export type VerificationDesk = {
+  client: Client;
+  generated_at: string;
+  window_days: number;
+  stories_checked: number;
+  needs_confirmation: number;
+  needs_attribution_check: number;
+  safe_to_cite: number;
+  headline: string;
+  stories: VerificationStory[];
+  note: string;
+};
+
 export type ClientChatInput = {
   question: string;
   days?: number;
@@ -1804,9 +1839,21 @@ export type IntelligenceQA = {
 /** Fired when the stored session is rejected, so the app can re-prompt for login. */
 export const SESSION_EXPIRED_EVENT = "newsintel:session-expired";
 
-export class UnauthorizedError extends Error {
+/** A response the server refused, carrying the status so callers can tell
+ *  "try again" apart from "this will never work". */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, statusText: string, path: string) {
+    super(`${status} ${statusText}: ${path}`);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export class UnauthorizedError extends ApiError {
   constructor(path: string) {
-    super(`401 Unauthorized: ${path}`);
+    super(401, "Unauthorized", path);
     this.name = "UnauthorizedError";
   }
 }
@@ -1823,7 +1870,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new UnauthorizedError(path);
   }
   if (!response.ok) {
-    throw new Error(`${response.status} ${response.statusText}`);
+    throw new ApiError(response.status, response.statusText, path);
   }
   return response.json() as Promise<T>;
 }
@@ -1987,6 +2034,8 @@ export const api = {
     request<ClientDailyBrief>(`/api/v1/clients/${clientId}/briefs/daily?days=1`),
   agencyTriage: (clientId: number, days = 7) =>
     request<AgencyTriage>(`/api/v1/clients/${clientId}/triage?days=${days}`),
+  verificationDesk: (clientId: number, days = 7) =>
+    request<VerificationDesk>(`/api/v1/clients/${clientId}/verification?days=${days}`),
   clientChat: (clientId: number, input: ClientChatInput) =>
     post<ClientChatResponse>(`/api/v1/clients/${clientId}/chat`, input),
   generateClientDailyBriefReport: (clientId: number) =>

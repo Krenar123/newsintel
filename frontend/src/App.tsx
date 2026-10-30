@@ -1412,6 +1412,19 @@ export function App() {
       && clientDashboard.data?.client.client_type === "pr_agency",
     ),
   });
+  // Only clients who publish their own reporting carry the risk of
+  // repeating an unconfirmed story, and the endpoint refuses anyone else.
+  const verificationDesk = useQuery({
+    queryKey: ["verification-desk", activeClientId],
+    queryFn: () => api.verificationDesk(activeClientId!),
+    enabled: Boolean(
+      activeClientId
+      && clientPageDataEnabled
+      && ["journalist", "media_analyst"].includes(
+        clientDashboard.data?.client.client_type || "",
+      ),
+    ),
+  });
   const savedTopics = useQuery<SavedTopicWatch[]>({
     queryKey: ["client-saved-topics", activeClientId],
     queryFn: () => api.clientSavedTopics(activeClientId!),
@@ -3398,6 +3411,7 @@ export function App() {
                     savedTopics={savedTopicData}
                     dailyBrief={clientDailyBriefData}
                     triage={agencyTriage.data}
+                    verification={verificationDesk.data}
                     status={[responsePackStatus, timelineStatus, incidentSaveStatus, watchlistAlertStatus].filter(Boolean).join(" ")}
                     chatQuestion={clientChatQuestion}
                     chatAnswer={clientChatAnswer}
