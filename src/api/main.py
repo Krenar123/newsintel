@@ -6877,6 +6877,7 @@ def get_response_pack(
         recommended_posture=pack["recommended_posture"],
         legal_review_flags=pack["legal_review_flags"],
         legal_context=pack["legal_context"],
+        legal_articles=pack["legal_articles"],
         evidence_steps=pack["evidence_steps"],
         draft_responses=pack["draft_responses"],
         source_articles=[article_to_response(article) for article in source_articles],

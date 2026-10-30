@@ -651,6 +651,9 @@ class ResponsePackResponse(BaseModel):
     recommended_posture: str
     legal_review_flags: list[str]
     legal_context: list[dict] = Field(default_factory=list)
+    # The provisions whose own wording matches the allegation,
+    # quoted verbatim and only while in force.
+    legal_articles: dict = Field(default_factory=dict)
     evidence_steps: list[str]
     draft_responses: list[dict]
     source_articles: list[ArticleResponse]
