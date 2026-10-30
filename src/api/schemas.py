@@ -623,6 +623,7 @@ class PartyBriefingResponse(BaseModel):
     briefing_strategy: dict = Field(default_factory=dict)
     suggested_talking_points: list[str]
     press_conference_outline: list[str]
+    press_questions: dict = Field(default_factory=dict)
     draft_outputs: dict = Field(default_factory=dict)
     do_not_say_unless_verified: list[str] = Field(default_factory=list)
     risk_warnings: list[str]

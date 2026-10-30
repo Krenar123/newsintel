@@ -57,6 +57,7 @@ import {
   BriefingReadinessPanel,
   PartyBriefingStrategyPanel,
   PressConferenceDrafts,
+  PressQuestionPanel,
   PressPrepRunway,
   SavedBriefingBoard,
   SavedBriefingDetail,
@@ -2846,6 +2847,7 @@ export function App() {
                       </div>
                     </div>
                     <PressConferenceDrafts briefing={partyBriefing} />
+                    <PressQuestionPanel briefing={partyBriefing} />
                   </div>
                 ) : null}
               </Panel>

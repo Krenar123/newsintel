@@ -40,6 +40,7 @@ from sqlalchemy import func, desc, case, select, or_, and_, union_all
 from config import settings
 from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
 from src.intelligence.figure_changes import build_attack_change_report, defends_one_name
+from src.intelligence.press_questions import build_press_questions
 from src.intelligence.verification import build_verification_desk, does_own_reporting
 from src.intelligence.digest import (
     build_reader_digest,
@@ -6381,6 +6382,15 @@ def generate_party_briefing(
         requirements=request.requirements,
     )
     do_not_say.extend(claim_matrix_do_not_say(claim_support_matrix))
+    press_questions = build_press_questions(
+        topic=request.topic,
+        claim_support_matrix=claim_support_matrix,
+        single_source_claims=evidence_buckets.get("single_source", []),
+        legal_context=legal_context,
+        attack_categories=attack_categories,
+        opponents=_opponent_coverage(articles, request.include_opponents or []),
+        grounding_contract=grounding_contract,
+    )
     briefing_strategy = party_briefing_strategy(
         topic=request.topic,
         objective=request.objective,
@@ -6460,6 +6470,7 @@ def generate_party_briefing(
         briefing_strategy=briefing_strategy,
         suggested_talking_points=talking_points,
         press_conference_outline=outline,
+        press_questions=press_questions,
         draft_outputs=draft_outputs,
         do_not_say_unless_verified=do_not_say,
         risk_warnings=risk_warnings,
@@ -8481,6 +8492,34 @@ def _build_party_talking_points(
         points.append(f"Prepare a calm rebuttal for likely attack themes: {categories}.")
     points.append("Close with the next concrete action the party wants institutions or the public to take.")
     return points[:7]
+
+
+def _opponent_coverage(articles: list[Article], names: list[str]) -> list[dict]:
+    """The articles where a named opponent actually appears.
+
+    Only one entry per opponent: the most recent piece that mentions them.
+    A speaker rehearses "how do you answer X", not every time X was
+    quoted, and the citation is there to open if they want the rest.
+    """
+    found: dict[str, dict] = {}
+    for article in sorted(
+        articles,
+        key=lambda a: a.published_at or a.fetched_at or a.ingested_at or datetime.datetime.min,
+        reverse=True,
+    ):
+        haystack = f"{article.title or ''} {article.content or ''}".casefold()
+        for name in names:
+            cleaned = (name or "").strip()
+            if not cleaned or cleaned in found:
+                continue
+            if cleaned.casefold() in haystack:
+                found[cleaned] = {
+                    "name": cleaned,
+                    "claim": article.title,
+                    "source_name": article.source.name if article.source else "Unknown",
+                    "url": article.url,
+                }
+    return list(found.values())
 
 
 def _party_evidence_buckets(articles: list[Article]) -> dict:
