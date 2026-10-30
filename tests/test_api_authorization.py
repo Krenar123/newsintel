@@ -95,3 +95,105 @@ def test_client_without_a_client_id_cannot_download_unscoped_report():
     with pytest.raises(Exception) as excinfo:
         _authorize_report_access(_user(UserRole.CLIENT), _report())
     assert excinfo.value.status_code == 403
+
+
+# -- Client isolation ---------------------------------------------------
+#
+# Authentication is guarded above: every route needs a token. That says
+# nothing about *whose* data the token reaches. A client-scoped route
+# authenticates fine and still hands one client another client's
+# watchlist if it forgets to check ownership, and in a product holding
+# political intelligence about real people that is the worst failure
+# available.
+#
+# The property held when it was last audited by hand. These keep it.
+
+import ast
+import pathlib
+import re
+
+API_SOURCE = pathlib.Path(__file__).resolve().parent.parent / "src" / "api" / "main.py"
+
+# Helpers that establish the caller may act for this client.
+CLIENT_GUARDS = ("_authorize_client_access",)
+
+# Staff-only routes are guarded by role instead: a client never reaches
+# them at all, so there is no client to scope to.
+STAFF_GUARDS = ("require_admin", "require_staff")
+
+# Helpers that look a sub-resource up *within* a client, so finding one
+# of these is the ownership check.
+SCOPED_LOOKUPS = (
+    "_get_incident_or_404",
+    "_get_chat_conversation_or_404",
+    "_get_saved_briefing_or_404",
+)
+
+
+def _client_route_functions():
+    """Every route function whose path is scoped to one client."""
+    source = API_SOURCE.read_text(encoding="utf-8")
+    lines = source.splitlines()
+    for node in ast.parse(source).body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        paths = [
+            decorator.args[0].value
+            for decorator in node.decorator_list
+            if isinstance(decorator, ast.Call)
+            and decorator.args
+            and isinstance(decorator.args[0], ast.Constant)
+        ]
+        scoped = [path for path in paths if "clients/{client_id}" in path]
+        if scoped:
+            body = "\n".join(lines[node.lineno - 1 : node.end_lineno])
+            yield node.name, scoped[0], body
+
+
+def test_the_audit_still_finds_the_client_routes():
+    """If the routes move or are renamed this guard must fail loudly
+    rather than pass by finding nothing to check."""
+    found = list(_client_route_functions())
+
+    assert len(found) >= 30, f"only found {len(found)} client routes; the guard has gone blind"
+
+
+def test_every_client_scoped_route_checks_who_is_asking():
+    unguarded = [
+        f"{name}  {path}"
+        for name, path, body in _client_route_functions()
+        if not any(guard in body for guard in CLIENT_GUARDS)
+        and not any(guard in body for guard in STAFF_GUARDS)
+    ]
+
+    assert not unguarded, (
+        "These routes take a client_id and never check the caller may act for "
+        "that client. Call _authorize_client_access, or make the route "
+        "staff-only:\n  " + "\n  ".join(sorted(unguarded))
+    )
+
+
+def test_every_client_sub_resource_is_looked_up_within_its_client():
+    """The subtler hole, and the one a route-level audit cannot see: the
+    route authorizes client_id, then loads a record by its own id. Client
+    A passes their own client_id with client B's incident_id and reads
+    it."""
+    unscoped = []
+    for name, path, body in _client_route_functions():
+        sub_params = [
+            param for param in re.findall(r"\{(\w+)\}", path) if param != "client_id"
+        ]
+        if not sub_params:
+            continue
+        scoped_helper = any(helper in body for helper in SCOPED_LOOKUPS)
+        filters_on_client = bool(re.search(r"client_id\s*==\s*client_id", body))
+        # A route that delegates wholly to another client-scoped handler
+        # inherits its scoping.
+        delegates = bool(re.search(r"=\s*\w+\(\s*client_id\s*,", body))
+        if not (scoped_helper or filters_on_client or delegates):
+            unscoped.append(f"{name}  {path}")
+
+    assert not unscoped, (
+        "These routes accept a second id and never tie it to client_id, so one "
+        "client can read another's record by id:\n  " + "\n  ".join(sorted(unscoped))
+    )
