@@ -1417,8 +1417,16 @@ export function App() {
     [currentUser, allowedViews],
   );
   const staffAccess = currentUser?.role === "admin" || currentUser?.role === "analyst";
+  // Fetch admin data for the pages that actually read it, which is not
+  // always the page it was named after. Several panels read the same numbers
+  // from the overview, the war room and a client workspace, and a query tied
+  // to one page left all the others showing zeroes until someone happened to
+  // open that page and warm the cache. Each call below lists its readers.
+  const adminDataFor = useCallback(
+    (...views: View[]) => currentUser?.role === "admin" && views.includes(view),
+    [currentUser, view],
+  );
   const adminPageDataEnabled = currentUser?.role === "admin" && view === "admin";
-  const adminOperationsDataEnabled = currentUser?.role === "admin" && (view === "overview" || view === "admin");
   // Same source of truth as every other page: a client always loads their own
   // workspace, staff load it while they are looking at it.
   const clientPageDataEnabled =
@@ -1479,7 +1487,12 @@ export function App() {
     queryFn: () => api.topicBriefing(search),
     enabled: canSeeView("articles") && search.trim().length >= 2,
   });
-  const trends = useQuery({ queryKey: ["trends"], queryFn: api.trends, enabled: canSeeView("trends") && (view === "trends" || view === "demo") });
+  // The overview charts trends too, so it cannot be gated to the trends page.
+  const trends = useQuery({
+    queryKey: ["trends"],
+    queryFn: api.trends,
+    enabled: canSeeView("trends") && ["trends", "demo", "overview"].includes(view),
+  });
   const storyClusters = useQuery({
     queryKey: ["story-clusters", storyClusterStatusFilter, storyClusterDays],
     queryFn: () => api.storyClusters({
@@ -1514,7 +1527,8 @@ export function App() {
   const facebookPages = useQuery({
     queryKey: ["facebook-pages"],
     queryFn: api.facebookPages,
-    enabled: adminPageDataEnabled,
+    enabled:
+      adminDataFor("admin", "clients"),
   });
   const facebookStatus = useQuery({
     queryKey: ["facebook-status"],
@@ -1529,40 +1543,47 @@ export function App() {
   const schedulerStatus = useQuery({
     queryKey: ["scheduler-status"],
     queryFn: api.schedulerStatus,
-    enabled: adminOperationsDataEnabled,
+    enabled:
+      adminDataFor("admin", "clients", "demo", "overview"),
     refetchInterval: 60_000,
   });
   const liveOps = useQuery<LiveOpsStatus>({
     queryKey: ["live-ops"],
     queryFn: api.liveOps,
-    enabled: adminOperationsDataEnabled,
+    enabled:
+      adminDataFor("admin", "overview"),
     refetchInterval: 60_000,
   });
   const backups = useQuery<BackupStatus>({
     queryKey: ["backups"],
     queryFn: api.backups,
-    enabled: adminPageDataEnabled,
+    enabled:
+      adminDataFor("admin", "demo"),
   });
   const launchChecklist = useQuery<LaunchChecklist>({
     queryKey: ["launch-checklist"],
     queryFn: api.launchChecklist,
-    enabled: adminPageDataEnabled,
+    enabled:
+      adminDataFor("admin", "demo"),
     refetchInterval: 60_000,
   });
   const clientBriefReadiness = useQuery({
     queryKey: ["client-brief-readiness"],
     queryFn: api.clientBriefReadiness,
-    enabled: staffAccess && view === "clients",
+    // Also read by the admin page and the war room.
+    enabled: staffAccess && ["clients", "admin", "demo"].includes(view),
   });
   const sourceHealth = useQuery<IngestionSourceHealth>({
     queryKey: ["source-health"],
     queryFn: api.sourceHealth,
-    enabled: adminOperationsDataEnabled,
+    enabled:
+      adminDataFor("admin", "clients", "demo", "overview"),
   });
   const sourceReliability = useQuery<SourceReliability>({
     queryKey: ["source-reliability"],
     queryFn: api.sourceReliability,
-    enabled: adminPageDataEnabled,
+    enabled:
+      adminDataFor("admin", "demo"),
   });
   const sourceConfigValidation = useQuery<SourceConfigValidation>({
     queryKey: ["source-config-validation"],
@@ -1572,17 +1593,20 @@ export function App() {
   const articleQuality = useQuery<ArticleQualityAudit>({
     queryKey: ["article-quality"],
     queryFn: api.articleQuality,
-    enabled: adminPageDataEnabled,
+    enabled:
+      adminDataFor("admin", "clients", "demo", "overview"),
   });
   const intelligenceQA = useQuery<IntelligenceQA>({
     queryKey: ["intelligence-qa"],
     queryFn: api.intelligenceQA,
-    enabled: adminPageDataEnabled,
+    enabled:
+      adminDataFor("admin", "clients", "demo"),
   });
   const opsFixQueue = useQuery<OpsFixQueue>({
     queryKey: ["ops-fix-queue"],
     queryFn: api.opsFixQueue,
-    enabled: adminPageDataEnabled,
+    enabled:
+      adminDataFor("admin", "overview"),
   });
   const entityReviewQueue = useQuery({
     queryKey: ["entity-review"],
@@ -1592,7 +1616,8 @@ export function App() {
   const entityQualityReport = useQuery<EntityQualityReport>({
     queryKey: ["entity-quality-report"],
     queryFn: api.entityQualityReport,
-    enabled: adminPageDataEnabled,
+    enabled:
+      adminDataFor("admin", "overview"),
   });
   const attackReviewQueue = useQuery<AttackReviewQueue>({
     queryKey: ["attack-review-queue"],
