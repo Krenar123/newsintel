@@ -21,7 +21,11 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
-    command: uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --workers ${API_WORKERS:-2}
+    # --no-access-log: uvicorn's line carries the raw query string, so a
+    # search writes a named person and an allegation into the container
+    # log. The app logs the route template, parameter names, status and
+    # duration instead.
+    command: uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --workers ${API_WORKERS:-2} --no-access-log
     environment:
       APP_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

@@ -121,6 +121,21 @@ docker compose --env-file .env.production -f docker-compose.production.yml stop 
 4. Restart in order: `db`, `api`, `frontend`, `scheduler`.
 5. Run smoke test again.
 
+## Request Logs
+
+The API logs one structured line per request: method, matched route
+template, status, duration, request id, and the *names* of the query
+parameters. It never logs a query value, a request body, a token or an
+email address.
+
+Uvicorn's own access log is disabled in production and in the image
+default, because its line carries the raw query string -- a search
+would write a named individual and an allegation into the container
+log, which ships and is retained outside everything else this product
+does about permissions. Keep it off. If a request needs tracing, the
+`x-request-id` header is echoed back and appears on every log line for
+that request.
+
 ## Health Endpoints
 
 - `GET /health` is liveness. It answers while the database is down, on

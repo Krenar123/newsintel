@@ -173,6 +173,7 @@ from src.intelligence.grounded_ai import (
     output_language_instruction,
 )
 from src.intelligence.retrieval import RetrievalDocument, RetrievalOutcome, rank_documents
+from src.api.access_log import AccessLogMiddleware
 from src.logging_config import configure_logging
 
 import structlog
@@ -300,6 +301,10 @@ app = FastAPI(
     docs_url=None if _IS_PRODUCTION else "/docs",
     redoc_url=None if _IS_PRODUCTION else "/redoc",
 )
+
+# Registered before CORS so it wraps the whole request, including
+# responses CORS short-circuits.
+app.add_middleware(AccessLogMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
