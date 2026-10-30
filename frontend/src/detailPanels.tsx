@@ -290,6 +290,7 @@ export function EntityDetailPanel({
   const score = sentiment?.overall_sentiment ?? 0;
   const timeline = briefing?.mention_timeline ?? [];
   const sourceCoverage = briefing?.source_coverage ?? [];
+  const history = briefing?.history;
 
   return (
     <Panel
@@ -369,6 +370,41 @@ export function EntityDetailPanel({
           <span style={{ width: `${Math.max(4, Math.min(100, (score + 1) * 50))}%` }} />
         </div>
       </div>
+
+      {/* Where this dossier's memory ends. The timeline below shows the
+          requested window, which reads as a finding about that window
+          whether or not the archive covers it. */}
+      {history ? (
+        <div className="drawer-section">
+          <div className="card-meta">
+            <Pill tone={history.depth === "deep" ? "green" : history.depth === "none" ? "coral" : "gold"}>
+              {history.depth === "none" ? "nothing stored"
+                : history.depth === "shallow" ? "recent only"
+                : history.depth === "partial" ? `${history.months_held} months held`
+                : `${history.months_held} months held`}
+            </Pill>
+            {history.sparse_years.length ? (
+              <Pill tone="gold">{`thin: ${history.sparse_years.join(", ")}`}</Pill>
+            ) : null}
+            <Pill tone={history.can_support_first_time_claim ? "green" : "coral"}>
+              {history.can_support_first_time_claim ? "can say 'not since'" : "cannot say 'first time'"}
+            </Pill>
+          </div>
+          <p className="eyebrow">What We Hold On This Name</p>
+          <p>{history.headline}</p>
+          <p className="muted">{history.first_time_reason}</p>
+          {history.by_year.length > 1 ? (
+            <div className="tag-row">
+              {history.by_year.map((row) => (
+                <Pill key={row.year} tone={row.mentions ? "default" : "coral"}>
+                  {`${row.year}: ${row.mentions}`}
+                </Pill>
+              ))}
+            </div>
+          ) : null}
+          <p className="muted">{history.note}</p>
+        </div>
+      ) : null}
 
       {timeline.length ? (
         <div className="mini-chart">

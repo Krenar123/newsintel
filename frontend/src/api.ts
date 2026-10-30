@@ -428,6 +428,21 @@ export type EntityBriefing = {
     label: string;
     scored_mentions: number;
   };
+  /** The shape of what the archive holds about this name, as opposed to
+   *  the requested window. A thin answer here is the correct answer. */
+  history: {
+    mentions_held: number;
+    first_seen?: string | null;
+    last_seen?: string | null;
+    months_held: number;
+    depth: "none" | "shallow" | "partial" | "deep";
+    by_year: Array<{ year: number; mentions: number }>;
+    sparse_years: number[];
+    can_support_first_time_claim: boolean;
+    first_time_reason: string;
+    headline: string;
+    note: string;
+  };
   mention_timeline: Array<{
     date: string;
     mentions: number;
