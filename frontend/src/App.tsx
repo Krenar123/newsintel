@@ -1,6 +1,20 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  DRAFT_LANGUAGES,
+  type DraftLanguage,
+  Metric,
+  Panel,
+  Pill,
+  contractTone,
+  dateLabel,
+  draftBody,
+  draftLanguageLabel,
+  draftShownLanguage,
+  draftTone,
+  readinessTone,
+} from "./ui";
+import {
   Activity,
   ArrowRight,
   Bell,
@@ -149,52 +163,11 @@ function params(input: Record<string, string | number | undefined>) {
   return search;
 }
 
-function dateLabel(value?: string | null) {
-  if (!value) return "No date";
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
-
 function sentimentClass(value?: number | null) {
   if (value === null || value === undefined) return "neutral";
   if (value > 0.05) return "positive";
   if (value < -0.05) return "negative";
   return "neutral";
-}
-
-function Pill({ children, tone = "default" }: { children: React.ReactNode; tone?: string }) {
-  return <span className={`pill ${tone}`}>{children}</span>;
-}
-
-function Panel({
-  eyebrow,
-  title,
-  children,
-  action,
-  className = "",
-}: {
-  eyebrow?: string;
-  title: string;
-  children: React.ReactNode;
-  action?: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={`panel ${className}`}>
-      <div className="panel-header">
-        <div>
-          {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
-          <h3>{title}</h3>
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
 }
 
 function payloadText(payload: Record<string, unknown>, keys: string[], fallback = "No saved summary for this briefing.") {
@@ -550,31 +523,6 @@ function StoryClusterDetail({
         </div>
       </aside>
     </div>
-  );
-}
-
-function Metric({
-  label,
-  value,
-  caption,
-  icon: Icon,
-  accent = false,
-}: {
-  label: string;
-  value: number | string;
-  caption: string;
-  icon: React.ComponentType<{ size?: number }>;
-  accent?: boolean;
-}) {
-  return (
-    <article className={`metric ${accent ? "accent" : ""}`}>
-      <div className="metric-top">
-        <p>{label}</p>
-        <Icon size={20} />
-      </div>
-      <strong>{value}</strong>
-      <span>{caption}</span>
-    </article>
   );
 }
 
@@ -2090,12 +2038,6 @@ function SafetyNotice({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function readinessTone(status: "pass" | "warn" | "stop") {
-  if (status === "pass") return "green";
-  if (status === "warn") return "gold";
-  return "coral";
-}
-
 function BriefingReadinessPanel({ briefing }: { briefing: PartyBriefing }) {
   const unsupportedClaims = briefing.claim_support_matrix.filter((item) => item.status === "unsupported_by_current_data");
   const singleSourceClaims = briefing.claim_support_matrix.filter((item) => item.status === "single_source");
@@ -2550,37 +2492,6 @@ function ResponseStrategyPanel({ pack }: { pack: ResponsePack }) {
   );
 }
 
-const DRAFT_LANGUAGES = [
-  { code: "en", label: "English" },
-  { code: "mk", label: "Macedonian" },
-  { code: "sq", label: "Albanian" },
-] as const;
-
-type DraftLanguage = (typeof DRAFT_LANGUAGES)[number]["code"];
-
-function draftLanguageLabel(code: string) {
-  return DRAFT_LANGUAGES.find((item) => item.code === code)?.label || "English";
-}
-
-/** The language the draft is actually written in, which may not be the one asked for. */
-function draftShownLanguage(draft: ResponseDraft, language: DraftLanguage): string {
-  if (language === "mk" && draft.mk_text?.trim()) return "mk";
-  if (language === "sq" && draft.sq_text?.trim()) return "sq";
-  return draft.language || "en";
-}
-
-function draftBody(draft: ResponseDraft, language: DraftLanguage) {
-  if (language === "mk" && draft.mk_text?.trim()) return draft.mk_text;
-  if (language === "sq" && draft.sq_text?.trim()) return draft.sq_text;
-  return draft.text || draft.mk_text || draft.sq_text || "";
-}
-
-function draftTone(status?: string) {
-  if (status === "approved" || status === "public_ready") return "green";
-  if (status === "legal_review" || status === "hold") return "coral";
-  return "gold";
-}
-
 function ResponsePacketSummary({ pack, timeline }: { pack: ResponsePack; timeline?: AttackTimeline }) {
   const sourceCount = timeline?.source_count ?? pack.confidence.source_count ?? 0;
   const attackCount = timeline?.attack_event_count ?? 0;
@@ -2716,12 +2627,6 @@ function ResponseDraftVersionList({
       </div>
     </div>
   );
-}
-
-function contractTone(decision?: string) {
-  if (decision === "ready") return "green";
-  if (decision === "hold") return "coral";
-  return "gold";
 }
 
 function GroundingContractPanel({ contract, compact = false }: { contract?: GroundingContract; compact?: boolean }) {
@@ -3409,8 +3314,6 @@ export function App() {
     if (match) setResponseDraftLanguage(match.code);
   }, [packClientLanguage]);
   const workspaceComponents = useMemo<ClientWorkspaceComponents>(() => ({
-    Panel,
-    Pill,
     ArticleCard,
     RiskCard,
     IncidentCard,

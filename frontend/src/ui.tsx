@@ -1,0 +1,119 @@
+/** Shared building blocks: the two wrappers every panel is made of, the one
+ *  date format, and the draft-language helpers.
+ *
+ *  These lived in App.tsx, which meant clientWorkspaces.tsx could only reach
+ *  Panel and Pill by having them passed down as props. They are imports now.
+ */
+import type { ComponentType, ReactNode } from "react";
+
+import type { ResponseDraft } from "./api";
+
+export function dateLabel(value?: string | null) {
+  if (!value) return "No date";
+  return new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+export function Pill({ children, tone = "default" }: { children: ReactNode; tone?: string }) {
+  return <span className={`pill ${tone}`}>{children}</span>;
+}
+
+export function Panel({
+  eyebrow,
+  title,
+  children,
+  action,
+  className = "",
+}: {
+  eyebrow?: string;
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={`panel ${className}`}>
+      <div className="panel-header">
+        <div>
+          {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
+          <h3>{title}</h3>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function Metric({
+  label,
+  value,
+  caption,
+  icon: Icon,
+  accent = false,
+}: {
+  label: string;
+  value: number | string;
+  caption: string;
+  icon: ComponentType<{ size?: number }>;
+  accent?: boolean;
+}) {
+  return (
+    <article className={`metric ${accent ? "accent" : ""}`}>
+      <div className="metric-top">
+        <p>{label}</p>
+        <Icon size={20} />
+      </div>
+      <strong>{value}</strong>
+      <span>{caption}</span>
+    </article>
+  );
+}
+
+export function readinessTone(status: "pass" | "warn" | "stop") {
+  if (status === "pass") return "green";
+  if (status === "warn") return "gold";
+  return "coral";
+}
+
+export const DRAFT_LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "mk", label: "Macedonian" },
+  { code: "sq", label: "Albanian" },
+] as const;
+
+export type DraftLanguage = (typeof DRAFT_LANGUAGES)[number]["code"];
+
+export function draftLanguageLabel(code: string) {
+  return DRAFT_LANGUAGES.find((item) => item.code === code)?.label || "English";
+}
+
+/** The language the draft is actually written in, which may not be the one asked for. */
+
+export function draftShownLanguage(draft: ResponseDraft, language: DraftLanguage): string {
+  if (language === "mk" && draft.mk_text?.trim()) return "mk";
+  if (language === "sq" && draft.sq_text?.trim()) return "sq";
+  return draft.language || "en";
+}
+
+export function draftBody(draft: ResponseDraft, language: DraftLanguage) {
+  if (language === "mk" && draft.mk_text?.trim()) return draft.mk_text;
+  if (language === "sq" && draft.sq_text?.trim()) return draft.sq_text;
+  return draft.text || draft.mk_text || draft.sq_text || "";
+}
+
+export function draftTone(status?: string) {
+  if (status === "approved" || status === "public_ready") return "green";
+  if (status === "legal_review" || status === "hold") return "coral";
+  return "gold";
+}
+
+export function contractTone(decision?: string) {
+  if (decision === "ready") return "green";
+  if (decision === "hold") return "coral";
+  return "gold";
+}
