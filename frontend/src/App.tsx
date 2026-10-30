@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminLegalLibrary } from "./adminLegal";
+import { AdminUsers } from "./adminUsers";
 import { EntityDetailPanel, StoryClusterDetail } from "./detailPanels";
 import {
   AlertCard,
@@ -1359,15 +1360,6 @@ export function App() {
   const [facebookSaveStatus, setFacebookSaveStatus] = useState("");
   const [facebookFetchStatus, setFacebookFetchStatus] = useState("");
   const [lastFacebookFetch, setLastFacebookFetch] = useState<FacebookFetchResult | undefined>();
-  const [userForm, setUserForm] = useState<UserInput>({
-    email: "",
-    name: "",
-    password: "",
-    role: "client",
-    client_id: null,
-    is_active: true,
-  });
-  const [userSaveStatus, setUserSaveStatus] = useState("");
   const [entityReviewStatus, setEntityReviewStatus] = useState("");
   const [entityLexiconStatus, setEntityLexiconStatus] = useState("");
   const [articleQualityStatus, setArticleQualityStatus] = useState("");
@@ -1617,11 +1609,6 @@ export function App() {
     queryFn: api.entityLexiconCoverage,
     enabled: adminPageDataEnabled,
   });
-  const users = useQuery({
-    queryKey: ["users"],
-    queryFn: api.users,
-    enabled: adminPageDataEnabled,
-  });
   const activeClientId = currentUser?.role === "client"
     ? currentUser.client_id ?? undefined
     : selectedClientId ?? clients.data?.[0]?.id;
@@ -1718,7 +1705,6 @@ export function App() {
   const attackReviewData = attackReviewQueue.data;
   const searchQualityData = searchQuality.data;
   const entityLexiconData = entityLexiconCoverage.data;
-  const userData = users.data ?? [];
   const selectedEntity = entityData.find((entity) => String(entity.id) === entityPicker);
   const selectedSource = sourceData.find((source) => String(source.source_id) === sourcePicker);
   const selectedFacebookPage = facebookPageData.find((page) => String(page.id) === facebookPicker);
@@ -2285,28 +2271,6 @@ export function App() {
     }
   }
 
-  async function saveUser(event: React.FormEvent) {
-    event.preventDefault();
-    setUserSaveStatus("Saving...");
-    try {
-      await api.createUser({
-        ...userForm,
-        client_id: userForm.role === "client" ? userForm.client_id : null,
-      });
-      setUserSaveStatus("Saved");
-      setUserForm({
-        email: "",
-        name: "",
-        password: "",
-        role: "client",
-        client_id: null,
-        is_active: true,
-      });
-      queryClient.invalidateQueries({ queryKey: ["users"] });
-    } catch (error) {
-      setUserSaveStatus(error instanceof Error ? error.message : "Save failed");
-    }
-  }
 
   async function createDigestSubscription(event: React.FormEvent) {
     event.preventDefault();
@@ -4248,92 +4212,7 @@ export function App() {
                 {scraperPreflightStatus ? <p className="muted">{scraperPreflightStatus}</p> : null}
               </Panel>
 
-              <Panel eyebrow="Access" title="Create User">
-                <form className="admin-form" onSubmit={saveUser}>
-                  <div className="form-grid">
-                    <label>
-                      Name
-                      <input
-                        value={userForm.name}
-                        onChange={(event) => setUserForm({ ...userForm, name: event.target.value })}
-                        placeholder="Full name"
-                        required
-                      />
-                    </label>
-                    <label>
-                      Email
-                      <input
-                        value={userForm.email}
-                        onChange={(event) => setUserForm({ ...userForm, email: event.target.value })}
-                        placeholder="user@example.com"
-                        required
-                      />
-                    </label>
-                  </div>
-                  <div className="form-grid">
-                    <label>
-                      Role
-                      <select
-                        value={userForm.role}
-                        onChange={(event) => setUserForm({ ...userForm, role: event.target.value })}
-                      >
-                        <option value="client">Client</option>
-                        <option value="analyst">Analyst</option>
-                        <option value="admin">Admin</option>
-                      </select>
-                    </label>
-                    <label>
-                      Client
-                      <select
-                        value={userForm.client_id || ""}
-                        onChange={(event) => setUserForm({ ...userForm, client_id: event.target.value ? Number(event.target.value) : null })}
-                        disabled={userForm.role !== "client"}
-                      >
-                        <option value="">No client</option>
-                        {clientData.map((client) => (
-                          <option value={client.id} key={client.id}>{client.name}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                  <label>
-                    Temporary password
-                    <input
-                      type="password"
-                      value={userForm.password}
-                      onChange={(event) => setUserForm({ ...userForm, password: event.target.value })}
-                      placeholder="Set a temporary password"
-                      required
-                    />
-                  </label>
-                  <button className="primary-button" type="submit">Create User</button>
-                  {userSaveStatus ? <p className="muted">{userSaveStatus}</p> : null}
-                </form>
-              </Panel>
-
-              <Panel eyebrow="Access" title="Users" action={<Pill tone="gold">{userData.length} users</Pill>}>
-                <div className="source-list">
-                  {userData.length ? (
-                    userData.map((user) => (
-                      <article className="source-card" key={user.id}>
-                        <div className="source-main">
-                          <div>
-                            <div className="card-meta">
-                              <Pill tone={user.role === "admin" ? "coral" : user.role === "analyst" ? "gold" : "green"}>{user.role}</Pill>
-                              <Pill>{user.is_active ? "active" : "inactive"}</Pill>
-                              {user.client_id ? <Pill>client #{user.client_id}</Pill> : null}
-                            </div>
-                            <strong>{user.name}</strong>
-                            <p>{user.email}</p>
-                          </div>
-                        </div>
-                      </article>
-                    ))
-                  ) : (
-                    <div className="empty-state">No users loaded.</div>
-                  )}
-                </div>
-              </Panel>
+              <AdminUsers />
 
               <AdminLegalLibrary />
 
