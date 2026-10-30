@@ -199,6 +199,18 @@ export async function createDatabaseBackup(queryClient: QueryClient, report: Rep
   }
 }
 
+/** The restore drill: open the file and ask SQLite whether it is
+ *  intact. A backup nobody has opened is a guess. */
+export async function verifyBackup(filename: string, report: Report) {
+  report(`Checking ${filename}...`);
+  try {
+    const result = await api.verifyBackup(filename);
+    report(result.restorable);
+  } catch (error) {
+    report(message(error, "Could not verify the backup"));
+  }
+}
+
 export async function showRestorePlan(filename: string, report: Report) {
   report("Preparing restore steps...");
   try {

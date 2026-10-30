@@ -23,6 +23,7 @@ import {
   createDatabaseBackup,
   runSchedulerAction,
   showRestorePlan,
+  verifyBackup,
 } from "./opsActions";
 import { Metric, Panel, Pill, dateLabel } from "./ui";
 
@@ -32,6 +33,7 @@ export function AdminBackups({ backupData }: { backupData?: BackupStatus }) {
 
   const createBackup = () => createDatabaseBackup(queryClient, setStatus);
   const restorePlan = (filename: string) => showRestorePlan(filename, setStatus);
+  const runDrill = (filename: string) => verifyBackup(filename, setStatus);
 
   return (
           <Panel eyebrow="Backups" title="Database Backup / Restore">
@@ -40,7 +42,13 @@ export function AdminBackups({ backupData }: { backupData?: BackupStatus }) {
                 <button className="primary-button" type="button" onClick={() => createBackup()}>
                   Create Backup
                 </button>
-                {backupData?.latest ? <Pill tone="green">Latest {dateLabel(backupData.latest.created_at)}</Pill> : <Pill tone="gold">No backup</Pill>}
+                {/* The newest file is not the same as the newest file
+                    that would restore. */}
+                {backupData?.latest_restorable
+                  ? <Pill tone="green">Latest usable {dateLabel(backupData.latest_restorable.created_at)}</Pill>
+                  : backupData?.latest
+                    ? <Pill tone="coral">Newest backup does not restore</Pill>
+                    : <Pill tone="gold">No backup</Pill>}
               </div>
               <p className="muted">{backupData?.restore_note || "Backup status is loading."}</p>
               <div className="source-list">
@@ -48,12 +56,24 @@ export function AdminBackups({ backupData }: { backupData?: BackupStatus }) {
                   <article className="source-card" key={backup.filename}>
                     <div className="source-main">
                       <div>
+                        <div className="card-meta">
+                          <Pill tone={backup.verified_status === "ok" ? "green"
+                            : backup.verified_status === "empty" ? "gold" : "coral"}>
+                            {(backup.verified_status || "unchecked").replaceAll("_", " ")}
+                          </Pill>
+                        </div>
                         <strong>{backup.filename}</strong>
                         <p>{Math.round(backup.size_bytes / 1024)} KB / {dateLabel(backup.created_at)}</p>
+                        {backup.restorable ? <p className="muted">{backup.restorable}</p> : null}
                       </div>
-                      <button className="text-button" type="button" onClick={() => restorePlan(backup.filename)}>
-                        Restore Steps
-                      </button>
+                      <div className="stack">
+                        <button className="text-button" type="button" onClick={() => runDrill(backup.filename)}>
+                          Verify
+                        </button>
+                        <button className="text-button" type="button" onClick={() => restorePlan(backup.filename)}>
+                          Restore Steps
+                        </button>
+                      </div>
                     </div>
                   </article>
                 )) || <div className="empty-state">No backups created yet.</div>}

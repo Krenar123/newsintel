@@ -42,6 +42,14 @@ from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
 from src.intelligence.figure_changes import build_attack_change_report, defends_one_name
 from src.intelligence.press_questions import build_press_questions
 from src.intelligence.entity_history import build_entity_history
+from src.operations.backup import (
+    BackupError,
+    backup_status,
+    create_sqlite_backup,
+    is_structurally_sound,
+    restorable_summary,
+    verify_backup,
+)
 from src.intelligence.legal_demand import build_legal_priorities
 from src.intelligence.review_backlog import SHAKY_CONFIDENCE, build_attack_review_backlog
 from src.intelligence.verification import build_verification_desk, does_own_reporting
@@ -169,6 +177,10 @@ import structlog
 
 configure_logging(settings.log_level, json_logs=settings.app_env.lower() in {"production", "prod"})
 logger = structlog.get_logger()
+
+# Opening every backup on a listing has a cost, so only the recent
+# ones are checked; older files are still listed by the glob below.
+BACKUP_LISTING_LIMIT = 20
 
 # How far back demand for a legal area is counted.
 LEGAL_DEMAND_WINDOW_DAYS = 30
@@ -2827,18 +2839,31 @@ def list_backups(_: User = Depends(require_admin)):
     """List local database backups."""
     backup_dir = _backup_dir()
     backups = []
-    for path in sorted(backup_dir.glob("newsintel-*.db"), reverse=True):
+    # The cheap check only: it opens each file and counts rows, which
+    # catches the truncated and empty cases a size and a timestamp
+    # cannot. The full integrity check is the drill, run on demand.
+    for path in sorted(backup_dir.glob("newsintel-*.db"), reverse=True)[:BACKUP_LISTING_LIMIT]:
         stat = path.stat()
+        verification = verify_backup(path)
         backups.append({
             "filename": path.name,
             "path": str(path),
             "size_bytes": stat.st_size,
             "created_at": datetime.datetime.fromtimestamp(stat.st_mtime).isoformat(),
+            "verified_status": backup_status(verification),
+            "restorable": restorable_summary(verification),
+            "counts": verification.get("counts") or {},
         })
     return {
         "database_url": settings.database_url,
         "backup_dir": str(backup_dir),
         "latest": backups[0] if backups else None,
+        # The newest file that would restore, which after a corrupt or
+        # unreadable backup is not the same as the newest file.
+        "latest_restorable": next(
+            (item for item in backups if is_structurally_sound(item["verified_status"])),
+            None,
+        ),
         "backups": backups[:20],
         "restore_note": (
             "For safety, restore is a manual operation: stop API/scheduler, copy the backup over data/newsintel.db, then restart."
@@ -2859,13 +2884,60 @@ def create_backup(_: User = Depends(require_admin)):
     backup_dir = _backup_dir()
     stamp = utc_now().strftime("%Y%m%d-%H%M%S")
     target = backup_dir / f"newsintel-{stamp}.db"
-    shutil.copy2(db_path, target)
+    # Two backups inside the same second would otherwise land on one
+    # filename, overwriting a good file with one that is still being
+    # written. Suffix rather than refuse: the operator asked for a copy.
+    suffix = 2
+    while target.exists():
+        target = backup_dir / f"newsintel-{stamp}-{suffix}.db"
+        suffix += 1
+    # SQLite's own online backup, not a file copy: the API and scheduler
+    # may be mid-write, and a copied file is only a database if it was
+    # taken between transactions.
+    try:
+        created = create_sqlite_backup(db_path, target)
+    except BackupError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    # Taken and then read back, so "created" means something was written
+    # that opens, rather than that a file appeared.
+    verification = verify_backup(target, full=True)
     return {
         "status": "created",
-        "filename": target.name,
-        "path": str(target),
-        "size_bytes": target.stat().st_size,
-        "created_at": datetime.datetime.fromtimestamp(target.stat().st_mtime).isoformat(),
+        **created,
+        "verification": verification,
+        "verified_status": backup_status(verification),
+        "restorable": restorable_summary(verification),
+    }
+
+
+@app.post("/api/v1/admin/backups/verify")
+def verify_backup_file(
+    filename: str,
+    _: User = Depends(require_admin),
+):
+    """Run the restore drill against one backup.
+
+    The listing's cheap check opens a file and counts rows. This reads
+    every page and asks SQLite whether the database is intact, which is
+    the only thing that distinguishes a backup from a file of the right
+    size. It does not restore anything.
+    """
+    backup = _backup_dir() / filename
+    # Resolved before comparing, so a filename containing traversal
+    # cannot reach a file outside the backup directory.
+    if backup.parent.resolve() != _backup_dir().resolve() or not backup.exists():
+        raise HTTPException(status_code=404, detail="Backup not found")
+    verification = verify_backup(backup, full=True)
+    return {
+        "filename": filename,
+        "verified_status": backup_status(verification),
+        "restorable": restorable_summary(verification),
+        "verification": verification,
+        "note": (
+            "This checks that the backup opens and is internally intact. It does not "
+            "prove a restore into production will succeed; that still needs the "
+            "manual steps in the restore plan."
+        ),
     }
 
 

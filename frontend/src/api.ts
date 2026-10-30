@@ -552,6 +552,9 @@ export type BackupStatus = {
   database_url: string;
   backup_dir: string;
   latest?: BackupItem | null;
+  /** The newest backup that would actually restore, which after a
+   *  corrupt one is not the same as the newest backup. */
+  latest_restorable?: BackupItem | null;
   backups: BackupItem[];
   restore_note: string;
 };
@@ -561,6 +564,18 @@ export type BackupItem = {
   path: string;
   size_bytes: number;
   created_at: string;
+  /** From opening the file, not from its size: a truncated backup has a
+   *  perfectly respectable size and timestamp. */
+  verified_status?: "ok" | "empty" | "corrupt" | "wrong_schema" | "unreadable";
+  restorable?: string;
+  counts?: Record<string, number | null>;
+};
+
+export type BackupVerification = {
+  filename: string;
+  verified_status: string;
+  restorable: string;
+  note: string;
 };
 
 export type LaunchChecklist = {
@@ -2197,6 +2212,10 @@ export const api = {
     ),
   backups: () => request<BackupStatus>("/api/v1/admin/backups"),
   createBackup: () => post<BackupItem & { status: string }>("/api/v1/admin/backups/create", {}),
+  verifyBackup: (filename: string) =>
+    post<BackupVerification>(
+      `/api/v1/admin/backups/verify?filename=${encodeURIComponent(filename)}`, {},
+    ),
   restorePlan: (filename: string) =>
     post<{ backup: string; database: string; steps: string[] }>(`/api/v1/admin/backups/restore-plan?filename=${encodeURIComponent(filename)}`, {}),
   clientBriefReadiness: () => request<ClientBriefReadiness[]>("/api/v1/admin/clients/brief-readiness?days=1"),
