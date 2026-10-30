@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminLegalLibrary } from "./adminLegal";
 import { AdminUsers } from "./adminUsers";
 import { AdminFacebookPages } from "./adminFacebook";
+import { AdminAttackReview } from "./adminAttackReview";
 import { AdminEntityReview } from "./adminEntityReview";
 import { AdminSourceConfig } from "./adminSourceConfig";
 import { updateSourceConfig } from "./sourceActions";
@@ -1372,7 +1373,6 @@ export function App() {
   const [savedBoardFolder, setSavedBoardFolder] = useState("");
   const [savedSearchName, setSavedSearchName] = useState("");
   const [savedSearchStatus, setSavedSearchStatus] = useState("");
-  const [attackReviewStatus, setAttackReviewStatus] = useState("");
   const queryClient = useQueryClient();
   useEffect(() => {
     function endRejectedSession() {
@@ -1510,7 +1510,6 @@ export function App() {
     enabled: currentUser?.role === "admin" && ["admin", "clients"].includes(view),
   });
   const {
-    adminPageDataEnabled,
     ingestionRunData,
     schedulerStatusData,
     liveOpsData,
@@ -1523,11 +1522,8 @@ export function App() {
     articleQualityData,
     intelligenceQAData,
     opsFixQueueData,
-    entityReviewData,
     entityQualityData,
-    attackReviewData,
     searchQualityData,
-    entityLexiconData,
   } = useOperationsData({ role: currentUser?.role, view, staffAccess });
 
   /** Hiding a junk entity from a cleanup list. The row disappearing when
@@ -1733,28 +1729,6 @@ export function App() {
       queryClient.invalidateQueries({ queryKey: ["saved-searches", currentUser?.id] });
     } catch (error) {
       setSavedSearchStatus(error instanceof Error ? error.message : "Could not remove search");
-    }
-  }
-
-  async function reviewAttackDetection(
-    watchlistItemId: number,
-    articleId: number,
-    status: "confirmed" | "rejected",
-  ) {
-    setAttackReviewStatus(status === "confirmed" ? "Confirming detection..." : "Removing false positive...");
-    try {
-      await api.reviewAttack(watchlistItemId, articleId, {
-        status,
-        notes: status === "confirmed"
-          ? "Confirmed in the admin attack-quality queue."
-          : "Rejected in the admin attack-quality queue; excluded from client attack views.",
-      });
-      setAttackReviewStatus(status === "confirmed" ? "Attack relation confirmed." : "False positive removed from client views.");
-      queryClient.invalidateQueries({ queryKey: ["attack-review-queue"] });
-      queryClient.invalidateQueries({ queryKey: ["client-dashboard"] });
-      queryClient.invalidateQueries({ queryKey: ["client-daily-brief"] });
-    } catch (error) {
-      setAttackReviewStatus(error instanceof Error ? error.message : "Could not save attack review");
     }
   }
 
@@ -3686,56 +3660,7 @@ export function App() {
                 onBulkExclude={bulkExcludeQualityArticles}
               />
 
-              <Panel
-                eyebrow="Intelligence Quality"
-                title="Attack Review Queue"
-                className="span-2"
-                action={<Pill tone={(attackReviewData?.summary.unreviewed ?? 0) ? "gold" : "green"}>
-                  {attackReviewData?.summary.unreviewed ?? 0} unreviewed
-                </Pill>}
-              >
-                {attackReviewData ? (
-                  <div className="stack">
-                    <div className="metric-grid compact-metrics">
-                      <Metric label="Detected" value={attackReviewData.summary.total} caption="target relations" icon={Bell} />
-                      <Metric label="Unreviewed" value={attackReviewData.summary.unreviewed} caption="needs decision" icon={CircleDot} />
-                      <Metric label="Confirmed" value={attackReviewData.summary.confirmed} caption="human checked" icon={ShieldCheck} />
-                      <Metric label="Rejected" value={attackReviewData.summary.rejected} caption="hidden from clients" icon={Trash2} />
-                    </div>
-                    <div className="attack-review-list">
-                      {attackReviewData.candidates.slice(0, 12).map((item) => (
-                        <article className="attack-review-card" key={`${item.watchlist_item_id}-${item.article_id}`}>
-                          <div className="attack-review-main">
-                            <div className="card-meta">
-                              <Pill tone={item.review_status === "confirmed" ? "green" : item.review_status === "rejected" ? "coral" : "gold"}>
-                                {item.review_status}
-                              </Pill>
-                              <Pill>{Math.round(item.confidence * 100)}% confidence</Pill>
-                              <Pill>{item.client_name}</Pill>
-                              <Pill>{item.source_name}</Pill>
-                            </div>
-                            <strong>{item.attacker || "Unknown attacker"} → {item.target || item.watchlist_label}</strong>
-                            <p>{item.allegation || "No exact allegation was extracted."}</p>
-                            <a href={item.url} target="_blank" rel="noreferrer">{item.title}</a>
-                          </div>
-                          <div className="attack-review-actions">
-                            <button className="text-button" type="button" onClick={() => reviewAttackDetection(item.watchlist_item_id, item.article_id, "confirmed")}>
-                              Confirm
-                            </button>
-                            <button className="text-button danger-action" type="button" onClick={() => reviewAttackDetection(item.watchlist_item_id, item.article_id, "rejected")}>
-                              Not an attack
-                            </button>
-                          </div>
-                        </article>
-                      ))}
-                      {!attackReviewData.candidates.length ? <div className="empty-state">No target-specific attack detections need review.</div> : null}
-                    </div>
-                    {attackReviewStatus ? <p className="muted" role="status">{attackReviewStatus}</p> : null}
-                  </div>
-                ) : (
-                  <div className="empty-state">Attack review candidates are loading.</div>
-                )}
-              </Panel>
+              <AdminAttackReview />
 
               <Panel eyebrow="Backups" title="Database Backup / Restore">
                 <div className="stack">

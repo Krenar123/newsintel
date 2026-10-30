@@ -17,9 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import type {
   ArticleQualityAudit,
-  AttackReviewQueue,
   BackupStatus,
-  EntityLexiconCoverage,
   EntityQualityReport,
   IngestionSourceHealth,
   IntelligenceQA,
@@ -122,30 +120,15 @@ export function useOperationsData({
     enabled:
       adminDataFor("admin", "overview"),
   });
-  const entityReviewQueue = useQuery({
-    queryKey: ["entity-review"],
-    queryFn: () => api.entityReviewQueue(),
-    enabled: adminPageDataEnabled,
-  });
   const entityQualityReport = useQuery<EntityQualityReport>({
     queryKey: ["entity-quality-report"],
     queryFn: api.entityQualityReport,
     enabled:
       adminDataFor("admin", "overview"),
   });
-  const attackReviewQueue = useQuery<AttackReviewQueue>({
-    queryKey: ["attack-review-queue"],
-    queryFn: api.attackReviewQueue,
-    enabled: adminPageDataEnabled,
-  });
   const searchQuality = useQuery<SearchQuality>({
     queryKey: ["search-quality"],
     queryFn: api.searchQuality,
-    enabled: adminPageDataEnabled,
-  });
-  const entityLexiconCoverage = useQuery<EntityLexiconCoverage>({
-    queryKey: ["entity-lexicon-coverage"],
-    queryFn: api.entityLexiconCoverage,
     enabled: adminPageDataEnabled,
   });
 
@@ -161,14 +144,10 @@ export function useOperationsData({
   const articleQualityData = articleQuality.data;
   const intelligenceQAData = intelligenceQA.data;
   const opsFixQueueData = opsFixQueue.data;
-  const entityReviewData = entityReviewQueue.data ?? [];
   const entityQualityData = entityQualityReport.data;
-  const attackReviewData = attackReviewQueue.data;
   const searchQualityData = searchQuality.data;
-  const entityLexiconData = entityLexiconCoverage.data;
 
   return {
-    adminPageDataEnabled,
     ingestionRunData,
     schedulerStatusData,
     liveOpsData,
@@ -181,10 +160,7 @@ export function useOperationsData({
     articleQualityData,
     intelligenceQAData,
     opsFixQueueData,
-    entityReviewData,
     entityQualityData,
-    attackReviewData,
     searchQualityData,
-    entityLexiconData,
   };
 }
