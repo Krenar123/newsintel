@@ -121,6 +121,17 @@ docker compose --env-file .env.production -f docker-compose.production.yml stop 
 4. Restart in order: `db`, `api`, `frontend`, `scheduler`.
 5. Run smoke test again.
 
+## Health Endpoints
+
+- `GET /health` is liveness. It answers while the database is down, on
+  purpose: restarting the API does not repair a database.
+- `GET /health/ready` is readiness. It checks the database is reachable
+  and the core tables exist, and returns 503 when not. The API
+  container's healthcheck and the frontend's `depends_on` both use it.
+- Neither needs a token; readiness reports only whether the process can
+  serve, never why not, because the reason can carry the connection
+  string. The reason goes to the API log.
+
 ## Ongoing Operations
 
 - Check Admin Fix Queue daily.

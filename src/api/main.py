@@ -30,12 +30,14 @@ import anyio.to_thread
 import yaml
 from fastapi import (
     FastAPI, Query, HTTPException, Depends, BackgroundTasks, Header, Request,
+    Response,
 )
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func, desc, case, select, or_, and_, union_all
+from sqlalchemy import func, desc, case, select, or_, and_, union_all, text
+from sqlalchemy import inspect as sqlalchemy_inspect
 
 from config import settings
 from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
@@ -7630,9 +7632,79 @@ def get_entity_sentiment(
 
 # ── Health check ─────────────────────────────────────────────────────
 
+# Tables whose absence means this process is pointed at something that
+# is not this product's database.
+READINESS_TABLES = ("articles", "clients", "users")
+
+
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "timestamp": utc_now().isoformat()}
+    """Liveness: this process is running and answering.
+
+    Deliberately checks nothing else. Liveness answers "should I be
+    restarted", and restarting the API does not repair a database, so a
+    dependency failure must not make this fail. Readiness is below.
+    """
+    return {
+        "status": "ok",
+        "checks": "none",
+        "timestamp": utc_now().isoformat(),
+    }
+
+
+@app.get("/health/ready")
+def readiness_check(response: Response, db: Session = Depends(get_db)):
+    """Readiness: this process can actually serve a request.
+
+    /health answered "ok" without ever touching the database, and the
+    container healthcheck polled it. With Postgres unreachable or the
+    pool exhausted the API still returned 200, the orchestrator saw a
+    healthy container, and every real request failed. Nothing could tell
+    the difference between a working API and a process that was merely
+    still running.
+    """
+    checks: dict[str, dict] = {}
+    ready = True
+
+    try:
+        db.execute(text("select 1"))
+        checks["database"] = {"ok": True, "detail": "Connection usable."}
+    except Exception as error:  # noqa: BLE001 - any failure means not ready
+        ready = False
+        # This endpoint is unauthenticated, because an orchestrator has
+        # no token. A driver error can carry the connection string, the
+        # host and the user, so the caller gets the fact and the log
+        # gets the reason.
+        logger.error("Readiness check failed on database: %s", error)
+        checks["database"] = {"ok": False, "detail": "Database is not reachable."}
+
+    if checks["database"]["ok"]:
+        try:
+            inspector = sqlalchemy_inspect(db.get_bind())
+            present = set(inspector.get_table_names())
+            missing = [name for name in READINESS_TABLES if name not in present]
+            checks["schema"] = {
+                "ok": not missing,
+                "detail": (
+                    "Core tables present."
+                    if not missing else
+                    f"Missing tables: {', '.join(missing)}. Run migrations."
+                ),
+            }
+            ready = ready and not missing
+        except Exception as error:  # noqa: BLE001
+            ready = False
+            logger.error("Readiness check failed on schema: %s", error)
+            checks["schema"] = {"ok": False, "detail": "Schema could not be inspected."}
+
+    if not ready:
+        response.status_code = 503
+
+    return {
+        "status": "ready" if ready else "not_ready",
+        "checks": checks,
+        "timestamp": utc_now().isoformat(),
+    }
 
 
 # ── Helpers ──────────────────────────────────────────────────────────
