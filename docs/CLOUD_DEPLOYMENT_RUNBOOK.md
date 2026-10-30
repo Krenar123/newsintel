@@ -45,13 +45,27 @@ docker compose --env-file .env.production -f docker-compose.production.yml exec 
 .\venv\Scripts\python.exe scripts\smoke_test.py --base-url https://api.yourdomain.com --email admin@yourdomain.com --password YOUR_ADMIN_PASSWORD
 ```
 
+8. Rebuild the search index if this deployment carried existing data --
+   a restored backup, a SQLite-to-Postgres migration, or any release that
+   changed search normalization:
+
+```powershell
+docker compose --env-file .env.production -f docker-compose.production.yml exec api python scripts/backfill_search_text.py --force
+```
+
+   Rows written by an older normalizer look indexed and simply stop
+   matching, so nothing fails loudly. Admin > Search Index reports them
+   as stale with examples; the gap counters beside it stay at zero,
+   because the text is present, just wrong.
+
 ## Before Enabling Paying Users
 
 - Admin login works through the public frontend.
 - API smoke test passes.
 - Scheduler heartbeat is fresh in Admin.
 - Source config validation has no critical issues.
-- Search quality is `ready`.
+- Search quality is `ready`, with no rows reported as indexed by an older
+  normalizer. If it says `needs backfill`, run step 8 above and re-check.
 - Legal readiness is visible and still marks research-lead areas clearly.
 - Client users only see their own client workspace.
 - A database backup exists and a restore plan has been reviewed.
@@ -73,6 +87,10 @@ docker compose --env-file .env.production -f docker-compose.production.yml exec 
 3. Backfill the last 2-3 years for 3-5 reliable sources.
 4. Build political figure and party dossiers from those years.
 5. Expand older years only after duplicate rate and article quality are acceptable.
+6. Check Admin > Search Index after each batch. Archive imports that
+   bypass normal ingestion write their own search text, and a batch that
+   lands with stale blobs is invisible until someone searches for a word
+   it holds.
 
 ## Backup
 
