@@ -220,6 +220,39 @@ export function AdminLegalLibrary() {
                         )) : <Pill tone="gold">No legal areas yet</Pill>}
                       </div>
                     </div>
+                    {/* Which of the gaps below is actually costing
+                        something. Counsel time is the scarce resource,
+                        and coverage alone treats every absence as equally
+                        urgent. */}
+                    <div className="drawer-section">
+                      <p className="eyebrow">Where Counsel Time Helps Most</p>
+                      <p className="muted">{legalQualityData.counsel_priorities.headline}</p>
+                      <div className="draft-list">
+                        {legalQualityData.counsel_priorities.areas
+                          .filter((item) => item.priority > 0)
+                          .map((item) => (
+                            <article className="draft-card" key={item.key}>
+                              <div className="card-meta">
+                                <Pill tone={item.state === "unbacked" ? "coral" : item.state === "assigned" ? "default" : "gold"}>
+                                  {item.state === "unbacked" ? "nothing behind it"
+                                    : item.state === "assigned" ? "with counsel"
+                                    : "not signed off"}
+                                </Pill>
+                                <Pill>{`${item.demand} allegation(s) in ${legalQualityData.counsel_priorities.window_days}d`}</Pill>
+                                {item.reference_count ? <Pill>{item.reference_count} refs</Pill> : null}
+                              </div>
+                              <strong>{item.label}</strong>
+                              <p>{item.what_to_ask_counsel}</p>
+                            </article>
+                          ))}
+                        {legalQualityData.counsel_priorities.areas.every((item) => item.priority === 0) ? (
+                          <div className="empty-state">
+                            Nothing to send counsel: every legal area in use has a signed-off reference.
+                          </div>
+                        ) : null}
+                      </div>
+                      <p className="muted">{legalQualityData.counsel_priorities.note}</p>
+                    </div>
                     <div className="drawer-section">
                       <p className="eyebrow">Required Legal Coverage</p>
                       <div className="tag-row">
