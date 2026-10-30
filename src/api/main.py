@@ -34,7 +34,7 @@ from fastapi import (
 )
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, case, select, or_, and_, union_all, text
 from sqlalchemy import inspect as sqlalchemy_inspect
@@ -305,6 +305,37 @@ app = FastAPI(
 # Registered before CORS so it wraps the whole request, including
 # responses CORS short-circuits.
 app.add_middleware(AccessLogMiddleware)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """Return the request id so a report can be traced to its log line.
+
+    Starlette's default 500 is a bare "Internal Server Error" with no
+    headers of ours, which is safe but untraceable: the log line had a
+    request id and the person reporting the failure had nothing to
+    quote. The body stays generic -- the exception text can carry a
+    query, a row or a connection string -- and the detail goes to the
+    log under the same id.
+    """
+    request_id = getattr(request.state, "request_id", None) or "unknown"
+    # Resolved here rather than at import: a logger bound at module load
+    # keeps whatever configuration existed then and ignores any later
+    # call to configure_logging.
+    structlog.get_logger("error").exception(
+        "unhandled_exception",
+        request_id=request_id,
+        route=request.scope.get("route").path if request.scope.get("route") else request.url.path,
+        method=request.method,
+    )
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "Internal server error.",
+            "request_id": request_id,
+        },
+        headers={"x-request-id": request_id},
+    )
 
 app.add_middleware(
     CORSMiddleware,
