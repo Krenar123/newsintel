@@ -39,6 +39,7 @@ from sqlalchemy import func, desc, case, select, or_, and_, union_all
 
 from config import settings
 from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
+from src.intelligence.verification import build_verification_desk, does_own_reporting
 from src.intelligence.digest import (
     build_reader_digest,
     is_general_reader,
@@ -122,6 +123,7 @@ from src.api.schemas import (
     ClientCreate, ClientResponse, WatchlistItemCreate, WatchlistItemResponse,
     ClientDashboardResponse, ClientDailyBriefResponse, ClientUsageResponse,
     AgencyTriageResponse,
+    VerificationDeskResponse,
     ClientChatRequest, ClientChatResponse,
     ClientChatConversationResponse, ClientChatTurnResponse,
     FacebookPageMonitorCreate, FacebookPageMonitorResponse,
@@ -513,6 +515,7 @@ def _story_cluster_to_response(cluster: StoryCluster) -> dict:
                 "political_leaning": link.source.political_leaning,
                 "reliability_score": link.source.reliability_score,
                 "article_count": 0,
+                "first_published_at": None,
                 "latest_published_at": None,
             },
         )
@@ -522,6 +525,15 @@ def _story_cluster_to_response(cluster: StoryCluster) -> dict:
             not stat["latest_published_at"] or article_date > stat["latest_published_at"]
         ):
             stat["latest_published_at"] = article_date
+        # When this source first carried the story, which is what says
+        # whether it followed the originator or published alongside it.
+        # Its latest article cannot answer that: an outlet that keeps
+        # updating a story it broke would look like a late, independent
+        # confirmation of itself.
+        if article_date and (
+            not stat["first_published_at"] or article_date < stat["first_published_at"]
+        ):
+            stat["first_published_at"] = article_date
     aggregator_stats = [
         row for row in source_stats.values()
         if row["source_type"] == "aggregator"
@@ -5862,6 +5874,53 @@ def get_agency_triage(
     )
 
 
+@app.get("/api/v1/clients/{client_id}/verification",
+         response_model=VerificationDeskResponse)
+def get_verification_desk(
+    client_id: int,
+    days: int = Query(default=7, le=90),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Rank a journalist's matched stories by how much trust they require."""
+    client = _get_client_or_404(db, client_id)
+    _authorize_client_access(user, client_id)
+    if not does_own_reporting(client):
+        raise HTTPException(
+            status_code=400,
+            detail="The verification desk is for clients who publish their own reporting.",
+        )
+    since = utc_now() - datetime.timedelta(days=days)
+    watchlist = _dedupe_watchlist_items(
+        db.query(ClientWatchlistItem)
+        .filter(ClientWatchlistItem.client_id == client_id)
+        .order_by(ClientWatchlistItem.priority.asc())
+        .all()
+    )
+    articles = matching_watchlist_articles(db, client, watchlist, since, limit=120)
+    cluster_ids = {
+        link.cluster_id
+        for link in db.query(StoryClusterArticle)
+        .filter(StoryClusterArticle.article_id.in_([a.id for a in articles] or [-1]))
+        .all()
+    }
+    clusters = (
+        db.query(StoryCluster)
+        .filter(StoryCluster.id.in_(cluster_ids or {-1}))
+        .all()
+    )
+    desk = build_verification_desk(
+        [_story_cluster_to_response(cluster) for cluster in clusters],
+        days,
+    )
+
+    return VerificationDeskResponse(
+        client=client_to_response(client),
+        generated_at=utc_now(),
+        **desk,
+    )
+
+
 @app.post("/api/v1/clients/{client_id}/chat",
           response_model=ClientChatResponse)
 def ask_client_intelligence(
@@ -9044,6 +9103,8 @@ def _client_brief_actions(
         actions.append("Save serious negative mentions as incident cases to preserve evidence.")
     elif client.client_type == ClientType.PR_AGENCY:
         actions.append("Send the client a short sourced update and flag anything requiring approval.")
+    elif client.client_type == ClientType.JOURNALIST:
+        actions.append("Open the verification desk before repeating any of this; single-source items are listed first.")
     elif client.client_type == ClientType.MEDIA_ANALYST:
         actions.append("Compare these matches with narratives and story clusters before writing analysis.")
     elif client.client_type == ClientType.DIASPORA:

@@ -493,6 +493,20 @@ class AgencyTriageResponse(BaseModel):
     note: str
 
 
+class VerificationDeskResponse(BaseModel):
+    """Which matched stories a journalist would be taking on trust."""
+    client: ClientResponse
+    generated_at: datetime.datetime
+    window_days: int
+    stories_checked: int
+    needs_confirmation: int
+    needs_attribution_check: int
+    safe_to_cite: int
+    headline: str
+    stories: list[dict]
+    note: str
+
+
 class ClientChatRequest(BaseModel):
     """Ask a grounded question against a client's permitted intelligence data."""
     question: str = Field(..., min_length=2, max_length=1200)

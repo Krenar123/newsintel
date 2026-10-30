@@ -6,6 +6,8 @@ import type {
   ClientChatResponse,
   ClientDashboard,
   AgencyTriage,
+  VerificationDesk,
+  VerificationStory,
   ClientDailyBrief,
   ReaderDigest,
   Incident,
@@ -175,6 +177,83 @@ function AgencyDeskPanel({
   );
 }
 
+/** A reporter's first question before publishing: which of these am I
+ *  taking on trust?
+ *
+ *  Ordered weakest-confirmation first, and within that by how far the
+ *  story has already travelled, because a thin story that is already
+ *  everywhere is the one most likely to be repeated before anyone
+ *  checks it. The same-moment outlets are listed separately from the
+ *  later ones on purpose: that split is the whole point, and collapsing
+ *  it back into one source count would undo it.
+ */
+function VerificationDeskPanel({
+  desk,
+}: {
+  desk: VerificationDesk;
+}) {
+  const verdictTone: Record<VerificationStory["verdict"], string> = {
+    confirm_first: "coral",
+    check_attribution: "gold",
+    safe_to_cite: "green",
+  };
+  const verdictLabel: Record<VerificationStory["verdict"], string> = {
+    confirm_first: "confirm first",
+    check_attribution: "check attribution",
+    safe_to_cite: "safe to cite",
+  };
+
+  return (
+    <Panel
+      eyebrow="Verification desk"
+      title={desk.headline}
+      className="span-2"
+      action={
+        <Pill tone={desk.needs_confirmation ? "coral" : desk.needs_attribution_check ? "gold" : "green"}>
+          {`${desk.needs_confirmation} unconfirmed of ${desk.stories_checked}`}
+        </Pill>
+      }
+    >
+      <div className="stack">
+        {desk.stories.length ? (
+          <div className="draft-list">
+            {desk.stories.map((story) => (
+              <article className="draft-card" key={story.cluster_id}>
+                <div className="card-meta">
+                  <Pill tone={verdictTone[story.verdict]}>{verdictLabel[story.verdict]}</Pill>
+                  <Pill>{`${story.original_source_count} outlet${story.original_source_count === 1 ? "" : "s"}`}</Pill>
+                  {story.independent_sources.length ? (
+                    <Pill tone="green">
+                      {`${story.independent_sources.length} published later`}
+                    </Pill>
+                  ) : null}
+                  {story.aggregator_source_count ? (
+                    <Pill tone="gold">{`${story.aggregator_source_count} aggregator`}</Pill>
+                  ) : null}
+                </div>
+                <strong>{story.title}</strong>
+                <p>{story.why}</p>
+                <p className="muted">{story.what_to_check}</p>
+                {story.same_moment_sources.length ? (
+                  <p className="muted">
+                    {`Published together: ${story.same_moment_sources.join(", ")}`}
+                    {story.independent_sources.length
+                      ? `. Later: ${story.independent_sources.join(", ")}.`
+                      : "."}
+                  </p>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">No matched stories to check in this window.</div>
+        )}
+        <p className="muted">{desk.note}</p>
+      </div>
+    </Panel>
+  );
+}
+
 type PanelProps = {
   eyebrow?: string;
   title: string;
@@ -206,6 +285,7 @@ type WorkspaceSharedProps = {
   components: ClientWorkspaceComponents;
   dateLabel: DateLabel;
   triage?: AgencyTriage;
+  verification?: VerificationDesk;
 };
 
 export function clientTabItems(client?: Client, staffAccess = false): Array<{ id: ClientTab; label: string; detail: string }> {
@@ -1083,6 +1163,7 @@ export function ClientPersonaWorkspace({
   components,
   dateLabel,
   triage,
+  verification,
   clientDash,
   selectedTab,
   incidents,
@@ -1159,6 +1240,7 @@ export function ClientPersonaWorkspace({
     <div className="persona-workspace-shell span-2">
       {selectedTab === "briefs" ? <>
         {triage ? <AgencyDeskPanel triage={triage} /> : null}
+        {verification ? <VerificationDeskPanel desk={verification} /> : null}
         <Panel
         eyebrow={config.eyebrow}
         title={config.title}
