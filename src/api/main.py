@@ -41,6 +41,7 @@ from config import settings
 from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
 from src.intelligence.figure_changes import build_attack_change_report, defends_one_name
 from src.intelligence.press_questions import build_press_questions
+from src.intelligence.review_backlog import SHAKY_CONFIDENCE, build_attack_review_backlog
 from src.intelligence.verification import build_verification_desk, does_own_reporting
 from src.intelligence.digest import (
     build_reader_digest,
@@ -3703,6 +3704,13 @@ def get_intelligence_qa(
     story_spread = list_story_spread(days=30, country_code=country_code, limit=12, db=db)
     article_quality = audit_article_quality(country_code=country_code, limit=25, method="all", db=db, _=_)
     entity_quality = entity_quality_report(limit=500, db=db, _=_)
+    attack_backlog = build_attack_review_backlog(
+        attack_review_queue(
+            country_code=country_code, days=30, status="all", limit=250, db=db, _=_,
+        ).get("candidates", []),
+        utc_now(),
+    )
+    search_quality = search_quality_report(country_code=country_code, db=db, _=_)
 
     story_summary = story_spread.get("summary", {})
     source_summary = source_health.get("summary", {})
@@ -3759,6 +3767,38 @@ def get_intelligence_qa(
             "recommendation": "Use auto-hide noise, then manually approve important people, parties, and institutions.",
         },
     ]
+    checks.append({
+        "key": "attack_review",
+        "label": "Attack review",
+        # Detection is generous by design, so an unreviewed row is a
+        # machine guess a client is already being shown as an attack.
+        "status": attack_backlog["status"],
+        "detail": attack_backlog["headline"],
+        "recommendation": (
+            "Work the attack review queue, lowest confidence first; those are the "
+            "detections most likely to be telling a client something untrue."
+        ),
+    })
+    stale_rows = (
+        search_quality.get("stale_article_search_text", 0)
+        + search_quality.get("stale_entity_search_text", 0)
+    )
+    checks.append({
+        "key": "search_index",
+        "label": "Search index",
+        "status": "pass" if search_quality.get("status") == "ready" else "warn",
+        "detail": (
+            f"{stale_rows} sampled row(s) were indexed by an older normalizer and "
+            "will not match searches that now work."
+            if stale_rows else
+            f"Search index is {search_quality.get('status', 'unknown').replace('_', ' ')}."
+        ),
+        "recommendation": (
+            "Run scripts/backfill_search_text.py --force; stale rows look indexed "
+            "and simply stop matching."
+        ),
+    })
+
     score = 100 - sum(0 if item["status"] == "pass" else 15 for item in checks)
     score = max(0, score)
     recommendations = [
@@ -7919,6 +7959,32 @@ def _operations_fix_queue(country_code: str, limit: int, db: Session, user: User
             article_id=issue.get("article_id"),
             source_name=issue.get("source_name"),
             url=issue.get("url"),
+        )
+
+    attack_backlog = build_attack_review_backlog(
+        attack_review_queue(
+            country_code=country_code, days=30, status="all", limit=250, db=db, _=user,
+        ).get("candidates", []),
+        utc_now(),
+    )
+    for row in attack_backlog["worst"][:limit]:
+        shaky = (row.get("confidence") or 0) < SHAKY_CONFIDENCE
+        add_item(
+            # A guess the detector was unsure about is already on a
+            # client's dashboard as an attack, which outranks cleanup.
+            "p1" if shaky else "p2",
+            "attack_review",
+            # The headline is what tells two detections about the same
+            # pair apart; without it the queue shows identical rows.
+            f"{row.get('client_name')}: {row.get('title')}",
+            f"{row.get('attacker') or 'Unknown'} -> {row.get('target')}, "
+            f"{int((row.get('confidence') or 0) * 100)}% confidence"
+            + (f", unreviewed for {row['age_days']} day(s)" if row.get("age_days") else "")
+            + ".",
+            "Confirm it or mark it not an attack; it is being shown to the client either way.",
+            article_id=row.get("article_id"),
+            watchlist_item_id=row.get("watchlist_item_id"),
+            url=row.get("url"),
         )
 
     entity_quality = entity_quality_report(limit=500, db=db, _=user)
