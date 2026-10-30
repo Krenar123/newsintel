@@ -1852,6 +1852,34 @@ async function put<T>(path: string, body: unknown): Promise<T> {
   });
 }
 
+export type SchedulerRunStarted = {
+  status: string;
+  pid?: number;
+  /** The server's clock, not the browser's: the two are not the same one. */
+  requested_at?: string;
+};
+
+/** What became of a run the dashboard started. "pending" means the
+ *  spawned process has not written its first row yet. */
+export type IngestionRunProgress = {
+  state: "pending" | "running" | "finished";
+  since: string;
+  run: {
+    id: number;
+    run_type: string;
+    status: string;
+    started_at: string;
+    finished_at?: string | null;
+    elapsed_seconds: number;
+    total_sources: number;
+    total_raw: number;
+    total_new: number;
+    total_duplicate: number;
+    total_error: number;
+    notes?: string | null;
+  } | null;
+};
+
 /** What the stored-article audit looks at. Shared so the panel and the
  *  bulk action it sits next to cannot drift apart again. */
 const ARTICLE_AUDIT_SCOPE = "method=scrape&limit=12";
@@ -2017,7 +2045,11 @@ export const api = {
   liveOps: () => request<LiveOpsStatus>("/api/v1/admin/live-ops?country_code=mk"),
   startScheduler: () => post<Record<string, unknown>>("/api/v1/admin/scheduler/start?country_code=mk&no_email=true", {}),
   stopScheduler: () => post<Record<string, unknown>>("/api/v1/admin/scheduler/stop", {}),
-  runSchedulerOnce: () => post<Record<string, unknown>>("/api/v1/admin/scheduler/run-once?country_code=mk", {}),
+  runSchedulerOnce: () => post<SchedulerRunStarted>("/api/v1/admin/scheduler/run-once?country_code=mk", {}),
+  ingestionRunSince: (since: string) =>
+    request<IngestionRunProgress>(
+      `/api/v1/admin/ingestion/run-since?country_code=mk&since=${encodeURIComponent(since)}`,
+    ),
   backups: () => request<BackupStatus>("/api/v1/admin/backups"),
   createBackup: () => post<BackupItem & { status: string }>("/api/v1/admin/backups/create", {}),
   restorePlan: (filename: string) =>

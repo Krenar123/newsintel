@@ -2622,6 +2622,10 @@ def run_scheduler_once(
         "--run-once",
         "--no-email",
     ]
+    # Taken before the spawn so the caller cannot miss a run that starts
+    # immediately, and taken here rather than in the browser because the
+    # two clocks are not the same one.
+    requested_at = utc_now()
     with out_log.open("ab") as stdout, err_log.open("ab") as stderr:
         process = subprocess.Popen(
             command,
@@ -2630,7 +2634,68 @@ def run_scheduler_once(
             stderr=stderr,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-    return {"status": "started", "pid": process.pid, "stdout": str(out_log), "stderr": str(err_log)}
+    return {
+        "status": "started",
+        "pid": process.pid,
+        "requested_at": requested_at.isoformat(),
+        "stdout": str(out_log),
+        "stderr": str(err_log),
+    }
+
+
+@app.get("/api/v1/admin/ingestion/run-since")
+def ingestion_run_since(
+    since: datetime.datetime,
+    country_code: str = "mk",
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    """Report what became of the ingestion run started after `since`.
+
+    Starting a cycle from the dashboard spawns a detached process and
+    returns at once, so the operator was told "started" and then nothing:
+    no finish, no failure, no counts. This is the other half of that
+    answer, polled by the caller until the run leaves `running`.
+
+    It reports the first run that started at or after `since`, which is
+    normally the one the caller asked for. A scheduled cycle that begins
+    in the same moment would be reported instead; the run's id and
+    run_type are returned so the caller can say which it is looking at.
+    """
+    run = (
+        db.query(IngestionRun)
+        .filter(
+            IngestionRun.country_code == country_code,
+            IngestionRun.started_at >= since,
+        )
+        .order_by(IngestionRun.started_at.asc())
+        .first()
+    )
+    if run is None:
+        # Either the process has not reached its first write yet, or it
+        # died before it could. The caller decides when to stop waiting.
+        return {"state": "pending", "since": since.isoformat(), "run": None}
+
+    finished = run.status != "running"
+    anchor = run.finished_at or utc_now()
+    return {
+        "state": "finished" if finished else "running",
+        "since": since.isoformat(),
+        "run": {
+            "id": run.id,
+            "run_type": run.run_type,
+            "status": run.status,
+            "started_at": run.started_at,
+            "finished_at": run.finished_at,
+            "elapsed_seconds": max(0, round((anchor - run.started_at).total_seconds())),
+            "total_sources": run.total_sources,
+            "total_raw": run.total_raw,
+            "total_new": run.total_new,
+            "total_duplicate": run.total_duplicate + run.total_duplicate_fuzzy,
+            "total_error": run.total_error,
+            "notes": run.notes,
+        },
+    }
 
 
 @app.get("/api/v1/admin/backups")
