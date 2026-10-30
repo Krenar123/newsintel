@@ -41,6 +41,7 @@ from config import settings
 from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
 from src.intelligence.figure_changes import build_attack_change_report, defends_one_name
 from src.intelligence.press_questions import build_press_questions
+from src.intelligence.entity_history import build_entity_history
 from src.intelligence.legal_demand import build_legal_priorities
 from src.intelligence.review_backlog import SHAKY_CONFIDENCE, build_attack_review_backlog
 from src.intelligence.verification import build_verification_desk, does_own_reporting
@@ -1902,11 +1903,44 @@ def get_entity_briefing(
             story_clusters.append(_story_cluster_to_response(cluster))
     avg_sentiment = round(sum(sentiment_scores) / max(len(sentiment_scores), 1), 4)
     sentiment_label = "positive" if avg_sentiment > 0.05 else "negative" if avg_sentiment < -0.05 else "neutral"
+    # What the archive holds about this name, over its whole span rather
+    # than the requested window. The window figure below reads as a
+    # finding about N days, which is only true if the archive covers N
+    # days for this name.
+    history = build_entity_history(
+        [
+            date
+            for (date,) in db.query(
+                func.coalesce(Article.published_at, Article.fetched_at, Article.ingested_at)
+            )
+            .join(EntityMention, EntityMention.article_id == Article.id)
+            .filter(EntityMention.entity_id == entity.id)
+            .all()
+        ],
+        utc_now(),
+        corpus_start=db.query(func.min(func.coalesce(
+            Article.published_at, Article.fetched_at, Article.ingested_at
+        ))).scalar(),
+    )
+    # Measured in days from the first stored mention. Months would round
+    # a two-week record to zero and an `or days` fallback then read as
+    # full coverage, which is the opposite of the truth at the one point
+    # it matters most.
+    held_days = (
+        (utc_now() - history["first_seen"]).days
+        if history["first_seen"] else 0
+    )
     headline = f"{entity.name}: {len(articles)} recent sourced articles across {len(source_rows)} sources"
     summary = (
         f"{entity.name} appears as a {corrected_entity_type(entity.name, entity.entity_type.value)} "
         f"with {entity.total_mentions} stored mentions. In the last {days} days, the dossier found "
-        f"{len(articles)} usable articles and an overall {sentiment_label} sentiment signal."
+        f"{len(articles)} usable articles and an overall {sentiment_label} sentiment signal. "
+        + (
+            f"The archive only holds {held_days} day(s) for this name, so the window "
+            f"above is longer than the record."
+            if held_days < days else
+            "The archive covers this name for the whole window."
+        )
     )
     recommended_actions = [
         "Use source-backed article titles as evidence; do not infer facts beyond the articles.",
@@ -1931,6 +1965,7 @@ def get_entity_briefing(
             "label": sentiment_label,
             "scored_mentions": len(sentiment_scores),
         },
+        "history": history,
         "mention_timeline": timeline_rows,
         "source_coverage": source_rows,
         "connected_entities": related,
