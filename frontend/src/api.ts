@@ -1208,7 +1208,10 @@ export type TopicBriefing = {
 export type BriefingConfidence = {
   level?: string;
   score?: number;
+  /** How many articles matched. */
   article_count?: number;
+  /** How many of them the evidence list below holds. */
+  evidence_shown?: number;
   source_count?: number;
   official_legal_refs?: number;
   reason?: string;
