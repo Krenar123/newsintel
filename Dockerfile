@@ -37,4 +37,6 @@ USER newsintel
 
 EXPOSE 8000
 
-CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# --no-access-log: the application logs requests without the query
+# string, which would otherwise record who was searched for.
+CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
