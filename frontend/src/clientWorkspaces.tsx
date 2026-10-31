@@ -238,7 +238,15 @@ function VerificationDeskPanel({
                 <p className="muted">{story.what_to_check}</p>
                 {story.same_moment_sources.length ? (
                   <p className="muted">
-                    {`Published together: ${story.same_moment_sources.join(", ")}`}
+                    {/* same_moment_sources always holds the first
+                        outlet, so one entry is a paper reporting
+                        alone, not a cluster. "Published together:
+                        Portal A" was printed for three of four rows,
+                        including the one the desk had just called
+                        single-source. */}
+                    {story.same_moment_sources.length > 1
+                      ? `Published together: ${story.same_moment_sources.join(", ")}`
+                      : `First reported by ${story.same_moment_sources[0]}`}
                     {story.independent_sources.length
                       ? `. Later: ${story.independent_sources.join(", ")}.`
                       : "."}
@@ -357,6 +365,7 @@ export type ClientWorkspaceComponents = {
   ArticleCard: ComponentType<{ article: Article; onInspect?: (article: Article) => void }>;
   RiskCard: ComponentType<{
     item: ClientDashboard["risk_items"][number];
+    researchMode?: boolean;
     onResponsePack?: (watchlistItemId: number) => void;
     onTimeline?: (watchlistItemId: number) => void;
     onSaveCase?: (watchlistItemId: number) => void;
@@ -1510,6 +1519,10 @@ export function ClientPersonaWorkspace({
               <RiskCard
                 item={item}
                 key={item.watchlist_item_id}
+                researchMode={
+                  clientDash.client.client_type === "journalist"
+                  || clientDash.client.client_type === "media_analyst"
+                }
                 onResponsePack={onResponsePack}
                 onTimeline={onTimeline}
                 onSaveCase={onSaveCase}
