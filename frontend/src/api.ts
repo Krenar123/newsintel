@@ -1102,6 +1102,8 @@ export type PartyBriefing = {
   date_range: string;
   coverage_summary: string;
   verified_facts: EvidenceBriefItem[];
+  /** Several outlets carrying one story within the independence gap. */
+  one_story_claims?: EvidenceBriefItem[];
   single_source_claims: EvidenceBriefItem[];
   evidence_brief: EvidenceBriefItem[];
   citation_pack: CitationItem[];

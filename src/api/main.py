@@ -55,7 +55,11 @@ from src.operations.backup import (
 from src.intelligence.legal_demand import build_legal_priorities
 from src.intelligence.situation import build_brief_summary, build_situation_summary
 from src.intelligence.review_backlog import SHAKY_CONFIDENCE, build_attack_review_backlog
-from src.intelligence.verification import build_verification_desk, does_own_reporting
+from src.intelligence.verification import (
+    INDEPENDENT_GAP_MINUTES,
+    build_verification_desk,
+    does_own_reporting,
+)
 from src.intelligence.digest import (
     build_reader_digest,
     is_general_reader,
@@ -6004,8 +6008,13 @@ def get_client_dashboard(
     since = utc_now() - datetime.timedelta(days=days)
     recent_articles = matching_watchlist_articles(db, client, watchlist, since, limit=20)
     risk_items = _build_watchlist_risk_items(db, watchlist, since)
+    # What the client has to do something about. Opponent items are
+    # scored on how visible the opponent is, which is useful to read
+    # and never something to action, so they stay out of this count.
     high_risk_count = sum(
-        1 for item in risk_items if item["severity"] in ("high", "critical")
+        1 for item in risk_items
+        if item["severity"] in ("high", "critical")
+        and item.get("item_type") not in MONITORED_ITEM_TYPES
     )
 
     metrics = {
@@ -6624,12 +6633,24 @@ def generate_party_briefing(
     articles = [row[0] for row in rows]
 
     attack_categories = {}
+    # Which article produced each count, so the press question built
+    # from it can hand the spokesperson something to read.
+    attack_details = []
     sources = set()
     for article, _, _ in rows:
         sources.add(article.source.name if article.source else "Unknown")
         text_value = f"{article.title} {article.content or ''}".lower()
-        for category in _attack_categories(text_value):
+        categories = _attack_categories(text_value)
+        for category in categories:
             attack_categories[category] = attack_categories.get(category, 0) + 1
+        if categories:
+            attack_details.append({
+                "categories": categories,
+                "reported_by": article.source.name if article.source else None,
+                "title": article.title,
+                "url": article.url,
+                "published_at": article.published_at,
+            })
 
     coverage_summary = _build_party_coverage_summary(
         topic=request.topic,
@@ -6699,7 +6720,13 @@ def generate_party_briefing(
     press_questions = build_press_questions(
         topic=request.topic,
         claim_support_matrix=claim_support_matrix,
-        single_source_claims=evidence_buckets.get("single_source", []),
+        # The bucket is "single_source_claims". Asking for
+        # "single_source" returned [] every time, so the generator
+        # that raises "only one outlet has reported this" never fired
+        # -- on briefings where most of the material was single-source.
+        single_source_claims=evidence_buckets.get("single_source_claims", []),
+        one_story_claims=evidence_buckets.get("one_story_claims", []),
+        attack_details=attack_details,
         legal_context=legal_context,
         attack_categories=attack_categories,
         opponents=_opponent_coverage(articles, request.include_opponents or []),
@@ -6773,6 +6800,7 @@ def generate_party_briefing(
         ),
         coverage_summary=coverage_summary,
         verified_facts=evidence_buckets["verified_facts"],
+        one_story_claims=evidence_buckets["one_story_claims"],
         single_source_claims=evidence_buckets["single_source_claims"],
         evidence_brief=evidence_brief,
         citation_pack=citation_pack,
@@ -8945,34 +8973,69 @@ def _opponent_coverage(articles: list[Article], names: list[str]) -> list[dict]:
 
 
 def _party_evidence_buckets(articles: list[Article]) -> dict:
-    """Separate stronger multi-source facts from single-source claims."""
+    """Split the coverage into what may be asserted and what may not.
+
+    Three outlets carrying one story is not three confirmations. This
+    counted distinct source ids among articles sharing a headline and
+    called anything above one a verified fact, so a burst -- three
+    portals running the same accusation inside half an hour -- arrived
+    at a spokesperson's lectern under the strongest word this product
+    uses. The timing test the citations already apply decides it here
+    too: outlets spread beyond the independence gap corroborate each
+    other, outlets inside it are one story and get their own bucket.
+    """
+    def key_of(article: Article) -> str:
+        return " ".join((article.title or "").lower().split()[:12])
+
     by_title: dict[str, list[Article]] = {}
     for article in articles:
-        key = " ".join((article.title or "").lower().split()[:12])
-        by_title.setdefault(key, []).append(article)
+        by_title.setdefault(key_of(article), []).append(article)
+
+    gap = datetime.timedelta(minutes=INDEPENDENT_GAP_MINUTES)
+
+    def independently_carried(group: list[Article]) -> bool:
+        """True when some outlet carried it a clear gap after another."""
+        moments = sorted(
+            (
+                (article.published_at or article.fetched_at or article.ingested_at,
+                 article.source_id)
+                for article in group
+            ),
+            key=lambda pair: pair[0] or datetime.datetime.min,
+        )
+        dated = [pair for pair in moments if pair[0]]
+        if len(dated) < 2:
+            return False
+        for (earlier, first_source), (later, second_source) in zip(dated, dated[1:]):
+            if later - earlier > gap and first_source != second_source:
+                return True
+        return False
 
     verified = []
+    one_story = []
     single_source = []
     for article in articles:
-        source_count = len({
-            candidate.source_id
-            for candidate in by_title.get(" ".join((article.title or "").lower().split()[:12]), [])
-        })
+        group = by_title.get(key_of(article), [])
+        source_count = len({candidate.source_id for candidate in group})
         item = build_evidence_brief([article], limit=1)[0]
         item["source_count"] = max(1, source_count)
-        if source_count >= 2:
+        if source_count < 2:
+            item["validation_status"] = "single_source"
+            single_source.append(item)
+        elif independently_carried(group):
             item["validation_status"] = "multi_source"
             verified.append(item)
         else:
-            item["validation_status"] = "single_source"
-            single_source.append(item)
-    if not verified and len({article.source_id for article in articles}) >= 3:
-        for item in build_evidence_brief(articles[:3], limit=3):
-            item["validation_status"] = "source_diverse"
-            item["source_count"] = len({article.source_id for article in articles})
-            verified.append(item)
+            item["validation_status"] = "same_moment"
+            item["corroboration_note"] = (
+                f"{source_count} outlets carried this within "
+                f"{INDEPENDENT_GAP_MINUTES} minutes of each other. That is one story "
+                "reaching several desks, not several outlets confirming it."
+            )
+            one_story.append(item)
     return {
         "verified_facts": verified[:6],
+        "one_story_claims": one_story[:6],
         "single_source_claims": single_source[:8],
     }
 
@@ -9970,6 +10033,7 @@ def _build_watchlist_risk_items(
             negative_count=negative_count,
             attack_count=attack_count,
             priority=item.priority,
+            item_type=item.item_type.value,
         )
         if severity == "none":
             continue
@@ -9995,7 +10059,9 @@ def _build_watchlist_risk_items(
             "attack_details": attack_details[:25],
             "mention_count": total_mentions,
             "latest_at": latest_at.isoformat() if latest_at else None,
-            "recommended_action": _recommended_action(severity, attack_count),
+            "recommended_action": _recommended_action(
+                severity, attack_count, item.item_type.value
+            ),
             "response_assist_enabled": item.response_assist_enabled,
         })
 
@@ -10048,6 +10114,7 @@ def _risk_item_from_article_rows(
         negative_count=negative_count,
         attack_count=attack_count,
         priority=item.priority,
+        item_type=item.item_type.value,
     )
     attack_details = _enrich_attack_spread(
         attack_details,
@@ -10123,18 +10190,38 @@ def _narrative_categories(text_value: str) -> list[str]:
     return matches
 
 
+# A watchlist item the client tracks as an adversary. Coverage of
+# them is intelligence about the other side, not an allegation
+# against the client.
+MONITORED_ITEM_TYPES = {WatchlistItemType.OPPONENT.value}
+
+
 def _risk_severity(
     article_count: int,
     source_count: int,
     negative_count: int,
     attack_count: int,
     priority: int,
+    item_type: str | None = None,
 ) -> str:
+    """How much trouble this watchlist item is in, for the client.
+
+    Opponents are scored on volume alone. Negative sentiment and
+    attack language on an opponent item describe the opponent being
+    criticised, which is not a risk to the client who is tracking
+    them -- and scored as one it put a party's own opponent at the
+    top of its war room as "critical: prepare response pack now,
+    escalate for legal review", on five articles with zero attack
+    signals. Anything the opponent said about the client is detected
+    on the client's own items, where it belongs.
+    """
+    monitoring = item_type in MONITORED_ITEM_TYPES
     score = 0
     score += min(article_count, 8)
     score += source_count * 2
-    score += negative_count * 2
-    score += attack_count * 3
+    if not monitoring:
+        score += negative_count * 2
+        score += attack_count * 3
     score += max(0, 4 - priority)
 
     if score >= 18:
@@ -10143,12 +10230,27 @@ def _risk_severity(
         return "high"
     if score >= 7:
         return "medium"
+    if monitoring:
+        return "low" if article_count else "none"
     if attack_count or negative_count:
         return "low"
     return "none"
 
 
-def _recommended_action(severity: str, attack_count: int) -> str:
+def _recommended_action(
+    severity: str, attack_count: int, item_type: str | None = None
+) -> str:
+    if item_type in MONITORED_ITEM_TYPES:
+        # Never "escalate for legal review": there is nothing here to
+        # answer. What the client needs is to know what was said.
+        if severity in ("critical", "high"):
+            return (
+                "Opponent activity, not an allegation against you. Read what was said "
+                "before responding to any of it."
+            )
+        if severity == "medium":
+            return "Opponent is being covered; read it before shaping a public line."
+        return "No notable opponent activity in this window."
     if severity == "critical":
         return "Prepare response pack now; preserve evidence and escalate for legal review."
     if severity == "high":

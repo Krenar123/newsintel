@@ -201,11 +201,30 @@ def _opponent_questions(opponents: Iterable[dict]) -> list[dict]:
     return questions
 
 
-def _incoming_attack_questions(attack_categories: dict) -> list[dict]:
-    """The party is also being written about, and will be asked about that."""
+def _incoming_attack_questions(
+    attack_categories: dict, attack_details: list[dict] | None = None
+) -> list[dict]:
+    """The party is also being written about, and will be asked about that.
+
+    This is usually the hardest question in the list, and it used to
+    arrive with an empty evidence list -- a count of five items and
+    nothing to read. The detections behind the count are stored, so
+    the articles come with it.
+    """
     questions = []
+    details = attack_details or []
     for category, count in sorted(attack_categories.items(), key=lambda row: -row[1])[:2]:
         theme = category.replace("_", " ")
+        evidence = [
+            {
+                "source_name": detail.get("reported_by"),
+                "claim": detail.get("allegation") or detail.get("title"),
+                "url": detail.get("url"),
+                "published_at": detail.get("published_at"),
+            }
+            for detail in details
+            if category in (detail.get("categories") or [])
+        ][:3]
         questions.append({
             "question": f"What about the {theme} coverage about your own party?",
             "why_they_will_ask": (
@@ -217,7 +236,7 @@ def _incoming_attack_questions(attack_categories: dict) -> list[dict]:
                 "camera is the clip that gets used."
             ),
             "risk": "high" if count >= 3 else "medium",
-            "evidence": [],
+            "evidence": evidence,
         })
     return questions
 
@@ -250,6 +269,47 @@ def _standing_questions(topic: str, decision: str) -> list[dict]:
     return questions
 
 
+def _one_story_questions(one_story: list[dict]) -> list[dict]:
+    """Several outlets, one story -- and the room knows it.
+
+    A spokesperson who says "three outlets reported it" about a burst
+    will be corrected from the floor, which is a worse moment than
+    not having said it.
+    """
+    questions = []
+    seen: set[str] = set()
+    for row in one_story[:2]:
+        claim = _shorten(row.get("claim") or row.get("title"))
+        if not claim or claim in seen:
+            continue
+        seen.add(claim)
+        questions.append({
+            "question": (
+                f"Isn't \"{claim}\" one story that several portals picked up, "
+                "rather than several outlets confirming it?"
+            ),
+            "why_they_will_ask": (
+                row.get("corroboration_note")
+                or "The outlets carrying this published within the same short window."
+            ),
+            "how_to_answer": (
+                "Concede the point and attribute it: say which outlet reported it "
+                "first and that the others carried the same report. Do not count "
+                "them as independent confirmation."
+            ),
+            "risk": "medium",
+            # These rows are evidence items themselves, not matrix
+            # rows carrying a nested evidence list, so _citation_for
+            # finds nothing on them.
+            "evidence": [{
+                "source_name": row.get("source_name"),
+                "claim": row.get("claim") or row.get("title"),
+                "url": row.get("url"),
+            }],
+        })
+    return questions
+
+
 def build_press_questions(
     topic: str,
     claim_support_matrix: list[dict],
@@ -258,6 +318,8 @@ def build_press_questions(
     attack_categories: dict,
     opponents: list[dict],
     grounding_contract: dict,
+    one_story_claims: list[dict] | None = None,
+    attack_details: list[dict] | None = None,
 ) -> dict:
     """Build the hostile half of a press conference from the briefing's gaps."""
     decision = grounding_contract.get("decision") or "caution"
@@ -265,7 +327,8 @@ def build_press_questions(
         *_unsupported_claims(claim_support_matrix),
         *_legal_claims(claim_support_matrix, legal_context),
         *_single_source_claims(claim_support_matrix, single_source_claims),
-        *_incoming_attack_questions(attack_categories or {}),
+        *_incoming_attack_questions(attack_categories or {}, attack_details or []),
+        *_one_story_questions(one_story_claims or []),
         *_opponent_questions(opponents or []),
         *_standing_questions(topic, decision),
     ]
