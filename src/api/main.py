@@ -2629,6 +2629,16 @@ def get_scheduler_status(
     }
 
 
+def _is_caught_up_source(source) -> bool:
+    """A source the crawl stopped early on because it was current.
+
+    Read off a dict from the source-health payload or off a stat row.
+    """
+    if isinstance(source, dict):
+        return bool(source.get("stopped_early")) or source.get("status") == "caught_up"
+    return bool(getattr(source, "stopped_early", False)) or source.status == "caught_up"
+
+
 @app.get("/api/v1/admin/live-ops")
 def get_live_operations_status(
     country_code: str = "mk",
@@ -2643,12 +2653,16 @@ def get_live_operations_status(
     sources = source_health.get("sources") or []
 
     attention_sources = [
-        source for source in sources
-        if source.get("status") in {"error", "degraded", "no_links"}
-        or source.get("error_count", 0) > 0
-        or source.get("failed_count", 0) > 0
+        source for source in sources if source.get("needs_attention")
     ]
-    caught_up_sources = [source for source in sources if source.get("stopped_early")]
+    # The same definition the source-health summary uses. One counted
+    # the stored status, the other the stopped_early flag, and both
+    # numbers land on the operator's overview: it read "0 caught-up
+    # sources" beside "1 caught up", which is the opposite of what
+    # that signal is for -- it says duplicate stopping is working.
+    caught_up_sources = [
+        source for source in sources if _is_caught_up_source(source)
+    ]
     duplicate_total = sum(
         source.get("duplicate_count", 0) + source.get("duplicate_fuzzy_count", 0)
         for source in sources
@@ -3183,6 +3197,17 @@ def list_ingestion_source_health(
         .all()
     )
     attention_statuses = {"error", "degraded", "no_links", "no_posts", "failing"}
+    # Whether the operator has this source switched off. The stat row
+    # records what the last crawl did; only the sources table knows
+    # whether anyone still wants it crawled, and nothing joined the
+    # two -- so a source deliberately disabled weeks ago produced the
+    # queue's only P0, telling the operator to go and debug it.
+    disabled_names = {
+        name for (name,) in db.query(Source.name).filter(
+            Source.country_code == country_code,
+            Source.is_active == False,
+        ).all()
+    }
 
     def is_parked_social(row: IngestionSourceStat) -> bool:
         return (
@@ -3196,6 +3221,7 @@ def list_ingestion_source_health(
         row
         for row in rows
         if not is_parked_social(row)
+        and row.source_name not in disabled_names
         and (row.status in attention_statuses or row.error_count)
     ]
     stale_minutes = None
@@ -3235,9 +3261,10 @@ def list_ingestion_source_health(
         "summary": {
             "latest_run_age_minutes": stale_minutes,
             "healthy_count": len([row for row in rows if row.status == "healthy"]),
-            "caught_up_count": len([row for row in rows if row.status == "caught_up"]),
+            "caught_up_count": len([row for row in rows if _is_caught_up_source(row)]),
             "rss_only_count": len([row for row in rows if row.status == "rss_only"]),
             "parked_social_count": len([row for row in rows if is_parked_social(row)]),
+            "disabled_count": len([row for row in rows if row.source_name in disabled_names]),
             "attention_count": len(attention_rows),
             "recommendations": recommendations[:6],
         },
@@ -3264,6 +3291,14 @@ def list_ingestion_source_health(
                 "failed_count": row.failed_count,
                 "average_word_count": row.average_word_count,
                 "status": row.status,
+                # Whether anyone still wants this source crawled. The
+                # health view showed only what the crawl did, so a
+                # switched-off source looked like a broken one.
+                "is_active": row.source_name not in disabled_names,
+                # Decided once, here. Live-ops recomputed it from a
+                # narrower status list and its own error test, and
+                # the two counts landed side by side on the overview.
+                "needs_attention": row in attention_rows,
                 "error_sample": row.error_sample,
                 "checked_at": row.checked_at,
             }
@@ -3705,12 +3740,22 @@ def get_operations_fix_queue(
     _: User = Depends(require_admin),
 ):
     """Prioritized daily operations queue across source, article, and entity quality."""
-    items = _operations_fix_queue(country_code=country_code, limit=limit, db=db, user=_)
+    # The whole backlog, so the badge says how much work there is
+    # rather than how many rows this page asked for. Counted off the
+    # truncated list, "25 queued" was the page size: an operator
+    # clearing the queue watched the number stay where it was.
+    items = _operations_fix_queue(
+        country_code=country_code, limit=FIX_QUEUE_BACKLOG_CEILING, db=db, user=_,
+    )
     summary = {
         "total": len(items),
         "p0": len([item for item in items if item["priority"] == "p0"]),
         "p1": len([item for item in items if item["priority"] == "p1"]),
         "p2": len([item for item in items if item["priority"] == "p2"]),
+        # True when the total above is the ceiling rather than the
+        # backlog, so the page can say "500+".
+        "total_capped": len(items) >= FIX_QUEUE_BACKLOG_CEILING,
+        "shown": min(len(items), limit),
         "by_area": {},
     }
     for item in items:
@@ -4031,6 +4076,23 @@ def attack_review_queue(
             review = review_map.get((item.id, article.id))
             if not raw_detail.get("is_attack") and not review:
                 continue
+            if (
+                not raw_detail.get("is_attack")
+                and review is not None
+                and review.original_detail
+            ):
+                # The row is here because somebody filed a review on
+                # it, and re-reading the article now finds no attack.
+                # Showing the live reading left the operator a card
+                # saying "Unknown attacker" and "no exact allegation
+                # was extracted", with Confirm and Not-an-attack
+                # underneath it: a decision about nothing. What they
+                # are reviewing is the detection that was stored.
+                raw_detail = {**review.original_detail, **{
+                    key: value for key, value in raw_detail.items()
+                    if key in ("published_at", "reported_by", "source_type",
+                               "reliability_score")
+                }}
             detail = _apply_attack_review(raw_detail, review)
             review_status = detail.get("review_status", "unreviewed")
             if status != "all" and review_status != status:
@@ -8224,6 +8286,12 @@ def _sync_source_config_to_db(source_config: dict, country_code: str, db: Sessio
     }
 
 
+# How far the operator queue counts before it reports a floor. Far
+# beyond a morning's work, and bounded so one badly configured
+# country cannot make the count unbounded.
+FIX_QUEUE_BACKLOG_CEILING = 500
+
+
 def _operations_fix_queue(country_code: str, limit: int, db: Session, user: User) -> list[dict]:
     items: list[dict] = []
 
@@ -8256,6 +8324,10 @@ def _operations_fix_queue(country_code: str, limit: int, db: Session, user: User
         status = source.get("status")
         if status in {"healthy", "caught_up", "rss_only", "disabled"}:
             continue
+        if source.get("is_active") is False:
+            # Switched off on purpose. Its last crawl failed because
+            # nobody is crawling it.
+            continue
         if (
             source.get("source_type") == "social_media"
             and source.get("raw_count", 0) == 0
@@ -8277,13 +8349,27 @@ def _operations_fix_queue(country_code: str, limit: int, db: Session, user: User
         )
 
     article_quality = audit_article_quality(country_code=country_code, limit=min(limit, 25), method="all", db=db, _=user)
+    # How often the same page came back from the same source. Seven
+    # captures of one portal's homepage arrived as seven identical
+    # rows, and the operator's real move is to fix that scraper's
+    # selector, not to exclude the same page seven times.
+    repeats: dict[tuple, int] = {}
+    for issue in article_quality.get("issues", []):
+        key = (issue.get("source_name"), issue.get("title"))
+        repeats[key] = repeats.get(key, 0) + 1
     for issue in article_quality.get("issues", [])[:limit]:
         reasons = issue.get("reasons", [])
+        repeat_count = repeats.get((issue.get("source_name"), issue.get("title")), 1)
+        repeat_note = (
+            f" Same page stored {repeat_count} times from this source; "
+            "check the scraper selector."
+            if repeat_count > 1 else ""
+        )
         add_item(
             "p1",
             "article_quality",
             f"{issue.get('source_name')}: {issue.get('title')}",
-            f"Reasons: {', '.join(reasons) if reasons else 'quality issue'}.",
+            f"Reasons: {', '.join(reasons) if reasons else 'quality issue'}.{repeat_note}",
             "Review the article; approve if valid or exclude it from active intelligence.",
             article_id=issue.get("article_id"),
             source_name=issue.get("source_name"),
@@ -10154,17 +10240,32 @@ def _attack_review_map(
     return {(review.watchlist_item_id, review.article_id): review for review in reviews}
 
 
+# What the review queue can say about a row. The stored column's
+# default is "pending", which is none of these, so a row in the
+# schema's own default state was counted as nothing, sorted below
+# the rejected ones, and unreachable through the "unreviewed"
+# filter -- the queue reported "0 needs decision" above a list of
+# rows waiting for exactly that.
+REVIEW_STATUSES = {"unreviewed", "confirmed", "rejected", "corrected"}
+
+
+def _review_status(stored: Optional[str]) -> str:
+    """One vocabulary for the queue, whatever wrote the row."""
+    return stored if stored in REVIEW_STATUSES else "unreviewed"
+
+
 def _apply_attack_review(detail: dict, review: Optional[AttackReview]) -> dict:
     """Apply audited operator feedback before an attack reaches a client view."""
     if not review:
         return {**detail, "review_status": "unreviewed"}
+    status = _review_status(review.status)
     reviewed = {
         **detail,
         "review_id": review.id,
-        "review_status": review.status,
+        "review_status": status,
         "review_notes": review.notes,
     }
-    if review.status == "rejected":
+    if status == "rejected":
         return {
             **reviewed,
             "is_attack": False,
@@ -10173,7 +10274,7 @@ def _apply_attack_review(detail: dict, review: Optional[AttackReview]) -> dict:
             "quote": None,
             "categories": [],
         }
-    if review.status == "corrected":
+    if status == "corrected":
         reviewed.update({
             "is_attack": True,
             "attacker": review.corrected_attacker or detail.get("attacker"),

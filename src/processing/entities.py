@@ -116,6 +116,10 @@ class EntityExtractor:
         "november", "december", "reuters", "ap", "afp", "photo",
         "video", "update", "breaking", "exclusive", "image",
         "these", "they", "he", "she",
+        # Bare English function words. "The" was sitting in the
+        # entity table as an organisation with 77 mentions and the
+        # review queue had nothing to say about it.
+        "the", "and", "for", "with", "from", "this", "that", "its",
         "\u043e\u0432\u0438\u0435", "\u0442\u0438\u0435", "\u0442\u043e\u0458", "\u0442\u0430\u0430",
         "според", "уште", "наместо", "поврзани", "земјата", "денес",
         "вчера", "утре", "ова", "тоа", "кој", "која", "кои", "што",
@@ -181,6 +185,29 @@ class EntityExtractor:
     UI_FRAGMENT_WORDS = {
         "lexo", "spotify", "transmeton", "arrestuan", "region", "tete", "tetes",
         "veriut", "football", "fudbal",
+    }
+
+    # The chrome a Macedonian portal wraps every article in. The
+    # extractor was reading "Прочитај повеќе" and "Сподели" off the
+    # page furniture and the review queue had no reason to flag them,
+    # so they accumulated hundreds of mentions and turned up as
+    # connected organisations in client dossiers. Flagged only when
+    # the whole name is made of these, so "Национална галерија"
+    # survives and "Погледни галерија" does not.
+    READER_UI_WORDS = {
+        "прочитај", "прочитајте", "повеќе", "сподели", "споделете",
+        "погледни", "погледнете", "галерија", "фотогалерија",
+        "видеото", "коментари", "коментар", "претходна", "следна",
+        "почетна", "насловна", "продолжи", "отвори", "види",
+        "lexo", "shpërnda", "galeri", "komente", "ballina",
+        "read", "more", "share", "gallery", "comments", "next",
+        "previous", "home",
+    }
+
+    # A name that stops on a joining word is a sentence the extractor
+    # cut in half: "Ministry Of", "Собрание на".
+    TRAILING_CONNECTORS = CONNECTOR_WORDS | {
+        "of", "and", "the", "for", "to", "in", "on", "with", "by",
     }
 
     # Exact, observed legacy false positives. These are intentionally narrower
@@ -828,6 +855,10 @@ class EntityExtractor:
             reasons.append("social_share_widget")
         if folded in cls.UI_FRAGMENT_WORDS or folded_tokens & cls.UI_FRAGMENT_WORDS:
             reasons.append("ui_fragment")
+        if tokens and all(token in cls.READER_UI_WORDS for token in tokens):
+            reasons.append("reader_ui_chrome")
+        if len(tokens) > 1 and tokens[-1] in cls.TRAILING_CONNECTORS:
+            reasons.append("truncated_phrase")
         if re.search(r"\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b", name) and any(ch.isalpha() for ch in name):
             reasons.append("date_fragment")
         if re.fullmatch(r"(?:[A-Z]\.\s*){2,4}", name.strip()):

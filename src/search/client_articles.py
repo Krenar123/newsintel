@@ -50,17 +50,27 @@ def stored_article_quality_reasons(article: Article) -> list[str]:
     is_rss = (article.ingestion_method or "").lower() == "rss"
     min_word_count = 15 if is_rss else 40
     min_unique_words = 8 if is_rss else 25
-    if len(content.split()) < min_word_count:
-        reasons.append("short_content")
-    if ArticleScraper._content_quality_error(
+    short = len(content.split()) < min_word_count
+    # The check names what is wrong -- homepage_title, bad_title_pattern,
+    # low_unique_word_count -- and this threw the name away and wrote
+    # "content_quality" instead. The operator queue exists so somebody
+    # can decide approve or exclude, and seven captures of one portal's
+    # homepage and a thin but real report arrived in it reading
+    # identically, with the one fact that separates them discarded.
+    quality_error = ArticleScraper._content_quality_error(
         title=title,
         content=content,
         canonical_url=url,
         published_at=article.published_at,
         min_word_count=min_word_count,
         min_unique_words=min_unique_words,
-    ):
-        reasons.append("content_quality")
+    )
+    if quality_error:
+        reasons.append(quality_error)
+    # The length check above and the quality check's own first test
+    # use the same threshold, so saying both is saying it twice.
+    if short and "low_word_count" not in reasons:
+        reasons.append("short_content")
     return sorted(set(reasons))
 
 
