@@ -53,6 +53,12 @@ export function clientMetricLabels(client?: Client, days = 30) {
       { label: "Movement", caption: "changing signals" },
       { label: "Analysis", caption: "saved work" },
     ],
+    business_risk: [
+      { label: "Screened", caption: "subjects and topics" },
+      { label: "Coverage", caption: `last ${days} days` },
+      { label: "Exposure", caption: "bearing on the assessment" },
+      { label: "Files", caption: "saved due diligence" },
+    ],
     diaspora: [
       { label: "My interests", caption: "followed topics" },
       { label: "Stories", caption: `last ${days} days` },
@@ -103,6 +109,11 @@ function ReaderDigestPanel({
                 <a href={story.url} target="_blank" rel="noreferrer">
                   Read it on {story.source_name}
                 </a>
+                {story.also_reported_by?.length ? (
+                  <p className="muted">
+                    Also in your feed from {story.also_reported_by.join(", ")}.
+                  </p>
+                ) : null}
               </article>
             ))}
           </div>
@@ -366,6 +377,7 @@ export type ClientWorkspaceComponents = {
   RiskCard: ComponentType<{
     item: ClientDashboard["risk_items"][number];
     researchMode?: boolean;
+    readerMode?: boolean;
     onResponsePack?: (watchlistItemId: number) => void;
     onTimeline?: (watchlistItemId: number) => void;
     onSaveCase?: (watchlistItemId: number) => void;
@@ -419,6 +431,15 @@ export function clientTabItems(client?: Client, staffAccess = false): Array<{ id
       { id: "risks", label: "Signals", detail: "Trends, risks, and narrative movement" },
       { id: "cases", label: "Notebooks", detail: "Saved research cases" },
       { id: "reports", label: "Source Trail", detail: "Portals, citations, and saved outputs" },
+    ];
+  }
+  if (client?.client_type === "business_risk") {
+    return [
+      ...(staffAccess ? [{ id: "setup" as ClientTab, label: "Setup", detail: "Configure screened subjects" }] : []),
+      { id: "briefs", label: "Screening", detail: "Ask about subjects, exposure, and what is on the record" },
+      { id: "risks", label: "Exposure", detail: "What bears on the assessment" },
+      { id: "cases", label: "Files", detail: "Saved due-diligence files" },
+      { id: "reports", label: "Evidence", detail: "Sources, citations, and exports" },
     ];
   }
   if (client?.client_type === "diaspora") {
@@ -528,11 +549,26 @@ function prAgencyWorkflowStrategy(
   sourceBreakdown: ReturnType<typeof sourceBreakdownFromArticles>,
 ) {
   const topSource = sourceBreakdown[0];
-  const evidence = sourceBreakdown.flatMap((source) => source.samples.map((article) => ({
-    source: source.name,
+  // Only the account this update is about. An agency's workspace holds
+  // every account at once, and this list -- headed "Evidence to attach"
+  // under a line naming one client -- was built from the whole book, so
+  // a bank's update came with another client's corruption coverage
+  // attached. Matching on the account name keeps the panel to articles
+  // that actually mention it; a topic account with no mention in the
+  // title or entity list contributes nothing rather than somebody else.
+  const accountName = topRisk?.label?.toLowerCase();
+  const evidence = (accountName
+    ? clientDash.recent_articles.filter((article) =>
+        (article.title || "").toLowerCase().includes(accountName)
+        || (article.entities || []).some(
+          (entity) => entity.name.toLowerCase() === accountName,
+        ))
+    : []
+  ).slice(0, 5).map((article) => ({
+    source: article.source_name || "Unknown",
     title: article.title,
     url: article.url,
-  }))).slice(0, 5);
+  }));
   const publicPosture = topRisk?.severity === "critical" || topRisk?.severity === "high"
     ? "Client escalation update"
     : topRisk
@@ -617,6 +653,14 @@ function personaWorkflowPlan(
         { label: "1", title: "Spot movement", detail: "Review narratives, risk items, and entity momentum before drawing conclusions." },
         { label: "2", title: "Check spread", detail: `${common.metric} across ${common.source}; separate broad spread from isolated reporting.` },
         { label: "3", title: "Explain change", detail: "Use chat to compare what changed since the previous period." },
+      ],
+    },
+    business_risk: {
+      title: "Screening flow",
+      cards: [
+        { label: "1", title: "Open the subject", detail: `${riskLabel}. Separate what is alleged from what is on the record.` },
+        { label: "2", title: "Trace the reporting", detail: `${common.source}. A claim repeated by four outlets is still one claim until someone confirms it.` },
+        { label: "3", title: "Put it in the file", detail: "Record the source, the date and the URL beside the finding, not the summary." },
       ],
     },
     diaspora: {
@@ -715,6 +759,22 @@ function personaWorkspaceConfig(client?: Client) {
       ],
       primaryMetric: "Signals",
       actionLabel: "Analyze",
+    },
+    business_risk: {
+      eyebrow: "Business Risk Monitor",
+      title: "Screen the counterparty before the decision",
+      description: "Ask what has been reported about the companies, officials and regulatory topics on this file, and how far it stands up.",
+      chatTitle: "Ask about a screened subject",
+      chatDescription: "Ask what has been alleged, who reported it, when, and whether more than one outlet carried it.",
+      placeholder: "Example: What has been reported about this company in the last month?",
+      prompts: [
+        "What has been reported about the subjects on this file?",
+        "Which outlets carried it?",
+        "Which stories rest on a single outlet?",
+        "What changed since the last period?",
+      ],
+      primaryMetric: "Exposure",
+      actionLabel: "Open Screening",
     },
     diaspora: {
       eyebrow: "Diaspora Digest",
@@ -1489,7 +1549,20 @@ export function ClientPersonaWorkspace({
           {dailyBrief?.digest ? (
             <ReaderDigestPanel digest={dailyBrief.digest} />
           ) : (
-          <Panel eyebrow="Latest Coverage" title={dailyBrief?.headline || "What changed recently"} className="span-2">
+          // The brief is always one day, whatever the coverage window
+          // above says. Unlabelled, its "3 tracked subjects had no
+          // coverage in this window" read as a contradiction of the
+          // desk beside it, which had just listed four with coverage
+          // over thirty days.
+          <Panel
+            eyebrow={
+              dailyBrief
+                ? `Latest coverage · last ${dailyBrief.period_days} ${dailyBrief.period_days === 1 ? "day" : "days"}`
+                : "Latest coverage"
+            }
+            title={dailyBrief?.headline || "What changed recently"}
+            className="span-2"
+          >
             <div className="persona-two-column">
               <div className="stack">
                 <p>{dailyBrief?.summary || "Ask the assistant or review the latest matched articles for this client."}</p>
@@ -1513,7 +1586,15 @@ export function ClientPersonaWorkspace({
       ) : null}
 
       {selectedTab === "risks" ? (
-        <Panel eyebrow="Signals" title="Items needing attention" className="span-2">
+        <Panel
+          eyebrow={clientDash.client.client_type === "diaspora" ? "Important" : "Signals"}
+          title={
+            clientDash.client.client_type === "diaspora"
+              ? "Developments worth a second look"
+              : "Items needing attention"
+          }
+          className="span-2"
+        >
           <div className="figure-risk-list">
             {clientDash.risk_items.length ? clientDash.risk_items.map((item) => (
               <RiskCard
@@ -1523,6 +1604,7 @@ export function ClientPersonaWorkspace({
                   clientDash.client.client_type === "journalist"
                   || clientDash.client.client_type === "media_analyst"
                 }
+                readerMode={clientDash.client.client_type === "diaspora"}
                 onResponsePack={onResponsePack}
                 onTimeline={onTimeline}
                 onSaveCase={onSaveCase}

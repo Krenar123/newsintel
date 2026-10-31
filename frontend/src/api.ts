@@ -750,6 +750,9 @@ export type RiskItem = {
   label: string;
   item_type: string;
   severity: string;
+  /** The number the severity band was cut from, so two items in the
+      same band can still be ordered against each other. */
+  risk_score?: number;
   article_count: number;
   source_count: number;
   negative_count: number;
@@ -758,6 +761,8 @@ export type RiskItem = {
   attack_details?: AttackDetail[];
   mention_count: number;
   latest_at?: string | null;
+  latest_title?: string | null;
+  latest_source?: string | null;
   recommended_action: string;
   response_assist_enabled: boolean;
 };
@@ -856,6 +861,9 @@ export type ReaderDigest = {
     how_widely_reported: string;
     confidence: "widely_reported" | "reported_twice" | "reported_once" | "unknown";
     source_name: string;
+    /** Other outlets among this reader's own matches that carried the
+        same story, so one story reads as one entry. */
+    also_reported_by?: string[];
     url: string;
     published_at?: string | null;
   }[];

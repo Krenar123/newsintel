@@ -87,6 +87,11 @@ def risk(label, **overrides):
         "attack_count": 0,
         "attack_categories": {},
         "attack_details": [],
+        # The newest matched story, whatever its tone. The desk used to
+        # read its headline out of the attack list, so every account
+        # with nothing hostile said about it went out headline-less.
+        "latest_title": None,
+        "latest_source": None,
     }
     base.update(overrides)
     return base
@@ -230,6 +235,8 @@ def test_the_update_is_flat_reporting_the_agency_can_paste(db, source):
             attack_count=2,
             attack_categories={"corruption": 2},
             attack_details=[{"title": "Tender questions raised", "reported_by": "Telma"}],
+            latest_title="Tender questions raised",
+            latest_source="Telma",
         )],
         SINCE,
         DAYS,

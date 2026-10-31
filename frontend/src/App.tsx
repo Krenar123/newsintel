@@ -1404,9 +1404,13 @@ export function App() {
     enabled: Boolean(activeClientId && clientPageDataEnabled && clientDashboard.data?.client.client_type && clientDashboard.data.client.client_type !== "political_figure"),
   });
   // Only agencies watch several names, and the endpoint refuses anyone else.
+  // The window comes from the control above the panel: pinned to seven
+  // days with the window left out of the key, the desk printed "in the
+  // last 7 days" under metrics the page had just computed over thirty,
+  // and the selector did nothing to the one panel that fills the screen.
   const agencyTriage = useQuery({
-    queryKey: ["agency-triage", activeClientId],
-    queryFn: () => api.agencyTriage(activeClientId!),
+    queryKey: ["agency-triage", activeClientId, clientWindowDays],
+    queryFn: () => api.agencyTriage(activeClientId!, clientWindowDays),
     enabled: Boolean(
       activeClientId
       && clientPageDataEnabled

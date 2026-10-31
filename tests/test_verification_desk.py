@@ -348,13 +348,16 @@ def test_every_client_type_gets_its_own_recommended_action():
 
     from src.api import main
 
+    import re
+
     source = inspect.getsource(main._client_brief_actions)
-    named = {
-        line.split("ClientType.")[1].split(":")[0].strip()
-        for line in source.splitlines() if "ClientType." in line
-    }
+    # Only the dispatch. Reading every "ClientType." in the function
+    # picked up the sets it also consults and reported them as roles.
+    named = set(re.findall(
+        r"client\.client_type == ClientType\.([A-Z_]+)", source,
+    ))
 
     assert named == {
         "POLITICAL_PARTY", "POLITICAL_FIGURE", "PR_AGENCY",
-        "JOURNALIST", "MEDIA_ANALYST", "DIASPORA",
+        "JOURNALIST", "MEDIA_ANALYST", "BUSINESS_RISK", "DIASPORA",
     }, f"roles without their own next step: {named}"

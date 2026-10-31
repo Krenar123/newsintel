@@ -158,12 +158,19 @@ def articles_for_watchlist_item(
     item: ClientWatchlistItem,
     since: datetime.datetime,
     limit: int = 100,
+    until: Optional[datetime.datetime] = None,
 ) -> list[tuple[Article, Optional[float], int]]:
     """Matched articles, newest first.
 
     ``limit`` bounds the SQL read and half of it bounds what survives the
     client-usability filter, which is the shape the dashboard has always had.
     A precedent search asks for a deeper sample over a much longer window.
+
+    ``until`` closes the window at the top. Callers comparing one period
+    against the one before it used to ask for both at once and count the
+    older half in Python, which the limit silently truncated: a busy
+    account filled the whole read with this week's articles and was
+    reported as having had nothing the week before.
     """
     kept = max(limit // 2, 1)
     date_column = func.coalesce(
@@ -176,7 +183,7 @@ def articles_for_watchlist_item(
             .join(EntityMention, EntityMention.article_id == Article.id)
             .filter(EntityMention.entity_id == item.entity_id)
             .filter(active_article_filter())
-            .filter(_recent_article_filter(since))
+            .filter(_recent_article_filter(since, until))
             .order_by(date_column.desc())
             .limit(limit)
             .all()
@@ -188,7 +195,7 @@ def articles_for_watchlist_item(
             db.query(Article)
             .filter(Article.source_id == item.source_id)
             .filter(active_article_filter())
-            .filter(_recent_article_filter(since))
+            .filter(_recent_article_filter(since, until))
             .order_by(date_column.desc())
             .limit(limit)
             .all()
@@ -201,7 +208,7 @@ def articles_for_watchlist_item(
     rows = (
         db.query(Article)
         .filter(active_article_filter())
-        .filter(_recent_article_filter(since))
+        .filter(_recent_article_filter(since, until))
         .filter(condition)
         .order_by(date_column.desc())
         .limit(limit)
@@ -210,18 +217,27 @@ def articles_for_watchlist_item(
     return [(article, None, 1) for article in rows if is_client_usable_article(article)][:kept]
 
 
-def _recent_article_filter(since: datetime.datetime):
+def _recent_article_filter(
+    since: datetime.datetime,
+    until: Optional[datetime.datetime] = None,
+):
     """Use indexed date columns instead of filtering through SQL COALESCE."""
+
+    def window(column):
+        if until is None:
+            return column >= since
+        return and_(column >= since, column < until)
+
     return or_(
-        Article.published_at >= since,
+        window(Article.published_at),
         and_(
             Article.published_at.is_(None),
-            Article.fetched_at >= since,
+            window(Article.fetched_at),
         ),
         and_(
             Article.published_at.is_(None),
             Article.fetched_at.is_(None),
-            Article.ingested_at >= since,
+            window(Article.ingested_at),
         ),
     )
 

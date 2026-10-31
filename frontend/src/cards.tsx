@@ -189,11 +189,15 @@ export function RiskCard({
   onSaveCase,
   onCreateAlert,
   researchMode = false,
+  readerMode = false,
 }: {
   item: ClientDashboard["risk_items"][number];
   /** A newsroom or analyst desk: the pack is an evidence trail to
       read, not a reply to send. */
   researchMode?: boolean;
+  /** Someone reading the news from abroad. They have no reputation to
+      defend and no case file to open, and were being offered both. */
+  readerMode?: boolean;
   onResponsePack?: (watchlistItemId: number) => void;
   onTimeline?: (watchlistItemId: number) => void;
   onSaveCase?: (watchlistItemId: number) => void;
@@ -205,7 +209,7 @@ export function RiskCard({
       <div className="card-meta">
         <Pill tone={tone}>{item.severity}</Pill>
         <Pill>{item.item_type}</Pill>
-        {item.response_assist_enabled ? (
+        {item.response_assist_enabled && !readerMode ? (
           <Pill tone="green">{researchMode ? "evidence tools" : "response assist"}</Pill>
         ) : null}
       </div>
@@ -216,10 +220,12 @@ export function RiskCard({
         <Pill>{item.source_count} sources</Pill>
         {/* Zero of something is not an alarm. "0 attack signals" in
             coral read as a warning on every quiet row. */}
-        <Pill tone={item.attack_count ? "coral" : undefined}>
-          {item.attack_count} attack signals
-        </Pill>
-        {onResponsePack ? (
+        {readerMode ? null : (
+          <Pill tone={item.attack_count ? "coral" : undefined}>
+            {item.attack_count} attack signals
+          </Pill>
+        )}
+        {onResponsePack && !readerMode ? (
           <button className="text-button" onClick={() => onResponsePack(item.watchlist_item_id)}>
             {researchMode ? "Evidence Pack" : "Response Pack"}
           </button>
@@ -229,7 +235,7 @@ export function RiskCard({
             Timeline
           </button>
         ) : null}
-        {onSaveCase ? (
+        {onSaveCase && !readerMode ? (
           <button className="text-button" onClick={() => onSaveCase(item.watchlist_item_id)}>
             Save Case
           </button>

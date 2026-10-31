@@ -6006,7 +6006,14 @@ def get_client_dashboard(
     )
 
     since = utc_now() - datetime.timedelta(days=days)
-    recent_articles = matching_watchlist_articles(db, client, watchlist, since, limit=20)
+    # How much coverage there is, then the newest slice of it to show.
+    # The tile labelled "coverage in the last N days" was reporting
+    # the length of the display slice, so it stopped at 20 and stayed
+    # there however much the client was in the news.
+    matched = matching_watchlist_articles(
+        db, client, watchlist, since, limit=DASHBOARD_COVERAGE_CEILING,
+    )
+    recent_articles = matched[:20]
     risk_items = _build_watchlist_risk_items(db, watchlist, since)
     # What the client has to do something about. Opponent items are
     # scored on how visible the opponent is, which is useful to read
@@ -6020,7 +6027,10 @@ def get_client_dashboard(
     metrics = {
         "period_days": days,
         "watchlist_items": len(watchlist),
-        "matched_articles": len(recent_articles),
+        "matched_articles": len(matched),
+        # True when the count above is the ceiling rather than the
+        # amount, so the page can say "500+" instead of "500".
+        "matched_articles_capped": len(matched) >= DASHBOARD_COVERAGE_CEILING,
         "risk_items": len(risk_items),
         "high_risk_items": high_risk_count,
         "response_assist_items": sum(
@@ -6124,7 +6134,12 @@ def get_client_daily_brief(
         .order_by(ClientWatchlistItem.priority.asc())
         .all()
     )
-    matched_articles = matching_watchlist_articles(db, client, watchlist, since, limit=8)
+    # A reader's digest shows one entry per story, so eight articles
+    # can collapse to two. It needs room to find six distinct ones.
+    article_limit = 32 if is_general_reader(client) else 8
+    matched_articles = matching_watchlist_articles(
+        db, client, watchlist, since, limit=article_limit,
+    )
     risk_items = _build_watchlist_risk_items(db, watchlist, since)
     evidence_brief = build_evidence_brief(matched_articles, limit=5)
     headline = _client_brief_headline(client, risk_items, matched_articles)
@@ -6145,6 +6160,14 @@ def get_client_daily_brief(
         )
         if is_general_reader(client) else None
     )
+    if digest:
+        # The digest is this client's brief, not an extra panel beside
+        # it. Left as they were, the headline said "Critical watchlist
+        # signal on Skopje" and the copy a reader forwards ended
+        # "...not as independent factual conclusions" -- the operator
+        # product with the reader's digest tucked underneath it.
+        headline = digest["headline"]
+        summary = digest["summary"]
     copy_text = _client_brief_copy_text(
         headline=headline,
         summary=summary,
@@ -6171,7 +6194,9 @@ def get_client_daily_brief(
          response_model=AgencyTriageResponse)
 def get_agency_triage(
     client_id: int,
-    days: int = Query(default=1, le=30),
+    # The page offers 7, 30 and 90 and this capped at 30, so the desk
+    # could not follow the control sitting above it.
+    days: int = Query(default=1, le=90),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -6190,7 +6215,11 @@ def get_agency_triage(
         .order_by(ClientWatchlistItem.priority.asc())
         .all()
     )
-    risk_items = _build_watchlist_risk_items(db, watchlist, since)
+    # Every account that had coverage, including the ones carrying no
+    # signal. The desk answers "which of my accounts moved", and an
+    # account whose story is dying down is the one the agency most
+    # wants to stop briefing on -- it was dropped before it got here.
+    risk_items = _build_watchlist_risk_items(db, watchlist, since, include_quiet=True)
     triage = build_agency_triage(db, watchlist, risk_items, since, days)
 
     return AgencyTriageResponse(
@@ -9135,8 +9164,28 @@ def _build_client_chat_response(
         else:
             # The desk endpoint is restricted to clients who publish
             # their own reporting; the chat must not be a way round
-            # that. Everyone else gets the ordinary research answer.
+            # that. But "which of these rests on one outlet" is a fair
+            # question for anyone -- an agency is told, in its own
+            # do-not-say list, not to present single-source items as
+            # confirmed -- and it is answerable from the spread
+            # already on each risk item, without the story clusters
+            # the desk is built from.
+            detected_mode = "single_source"
+    triage = None
+    if detected_mode == "accounts":
+        if runs_an_agency_desk(client):
+            triage = build_agency_triage(
+                db, watchlist, _build_watchlist_risk_items(
+                    db, watchlist, since, include_quiet=True,
+                ), since, effective_days,
+            )
+        else:
+            # One subject, not a book of accounts: "what needs
+            # attention" is the risk list, which research mode reads.
             detected_mode = "research"
+    changes = None
+    if detected_mode == "change":
+        changes = _window_change_rows(db, watchlist, since, effective_days)
     legal_context = []
     if detected_mode == "response_help" or claim_has_legal_trigger(clean_question):
         legal_context = macedonian_legal_context(
@@ -9175,6 +9224,8 @@ def _build_client_chat_response(
         legal_context=legal_context,
         days=effective_days,
         verification=verification,
+        triage=triage,
+        changes=changes,
     )
     claims = _client_chat_claims(citations, legal_context)
     suggested_actions = _client_chat_actions(
@@ -9336,9 +9387,32 @@ def _client_chat_claims(citations: list[dict], legal_context: list[dict]) -> lis
 def _client_chat_mode(question: str, requested_mode: str) -> str:
     if requested_mode and requested_mode != "auto":
         return requested_mode
-    text_value = question.lower()
+    # Hyphens and slashes read as word separators here. The agency
+    # workspace offers "Which stories are single-source risks?" as a
+    # button, and "single source" is not a substring of
+    # "single-source", so its own button missed its own trigger.
+    text_value = re.sub(r"[-/_]+", " ", question.lower())
     attack_terms = ["attack", "attacked", "critic", "scandal", "accus", "напад", "крити", "обвин", "скандал"]
-    source_terms = ["source", "portal", "media", "who mentioned", "where", "извор", "портал", "медиум", "каде"]
+    # "mention", not "who mentioned": "Who is mentioning our client the
+    # most?" is the agency workspace's own second button and it matched
+    # none of these, so the question about which portals are carrying
+    # the client was answered with the latest headline.
+    source_terms = ["source", "portal", "media", "mention", "where", "извор", "портал", "медиум", "спомн", "каде"]
+    # Which of the accounts I look after needs me. An agency's whole
+    # job, offered as its first button, and answered with the single
+    # most recent article in the database.
+    account_terms = [
+        "needs attention", "need attention", "which client", "which account",
+        "which of our clients", "most urgent", "needs us", "which issue",
+    ]
+    # What moved since last time. The analyst console's stated primary
+    # workflow and its fourth button, answered with the latest article
+    # and no comparison of any kind.
+    change_terms = [
+        "changed", "change since", "since the last", "since last",
+        "previous period", "compared", "comparison", "trend",
+        "промен", "претходн", "споредб",
+    ]
     # "respon", not "respond": the workspace offers "What can I safely
     # say in response?" as a one-click prompt, and "respond" is not a
     # substring of "response", so its own button fell through to
@@ -9355,8 +9429,12 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
         "verif", "confirm", "corroborat", "independent", "single source",
         "stand up", "потврд", "провер", "независн",
     ]
+    if any(term in text_value for term in account_terms):
+        return "accounts"
     if any(term in text_value for term in verification_terms):
         return "verification"
+    if any(term in text_value for term in change_terms):
+        return "change"
     if any(term in text_value for term in response_terms):
         return "response_help"
     if any(term in text_value for term in attack_terms):
@@ -9546,6 +9624,50 @@ def _chat_article_summaries(articles: list[Article], citations: list[dict]) -> l
     return lines
 
 
+def _window_change_rows(
+    db: Session,
+    watchlist: list[ClientWatchlistItem],
+    since: datetime.datetime,
+    days: int,
+) -> list[dict]:
+    """Each tracked subject's coverage now against the window before it.
+
+    The analyst console's stated primary workflow is "compare what
+    changed since the previous period" and it offers the question as a
+    button. There was no path to an answer, although the agency desk
+    had been computing exactly this comparison all along.
+    """
+    rows = []
+    previous_start = since - datetime.timedelta(days=days)
+    for item in watchlist:
+        current = len(articles_for_watchlist_item(db, item, since))
+        previous = len(
+            articles_for_watchlist_item(db, item, previous_start, until=since)
+        )
+        if not current and not previous:
+            continue
+        rows.append({
+            "label": item.label,
+            "current": current,
+            "previous": previous,
+            "delta": current - previous,
+        })
+    rows.sort(key=lambda row: -abs(row["delta"]))
+    return rows
+
+
+def _change_sentence(row: dict) -> str:
+    if not row["previous"]:
+        return f"{row['label']}: {row['current']} now, nothing before"
+    if not row["current"]:
+        return f"{row['label']}: nothing now, {row['previous']} before"
+    if row["delta"] > 0:
+        return f"{row['label']}: up to {row['current']} from {row['previous']}"
+    if row["delta"] < 0:
+        return f"{row['label']}: down to {row['current']} from {row['previous']}"
+    return f"{row['label']}: {row['current']}, unchanged"
+
+
 def _client_chat_answer(
     client: Client,
     question: str,
@@ -9558,8 +9680,60 @@ def _client_chat_answer(
     legal_context: list[dict],
     days: int = 30,
     verification: Optional[dict] = None,
+    triage: Optional[dict] = None,
+    changes: Optional[list[dict]] = None,
 ) -> str:
     client_label = client.name.replace("Defense Desk", "").strip() or client.name
+    # Before the no-coverage guard below: an account going quiet and a
+    # watchlist dropping to zero are the answers to these two
+    # questions, not a reason to say nothing was found.
+    if mode == "accounts" and triage is not None:
+        lines = [triage.get("headline") or ""]
+        for desk in (triage.get("desks") or [])[:3]:
+            lines.append(
+                f"{desk['label']} ({desk['status'].replace('_', ' ')}): "
+                f"{desk['movement_note']}"
+            )
+        return " ".join(line for line in lines if line).strip()
+    if mode == "change" and changes is not None:
+        if not changes:
+            return (
+                f"Nothing on this watchlist was covered in the last {days} days "
+                f"or in the {days} before them, so there is no change to report."
+            )
+        moved = [row for row in changes if row["delta"]]
+        lead = ("; ".join(_change_sentence(row) for row in changes[:4])) + "."
+        if not moved:
+            return (
+                f"Compared with the previous {days} days, nothing moved: {lead}"
+            )
+        return (
+            f"Compared with the previous {days} days: {lead} "
+            f"{len(moved)} of {len(changes)} tracked subject(s) moved."
+        )
+    if mode == "single_source":
+        thin = [item for item in risk_items if item.get("source_count", 0) <= 1]
+        if not risk_items:
+            return (
+                "Nothing on this watchlist has matched coverage in this window, "
+                "so there is nothing whose spread can be checked."
+            )
+        if not thin:
+            return (
+                f"None of the {len(risk_items)} tracked subject(s) with coverage "
+                "rests on a single outlet in this window. Spread is not the same "
+                "as confirmation: outlets publishing within minutes of each other "
+                "are usually carrying one report."
+            )
+        named = "; ".join(
+            f"{item['label']} ({item['article_count']} item(s), one outlet)"
+            for item in thin[:4]
+        )
+        return (
+            f"{len(thin)} of {len(risk_items)} tracked subject(s) with coverage rest "
+            f"on a single outlet: {named}. Attribute these rather than presenting "
+            "them as established."
+        )
     if not articles:
         if legal_context:
             first_legal = legal_context[0]
@@ -9743,13 +9917,37 @@ def _client_brief_actions(
     risk_items: list[dict],
 ) -> list[str]:
     actions = []
+    client_type = (
+        client.client_type.value
+        if hasattr(client.client_type, "value") else str(client.client_type)
+    )
+    # A reader is not going to publish a rebuttal, and telling them to
+    # verify names and legal claims "before external use" describes a
+    # job they do not have. Everything below the first line was written
+    # for an operator and handed to everyone.
+    reader = client_type in READER_CLIENT_TYPES
+    # Who answers coverage on somebody's behalf. A newsroom, an
+    # analyst and a due-diligence desk are all looking at a third
+    # party, so none of them has a rebuttal to publish.
+    defends_a_reputation = client_type in {
+        ClientType.POLITICAL_FIGURE.value,
+        ClientType.POLITICAL_PARTY.value,
+        ClientType.PR_AGENCY.value,
+    }
     if risk_items:
         top = risk_items[0]
-        actions.append(f"Review {top['label']} first: {top['recommended_action']}")
-    if any(item.get("attack_count", 0) for item in risk_items):
+        actions.append(
+            f"Start with {top['label']}: {top['recommended_action']}" if reader else
+            f"Review {top['label']} first: {top['recommended_action']}"
+        )
+    if defends_a_reputation and any(item.get("attack_count", 0) for item in risk_items):
         actions.append("Open a response pack for attack-language items before publishing a rebuttal.")
     if len({article.source_id for article in articles}) <= 1 and articles:
-        actions.append("Treat this as limited-source coverage; verify independently before using it externally.")
+        actions.append(
+            "Only one outlet has carried this so far, so treat it as unconfirmed."
+            if reader else
+            "Treat this as limited-source coverage; verify independently before using it externally."
+        )
     if client.client_type == ClientType.POLITICAL_PARTY:
         actions.append("Turn the strongest source-backed items into a press briefing if a statement is planned.")
     elif client.client_type == ClientType.POLITICAL_FIGURE:
@@ -9760,11 +9958,22 @@ def _client_brief_actions(
         actions.append("Open the verification desk before repeating any of this; single-source items are listed first.")
     elif client.client_type == ClientType.MEDIA_ANALYST:
         actions.append("Compare these matches with narratives and story clusters before writing analysis.")
+    elif client.client_type == ClientType.BUSINESS_RISK:
+        actions.append("Attach the dated originals to the file; a summary is not evidence.")
     elif client.client_type == ClientType.DIASPORA:
-        actions.append("Summarize only the top sourced items and link back to originals for context.")
+        # Written for whoever compiles a digest, handed to the person
+        # reading one.
+        actions.append("You can skip the rest; these are the ones being widely carried.")
     if not actions:
-        actions.append("No urgent action. Continue monitoring the watchlist and source health.")
-    actions.append("Verify dates, names, numbers, and legal claims against the original URLs before external use.")
+        actions.append(
+            "Nothing new to read yet." if reader else
+            "No urgent action. Continue monitoring the watchlist and source health."
+        )
+    actions.append(
+        "Open the original article when you want the full story."
+        if reader else
+        "Verify dates, names, numbers, and legal claims against the original URLs before external use."
+    )
     return actions[:6]
 
 
@@ -10041,8 +10250,15 @@ def _build_watchlist_risk_items(
     db: Session,
     watchlist: list[ClientWatchlistItem],
     since: datetime.datetime,
+    include_quiet: bool = False,
 ) -> list[dict]:
-    """Build first-pass risk signals for tracked entities/keywords."""
+    """Build first-pass risk signals for tracked entities/keywords.
+
+    ``include_quiet`` keeps items whose coverage carries no signal at
+    all. The risk list drops them, correctly -- there is nothing to do
+    about them. An agency desk is not a risk list: it answers "which
+    of my accounts moved", and an account going quiet is movement.
+    """
     risk_items: list[dict] = []
     # Every item on one watchlist belongs to one client, and what to
     # do about an item depends on what that client is.
@@ -10068,6 +10284,7 @@ def _build_watchlist_risk_items(
         total_mentions = 0
         sources = set()
         latest_at = None
+        latest_article = None
         attack_details = []
 
         for article, sentiment, mention_count in articles:
@@ -10076,6 +10293,7 @@ def _build_watchlist_risk_items(
             article_date = article.published_at or article.fetched_at or article.ingested_at
             if article_date and (latest_at is None or article_date > latest_at):
                 latest_at = article_date
+                latest_article = article
             if sentiment is not None and sentiment < -0.05:
                 negative_count += 1
             detail = _apply_attack_review(
@@ -10096,8 +10314,16 @@ def _build_watchlist_risk_items(
             priority=item.priority,
             item_type=item.item_type.value,
         )
-        if severity == "none":
+        if severity == "none" and not include_quiet:
             continue
+        score = _risk_score(
+            article_count=len(articles),
+            source_count=len(sources),
+            negative_count=negative_count,
+            attack_count=attack_count,
+            priority=item.priority,
+            monitoring=item.item_type.value in MONITORED_ITEM_TYPES,
+        )
 
         attack_details = _enrich_attack_spread(
             attack_details,
@@ -10110,6 +10336,10 @@ def _build_watchlist_risk_items(
             "label": item.label,
             "item_type": item.item_type.value,
             "severity": severity,
+            # The number the bands were cut from. Two items can both
+            # be "critical" and be nothing alike, and ordering by
+            # volume inside the band put the loud one first.
+            "risk_score": score,
             "article_count": len(articles),
             "source_count": len(sources),
             "negative_count": negative_count,
@@ -10120,16 +10350,34 @@ def _build_watchlist_risk_items(
             "attack_details": attack_details[:25],
             "mention_count": total_mentions,
             "latest_at": latest_at.isoformat() if latest_at else None,
+            # The newest matched story, whether or not it was an
+            # attack. The agency desk was reading its "most recent"
+            # headline out of the attack list, so the accounts with
+            # nothing hostile said about them -- most of them -- got
+            # a client update with no story in it at all.
+            "latest_title": latest_article.title if latest_article else None,
+            "latest_source": (
+                latest_article.source.name
+                if latest_article is not None and latest_article.source
+                else None
+            ),
             "recommended_action": _recommended_action(
                 severity, attack_count, item.item_type.value, client_type
             ),
             "response_assist_enabled": item.response_assist_enabled,
         })
 
-    severity_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+    severity_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "none": 4}
     return sorted(
         risk_items,
-        key=lambda row: (severity_rank.get(row["severity"], 9), -row["article_count"]),
+        key=lambda row: (
+            severity_rank.get(row["severity"], 9),
+            # Inside a band, the score decides. Volume used to, which
+            # ranked a widely carried announcement above a corruption
+            # accusation that both landed in "critical".
+            -row["risk_score"],
+            -row["article_count"],
+        ),
     )
 
 
@@ -10256,6 +10504,44 @@ def _narrative_categories(text_value: str) -> list[str]:
 # against the client.
 MONITORED_ITEM_TYPES = {WatchlistItemType.OPPONENT.value}
 
+# How far the dashboard counts coverage before reporting a floor
+# instead of a total. Far above a normal window, and bounded so one
+# very loud client cannot make the query unbounded.
+DASHBOARD_COVERAGE_CEILING = 500
+
+
+# Past this many outlets, wider spread says nothing more about how
+# much trouble an item is in. Uncapped, spread was the single largest
+# term in the score.
+SPREAD_SATURATION = 4
+
+# What volume alone can reach. Severity is how much trouble the item
+# is in, and trouble needs a sign of trouble: six outlets carrying a
+# bank's branch-opening announcement was scored "critical" and put at
+# the top of an agency's morning, above a corruption accusation
+# against another of its accounts.
+UNSIGNALLED_CEILING = "medium"
+
+SEVERITY_ORDER = ["none", "low", "medium", "high", "critical"]
+
+
+def _risk_score(
+    article_count: int,
+    source_count: int,
+    negative_count: int,
+    attack_count: int,
+    priority: int,
+    monitoring: bool,
+) -> int:
+    score = 0
+    score += min(article_count, 8)
+    score += min(source_count, SPREAD_SATURATION) * 2
+    if not monitoring:
+        score += negative_count * 2
+        score += attack_count * 3
+    score += max(0, 4 - priority)
+    return score
+
 
 def _risk_severity(
     article_count: int,
@@ -10277,25 +10563,31 @@ def _risk_severity(
     on the client's own items, where it belongs.
     """
     monitoring = item_type in MONITORED_ITEM_TYPES
-    score = 0
-    score += min(article_count, 8)
-    score += source_count * 2
-    if not monitoring:
-        score += negative_count * 2
-        score += attack_count * 3
-    score += max(0, 4 - priority)
+    score = _risk_score(
+        article_count, source_count, negative_count, attack_count,
+        priority, monitoring,
+    )
 
     if score >= 18:
-        return "critical"
-    if score >= 12:
-        return "high"
-    if score >= 7:
-        return "medium"
-    if monitoring:
-        return "low" if article_count else "none"
-    if attack_count or negative_count:
-        return "low"
-    return "none"
+        severity = "critical"
+    elif score >= 12:
+        severity = "high"
+    elif score >= 7:
+        severity = "medium"
+    elif monitoring:
+        severity = "low" if article_count else "none"
+    elif attack_count or negative_count:
+        severity = "low"
+    else:
+        severity = "none"
+
+    # Loud is not the same as bad. With nothing negative detected,
+    # all this item has is coverage, so it can be worth reading and
+    # no more -- whatever the volume.
+    if not monitoring and not attack_count and not negative_count:
+        if SEVERITY_ORDER.index(severity) > SEVERITY_ORDER.index(UNSIGNALLED_CEILING):
+            return UNSIGNALLED_CEILING
+    return severity
 
 
 # Who the advice is written for. A defence client is deciding whether
@@ -10307,6 +10599,12 @@ RESEARCH_CLIENT_TYPES = {
     ClientType.MEDIA_ANALYST.value,
 }
 READER_CLIENT_TYPES = {ClientType.DIASPORA.value}
+# A desk screening a counterparty. The name on the watchlist is the
+# company being assessed, not the subscriber, so "preserve evidence
+# and escalate for legal review" was advice about somebody else's
+# reputation -- next to this persona's own warning not to treat media
+# allegations as proven.
+DUE_DILIGENCE_CLIENT_TYPES = {ClientType.BUSINESS_RISK.value}
 
 RESEARCH_ACTIONS = {
     "critical": (
@@ -10320,6 +10618,20 @@ RESEARCH_ACTIONS = {
     "medium": "Worth watching; it becomes a story if more outlets carry it.",
     "low": "Thin so far. Keep it on the list rather than chasing it.",
     "none": "Nothing here to check yet.",
+}
+
+DUE_DILIGENCE_ACTIONS = {
+    "critical": (
+        "Serious allegations, widely carried. Record the sources and dates in the "
+        "file, and check whether any official or court record confirms them."
+    ),
+    "high": (
+        "Repeated allegations across outlets. Treat as a reported concern to "
+        "verify against registers and filings, not as an established fact."
+    ),
+    "medium": "Reported, unresolved. Note it in the file and watch whether it develops.",
+    "low": "Minor coverage. Log it; it does not change the assessment on its own.",
+    "none": "Nothing in this window that bears on the assessment.",
 }
 
 READER_ACTIONS = {
@@ -10349,6 +10661,8 @@ def _recommended_action(
         return RESEARCH_ACTIONS.get(severity, RESEARCH_ACTIONS["none"])
     if client_type in READER_CLIENT_TYPES:
         return READER_ACTIONS.get(severity, READER_ACTIONS["none"])
+    if client_type in DUE_DILIGENCE_CLIENT_TYPES:
+        return DUE_DILIGENCE_ACTIONS.get(severity, DUE_DILIGENCE_ACTIONS["none"])
     if item_type in MONITORED_ITEM_TYPES:
         # Never "escalate for legal review": there is nothing here to
         # answer. What the client needs is to know what was said.
