@@ -612,6 +612,9 @@ class PartyBriefingResponse(BaseModel):
     date_range: str
     coverage_summary: str
     verified_facts: list[dict] = Field(default_factory=list)
+    # Several outlets, one story: carried inside the independence gap,
+    # so they do not corroborate each other.
+    one_story_claims: list[dict] = Field(default_factory=list)
     single_source_claims: list[dict] = Field(default_factory=list)
     evidence_brief: list[dict] = Field(default_factory=list)
     citation_pack: list[dict] = Field(default_factory=list)

@@ -1508,12 +1508,12 @@ export function App() {
     setClientChatStatus("");
   }, [activeClientId]);
 
-  useEffect(() => {
-    if (currentUser?.role !== "client" || !clientDash?.client.client_type) return;
-    if (clientDash.client.client_type === "political_party" && clientTab === "risks") {
-      setClientTab("briefs");
-    }
-  }, [currentUser?.role, clientDash?.client.client_type, clientTab]);
+  // A party client used to be bounced straight back to the war room
+  // whenever they chose the Opposition tab, while the tab bar kept
+  // offering it: a dead button on the one screen a war room wants,
+  // the attack signals. The view behind it is the same one every
+  // other persona reaches and renders fine. From the first commit,
+  // with no reason recorded.
 
   useEffect(() => {
     if (!navigation.some((item) => item.id === view)) {
@@ -3364,7 +3364,12 @@ export function App() {
                   />
                   <Metric
                     label={clientMetricLabels(clientDash?.client, clientWindowDays)[2].label}
-                    value={clientDash?.metrics.risk_items ?? "-"}
+                    /* Items that need action, not every watchlist item
+                       with any coverage at all: this tile is captioned
+                       "needs action" / "needs review", and binding it to
+                       risk_items counted a neutral policy story and a
+                       tracked opponent among the things on fire. */
+                    value={clientDash?.metrics.high_risk_items ?? "-"}
                     caption={clientMetricLabels(clientDash?.client, clientWindowDays)[2].caption}
                     icon={Bell}
                     accent
