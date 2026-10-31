@@ -126,10 +126,11 @@ export function useOperationsData({
     enabled:
       adminDataFor("admin", "overview"),
   });
+  // Also the overview, whose Entities tile reads its count from here.
   const searchQuality = useQuery<SearchQuality>({
     queryKey: ["search-quality"],
     queryFn: api.searchQuality,
-    enabled: adminPageDataEnabled,
+    enabled: adminDataFor("admin", "overview"),
   });
 
   const ingestionRunData = ingestionRuns.data ?? [];

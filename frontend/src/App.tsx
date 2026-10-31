@@ -2529,11 +2529,20 @@ export function App() {
             ) : null}
             <div className="metric-grid">
               <Metric label="Articles" value={articles.data?.total ?? "-"} caption="local database" icon={Newspaper} />
-              <Metric label="Entities" value={entityData.length} caption="people, orgs, places" icon={UsersRound} />
+              {/* Not entityData.length: that list is the entity SEARCH,
+                  filtered by whatever is in the search box and capped at
+                  sixty rows, so a platform total moved when an operator
+                  typed. This count is every entity the platform can show. */}
+              <Metric
+                label="Entities"
+                value={searchQualityData?.entity_count ?? "-"}
+                caption="people, orgs, places"
+                icon={UsersRound}
+              />
               <Metric
                 label="Sources"
                 value={country?.source_count ?? "-"}
-                caption={`${country?.feed_count ?? "-"} configured feeds`}
+                caption={`configured; ${country?.feed_count ?? "-"} feeds`}
                 icon={Globe2}
               />
               <Metric

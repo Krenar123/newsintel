@@ -4,7 +4,6 @@
 import argparse
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
 
 from sqlalchemy import func
 
@@ -12,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
 from src.clock import utc_now
-from src.ingestion.scraper import ArticleScraper
+from src.search.client_articles import stored_article_quality_reasons
 from src.models.database import (
     Article, ArticleCategory, Entity, EntityMention, Source, StoryCluster,
     StoryClusterArticle, Summary, get_engine, get_session_factory,
@@ -95,34 +94,12 @@ def main():
 
 
 def quality_reasons(article: Article) -> list[str]:
-    reasons = []
-    url = article.url or ""
-    title = article.title or ""
-    content = article.content or ""
-    parsed = urlparse(url)
-    path_parts = [part for part in parsed.path.strip("/").split("/") if part]
-    source_domain = ""
-    if article.source and article.source.url:
-        source_domain = urlparse(article.source.url).netloc.replace("www.", "")
+    """The same rules the admin queue applies, not a second copy.
 
-    reject_reason = ArticleScraper._url_reject_reason(url, source_domain=source_domain)
-    if reject_reason not in {None, "external_domain", "not_in_include_patterns"}:
-        reasons.append(reject_reason)
-    is_rss = (article.ingestion_method or "").lower() == "rss"
-    min_word_count = 15 if is_rss else 40
-    min_unique_words = 8 if is_rss else 25
-    if len(content.split()) < min_word_count:
-        reasons.append("short_content")
-    if ArticleScraper._content_quality_error(
-        title=title,
-        content=content,
-        canonical_url=url,
-        published_at=article.published_at,
-        min_word_count=min_word_count,
-        min_unique_words=min_unique_words,
-    ):
-        reasons.append("content_quality")
-    return sorted(set(reasons))
+    This held its own transcription of them, so the two could --
+    and did -- disagree about what to call a problem.
+    """
+    return stored_article_quality_reasons(article)
 
 
 def exclude_suspect_articles(db, rows: list[tuple[Article, list[str]]]) -> int:
