@@ -234,7 +234,7 @@ def test_the_summary_counts_outlets_and_flags_the_thin_ones(db, source, reader, 
     )
 
     assert "2 stories in the last 2 days" in digest["summary"]
-    assert "1 of them were carried by several outlets" in digest["summary"]
+    assert "1 of them was carried by several outlets" in digest["summary"]
     assert "1 has been reported by only one outlet so far" in digest["summary"]
 
 

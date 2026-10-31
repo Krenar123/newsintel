@@ -69,6 +69,8 @@ def story_reach(db: Session, articles: list[Article]) -> dict[int, dict]:
         if cluster is None:
             continue
         reach[row.article_id] = {
+            # Which story this is, so the digest can show it once.
+            "cluster_id": row.cluster_id,
             "source_count": cluster.source_count or 0,
             "status": cluster.status or "single_source",
         }
@@ -156,11 +158,36 @@ def build_reader_digest(
             "note": _coverage_note(),
         }
 
+    # One entry per story, not per article. Four outlets carrying the
+    # same bus-fare rise filled four of the six slots in a digest whose
+    # whole promise is that the reader does not have to read every
+    # portal -- and each copy announced "4 outlets have reported this",
+    # which was the product knowing and still printing it four times.
+    grouped: dict = {}
+    for article in articles:
+        article_reach = reach.get(article.id)
+        key = (
+            ("cluster", article_reach["cluster_id"])
+            if article_reach and article_reach.get("cluster_id") is not None
+            else ("article", article.id)
+        )
+        group = grouped.get(key)
+        if group is None:
+            if len(grouped) >= STORIES_PER_DIGEST:
+                continue
+            grouped[key] = {"lead": article, "reach": article_reach, "outlets": []}
+            group = grouped[key]
+        name = article.source.name if article.source else "Unknown"
+        if name not in group["outlets"]:
+            group["outlets"].append(name)
+
     stories = []
-    for article in articles[:STORIES_PER_DIGEST]:
+    for group in grouped.values():
+        article = group["lead"]
         names = _people_in(article)
         published = article.published_at or article.fetched_at or article.ingested_at
-        reported, confidence = _how_widely_reported(reach.get(article.id))
+        reported, confidence = _how_widely_reported(group["reach"])
+        lead_outlet = article.source.name if article.source else "Unknown"
         stories.append({
             "article_id": article.id,
             "what_happened": article.title,
@@ -168,12 +195,21 @@ def build_reader_digest(
             "why_you_see_this": _why_you_see_this(article, names, followed),
             "how_widely_reported": reported,
             "confidence": confidence,
-            "source_name": article.source.name if article.source else "Unknown",
+            "source_name": lead_outlet,
+            # The other outlets this reader's own matches came from.
+            # Fewer than the cluster's total, and the ones they can open.
+            "also_reported_by": [
+                name for name in group["outlets"] if name != lead_outlet
+            ],
             "url": article.url,
             "published_at": published.isoformat() if published else None,
         })
 
-    outlets = len({article.source_id for article in articles})
+    # Counted over the stories shown. Counting outlets over every
+    # matched article while counting stories after the cap produced
+    # "6 stories, from 6 outlets" out of three stories and four papers.
+    outlets = len({story["source_name"] for story in stories}
+                  | {name for story in stories for name in story["also_reported_by"]})
     confirmed = sum(1 for story in stories if story["confidence"] == "widely_reported")
     single = sum(1 for story in stories if story["confidence"] == "reported_once")
 
@@ -183,7 +219,10 @@ def build_reader_digest(
         f"{'outlet' if outlets == 1 else 'outlets'}."
     ]
     if confirmed:
-        summary.append(f"{confirmed} of them were carried by several outlets.")
+        summary.append(
+            f"{confirmed} of them "
+            f"{'was' if confirmed == 1 else 'were'} carried by several outlets."
+        )
     if single:
         summary.append(
             f"{single} {'has' if single == 1 else 'have'} been reported by only one "

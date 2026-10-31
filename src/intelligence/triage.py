@@ -47,14 +47,17 @@ def _previous_window_count(
     since: datetime.datetime,
     days: int,
 ) -> int:
-    """How many articles matched in the window immediately before this one."""
+    """How many articles matched in the window immediately before this one.
+
+    Asked for both windows at once and counted the older half here,
+    this read the newest 100 rows and found none of them older than
+    ``since`` for any account busy enough to fill them -- so the
+    agency's loudest account was the one reported as "new, nothing in
+    the window before". The query is bounded to the previous window.
+    """
     start = since - datetime.timedelta(days=days)
-    rows = articles_for_watchlist_item(db, item, start, limit=200)
-    return sum(
-        1 for article, _, _ in rows
-        if (article.published_at or article.fetched_at or article.ingested_at)
-        and (article.published_at or article.fetched_at or article.ingested_at) < since
-    )
+    rows = articles_for_watchlist_item(db, item, start, limit=200, until=since)
+    return len(rows)
 
 
 def _movement(current: int, previous: int) -> tuple[str, str]:
@@ -91,9 +94,13 @@ def _update_text(
 ) -> str:
     """A sourced paragraph the agency can paste into a client email."""
     window = "today" if days <= 1 else f"over the last {days} days"
+    # This paragraph is pasted into client email under the agency's
+    # own name, so "1 items across 1 outlets" is their typo, not ours.
+    items = risk_item.get("article_count", 0)
+    outlets = risk_item.get("source_count", 0)
     parts = [
-        f"{label}: {risk_item.get('article_count', 0)} items {window} across "
-        f"{risk_item.get('source_count', 0)} outlets. {movement_note}"
+        f"{label}: {items} {'item' if items == 1 else 'items'} {window} across "
+        f"{outlets} {'outlet' if outlets == 1 else 'outlets'}. {movement_note}"
     ]
     attacks = risk_item.get("attack_count", 0)
     if attacks:
@@ -108,7 +115,13 @@ def _update_text(
     if latest_headline:
         parts.append(f"Most recent: {latest_headline}"
                      + (f" ({latest_source})." if latest_source else "."))
-    parts.append("Open the response pack before replying publicly.")
+    # Only where there is something to reply to. This sentence closed
+    # every account's update, including a brewery changing its bottle
+    # supplier, and the agency pastes these into client email.
+    if attacks or risk_item.get("severity") in ("critical", "high"):
+        parts.append("Open the response pack before replying publicly.")
+    else:
+        parts.append("Nothing here needs a reply; send as a monitoring note.")
     return " ".join(parts)
 
 
@@ -133,8 +146,13 @@ def build_agency_triage(
         severity = risk_item.get("severity", "none")
         attack_count = risk_item.get("attack_count", 0)
 
-        details = risk_item.get("attack_details") or []
-        latest = details[0] if details else {}
+        # The newest matched story, from the risk item itself. Read
+        # out of the attack list, this was blank for every account
+        # with nothing hostile said about it -- which is most of an
+        # agency's book, and the headline is the part the client
+        # actually reads.
+        latest_headline = risk_item.get("latest_title")
+        latest_source = risk_item.get("latest_source")
         desks.append({
             "watchlist_item_id": item.id,
             "label": item.label,
@@ -146,15 +164,15 @@ def build_agency_triage(
             "previous_article_count": previous,
             "source_count": risk_item.get("source_count", 0),
             "attack_count": attack_count,
-            "latest_headline": latest.get("title"),
-            "latest_source": latest.get("reported_by"),
+            "latest_headline": latest_headline,
+            "latest_source": latest_source,
             "what_to_send": _update_text(
                 label=item.label,
                 risk_item=risk_item,
                 movement_note=movement_note,
                 days=days,
-                latest_headline=latest.get("title"),
-                latest_source=latest.get("reported_by"),
+                latest_headline=latest_headline,
+                latest_source=latest_source,
             ),
         })
 
