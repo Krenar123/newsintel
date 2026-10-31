@@ -6272,22 +6272,7 @@ def get_verification_desk(
         .order_by(ClientWatchlistItem.priority.asc())
         .all()
     )
-    articles = matching_watchlist_articles(db, client, watchlist, since, limit=120)
-    cluster_ids = {
-        link.cluster_id
-        for link in db.query(StoryClusterArticle)
-        .filter(StoryClusterArticle.article_id.in_([a.id for a in articles] or [-1]))
-        .all()
-    }
-    clusters = (
-        db.query(StoryCluster)
-        .filter(StoryCluster.id.in_(cluster_ids or {-1}))
-        .all()
-    )
-    desk = build_verification_desk(
-        [_story_cluster_to_response(cluster) for cluster in clusters],
-        days,
-    )
+    desk = _verification_desk_for(db, client, watchlist, since, days)
 
     return VerificationDeskResponse(
         client=client_to_response(client),
@@ -9141,6 +9126,17 @@ def _build_client_chat_response(
         citation["retrieval_score"] = diagnostics.get("score")
         citation["query_coverage"] = diagnostics.get("query_coverage")
         citation["matched_terms"] = diagnostics.get("matched_terms", [])
+    verification = None
+    if detected_mode == "verification":
+        if does_own_reporting(client):
+            verification = _verification_desk_for(
+                db, client, watchlist, since, effective_days
+            )
+        else:
+            # The desk endpoint is restricted to clients who publish
+            # their own reporting; the chat must not be a way round
+            # that. Everyone else gets the ordinary research answer.
+            detected_mode = "research"
     legal_context = []
     if detected_mode == "response_help" or claim_has_legal_trigger(clean_question):
         legal_context = macedonian_legal_context(
@@ -9178,6 +9174,7 @@ def _build_client_chat_response(
         citations=citations,
         legal_context=legal_context,
         days=effective_days,
+        verification=verification,
     )
     claims = _client_chat_claims(citations, legal_context)
     suggested_actions = _client_chat_actions(
@@ -9350,6 +9347,16 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
     # dashboard showing ten mentions.
     response_terms = ["respon", "reply", "answer", "statement", "одговор", "реакц", "изјава"]
     latest_terms = ["latest", "new", "today", "recent", "послед", "нов", "денес", "најнов"]
+    # Before the others: "what needs independent verification?" contains
+    # "new" via "needs"? no -- but it does contain nothing the other
+    # lists match, and it used to fall through to generic research
+    # while the verification desk on the same screen held the answer.
+    verification_terms = [
+        "verif", "confirm", "corroborat", "independent", "single source",
+        "stand up", "потврд", "провер", "независн",
+    ]
+    if any(term in text_value for term in verification_terms):
+        return "verification"
     if any(term in text_value for term in response_terms):
         return "response_help"
     if any(term in text_value for term in attack_terms):
@@ -9550,6 +9557,7 @@ def _client_chat_answer(
     citations: list[dict],
     legal_context: list[dict],
     days: int = 30,
+    verification: Optional[dict] = None,
 ) -> str:
     client_label = client.name.replace("Defense Desk", "").strip() or client.name
     if not articles:
@@ -9602,10 +9610,27 @@ def _client_chat_answer(
             f"I found {len(articles)} recent mentions for {client_label}, but no strong attack-language risk item in this window. "
             f"The latest mention is a report from {latest_source}: {latest.title} [{latest_label}]."
         )
+    if mode == "verification":
+        if verification:
+            lines = [verification.get("headline") or ""]
+            for story in (verification.get("stories") or [])[:3]:
+                lines.append(
+                    f"{story.get('title')}: {story.get('why')} {story.get('what_to_check')}"
+                )
+            return " ".join(line for line in lines if line).strip()
+        return (
+            "No story clusters matched this watchlist in the window, so there is "
+            "nothing for the verification desk to rank. Independence is judged across "
+            "a story's outlets, which needs the story to have been clustered first."
+        )
     if mode == "sources":
         top_sources = ", ".join(f"{row['source_name']} ({row['article_count']})" for row in source_counts[:5])
+        # Not "{client} is mentioned in": the account is a watchlist,
+        # and for a newsroom desk or an agency it is the name of the
+        # subscriber, which no article mentions at all.
         return (
-            f"{client_label} is mentioned in {len(articles)} matched articles across {len(source_counts)} sources. "
+            f"This watchlist matched {len(articles)} article(s) across "
+            f"{len(source_counts)} source(s). "
             f"Top portals/sources in this answer: {top_sources or 'none'}."
         )
     if mode == "response_help":
@@ -9980,6 +10005,38 @@ def _enrich_attack_spread(
     )
 
 
+def _verification_desk_for(
+    db: Session,
+    client: Client,
+    watchlist: list[ClientWatchlistItem],
+    since: datetime.datetime,
+    days: int,
+) -> dict:
+    """The verification desk for this client's matched story clusters.
+
+    Lifted out of the endpoint so the chat can answer "what needs
+    independent verification?" from the same computation the desk
+    panel shows, rather than from a generic retrieval that had the
+    answer on screen beside it and could not reach it.
+    """
+    articles = matching_watchlist_articles(db, client, watchlist, since, limit=120)
+    cluster_ids = {
+        link.cluster_id
+        for link in db.query(StoryClusterArticle)
+        .filter(StoryClusterArticle.article_id.in_([a.id for a in articles] or [-1]))
+        .all()
+    }
+    clusters = (
+        db.query(StoryCluster)
+        .filter(StoryCluster.id.in_(cluster_ids or {-1}))
+        .all()
+    )
+    return build_verification_desk(
+        [_story_cluster_to_response(cluster) for cluster in clusters],
+        days,
+    )
+
+
 def _build_watchlist_risk_items(
     db: Session,
     watchlist: list[ClientWatchlistItem],
@@ -9987,6 +10044,10 @@ def _build_watchlist_risk_items(
 ) -> list[dict]:
     """Build first-pass risk signals for tracked entities/keywords."""
     risk_items: list[dict] = []
+    # Every item on one watchlist belongs to one client, and what to
+    # do about an item depends on what that client is.
+    owner = watchlist[0].client if watchlist else None
+    client_type = owner.client_type.value if owner else None
     article_rows_by_item = {
         item.id: articles_for_watchlist_item(db, item, since)
         for item in watchlist
@@ -10060,7 +10121,7 @@ def _build_watchlist_risk_items(
             "mention_count": total_mentions,
             "latest_at": latest_at.isoformat() if latest_at else None,
             "recommended_action": _recommended_action(
-                severity, attack_count, item.item_type.value
+                severity, attack_count, item.item_type.value, client_type
             ),
             "response_assist_enabled": item.response_assist_enabled,
         })
@@ -10237,9 +10298,57 @@ def _risk_severity(
     return "none"
 
 
+# Who the advice is written for. A defence client is deciding whether
+# to answer something said about them; a newsroom is deciding whether
+# a story stands up; a reader is deciding what to believe. They were
+# all handed the same sentence.
+RESEARCH_CLIENT_TYPES = {
+    ClientType.JOURNALIST.value,
+    ClientType.MEDIA_ANALYST.value,
+}
+READER_CLIENT_TYPES = {ClientType.DIASPORA.value}
+
+RESEARCH_ACTIONS = {
+    "critical": (
+        "Heavily covered and contested. Read the original reports and establish who "
+        "is making the claim before writing."
+    ),
+    "high": (
+        "Several outlets and nothing settled. Open the source trail and check whether "
+        "any of them did their own reporting."
+    ),
+    "medium": "Worth watching; it becomes a story if more outlets carry it.",
+    "low": "Thin so far. Keep it on the list rather than chasing it.",
+    "none": "Nothing here to check yet.",
+}
+
+READER_ACTIONS = {
+    "critical": "A lot is being said about this. Read more than one outlet before deciding what to think.",
+    "high": "Widely covered and disputed. Compare what different outlets say.",
+    "medium": "Developing. Read the sources rather than the headline.",
+    "low": "A small amount of coverage so far.",
+    "none": "Nothing new here.",
+}
+
+
 def _recommended_action(
-    severity: str, attack_count: int, item_type: str | None = None
+    severity: str,
+    attack_count: int,
+    item_type: str | None = None,
+    client_type: str | None = None,
 ) -> str:
+    """What this client should do about this item.
+
+    A journalist researching a politician was told to "prepare a
+    response pack now; preserve evidence and escalate for legal
+    review" -- about their own subject, on coverage with zero attack
+    signals. The sentence is written for someone defending a
+    reputation, and it was the only sentence there was.
+    """
+    if client_type in RESEARCH_CLIENT_TYPES:
+        return RESEARCH_ACTIONS.get(severity, RESEARCH_ACTIONS["none"])
+    if client_type in READER_CLIENT_TYPES:
+        return READER_ACTIONS.get(severity, READER_ACTIONS["none"])
     if item_type in MONITORED_ITEM_TYPES:
         # Never "escalate for legal review": there is nothing here to
         # answer. What the client needs is to know what was said.

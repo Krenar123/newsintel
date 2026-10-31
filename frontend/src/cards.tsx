@@ -188,8 +188,12 @@ export function RiskCard({
   onTimeline,
   onSaveCase,
   onCreateAlert,
+  researchMode = false,
 }: {
   item: ClientDashboard["risk_items"][number];
+  /** A newsroom or analyst desk: the pack is an evidence trail to
+      read, not a reply to send. */
+  researchMode?: boolean;
   onResponsePack?: (watchlistItemId: number) => void;
   onTimeline?: (watchlistItemId: number) => void;
   onSaveCase?: (watchlistItemId: number) => void;
@@ -201,17 +205,23 @@ export function RiskCard({
       <div className="card-meta">
         <Pill tone={tone}>{item.severity}</Pill>
         <Pill>{item.item_type}</Pill>
-        {item.response_assist_enabled ? <Pill tone="green">response assist</Pill> : null}
+        {item.response_assist_enabled ? (
+          <Pill tone="green">{researchMode ? "evidence tools" : "response assist"}</Pill>
+        ) : null}
       </div>
       <h3>{item.label}</h3>
       <p>{item.recommended_action}</p>
       <div className="card-meta">
         <Pill>{item.article_count} matches</Pill>
         <Pill>{item.source_count} sources</Pill>
-        <Pill tone="coral">{item.attack_count} attack signals</Pill>
+        {/* Zero of something is not an alarm. "0 attack signals" in
+            coral read as a warning on every quiet row. */}
+        <Pill tone={item.attack_count ? "coral" : undefined}>
+          {item.attack_count} attack signals
+        </Pill>
         {onResponsePack ? (
           <button className="text-button" onClick={() => onResponsePack(item.watchlist_item_id)}>
-            Response Pack
+            {researchMode ? "Evidence Pack" : "Response Pack"}
           </button>
         ) : null}
         {onTimeline ? (
