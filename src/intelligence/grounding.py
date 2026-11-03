@@ -17,7 +17,10 @@ import datetime
 import re
 from typing import Optional
 
-from src.intelligence.verification import INDEPENDENT_GAP_MINUTES
+from src.intelligence.verification import (
+    INDEPENDENT_GAP_MINUTES,
+    independently_carried,
+)
 from src.models.database import Article
 from src.search.terms import briefing_terms
 
@@ -207,9 +210,22 @@ def build_claim_support_matrix(
         elif legal_trigger and not official_legal_refs:
             status = "legal_review_required"
             safe_use = "Use only as a question or legal-review note until official legal text or counsel confirms it."
-        elif source_count >= 2:
+        elif source_count >= 2 and independently_carried(support):
             status = "source_supported"
             safe_use = "May be used as a sourced coverage point with article names, dates, and URLs; still verify originals."
+        elif source_count >= 2:
+            # Several outlets, one moment. This was "source_supported"
+            # with a green pill and "may be used as a sourced coverage
+            # point" under it -- which is the mistake the whole
+            # independence gap exists to stop, offered to a party
+            # about to stand at a podium.
+            status = "same_moment"
+            safe_use = (
+                f"{source_count} outlets carried this within "
+                f"{INDEPENDENT_GAP_MINUTES} minutes of each other, so it is one "
+                "story reaching several desks rather than several outlets "
+                "confirming it. Attribute it; do not call it corroborated."
+            )
         else:
             status = "single_source"
             safe_use = "Use cautiously as one-source reporting; do not make it the central factual claim without another source."
@@ -271,6 +287,11 @@ def claim_matrix_verification_notes(matrix: list[dict]) -> list[str]:
             notes.append(f"Unsupported by current stored data: {claim}")
         elif status == "single_source":
             notes.append(f"Find a second independent source before relying on: {claim}")
+        elif status == "same_moment":
+            notes.append(
+                f"Several outlets carried this within {INDEPENDENT_GAP_MINUTES} "
+                f"minutes, which is one story, not confirmation: {claim}"
+            )
         elif status == "legal_review_required":
             notes.append(f"Legal review required before using this claim externally: {claim}")
     return notes
@@ -364,9 +385,11 @@ def build_grounding_contract(
         item for item in claim_support_matrix
         if item.get("status") == "unsupported_by_current_data"
     ]
+    # A burst counts here too. Both mean nobody has independently
+    # stood this up, and only one of them was being counted.
     single_source = [
         item for item in claim_support_matrix
-        if item.get("status") == "single_source"
+        if item.get("status") in ("single_source", "same_moment")
     ]
     legal_review_claims = [
         item for item in claim_support_matrix

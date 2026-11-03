@@ -31,6 +31,7 @@ import {
   type DraftLanguage,
   Panel,
   Pill,
+  claimStatusTone,
   contractTone,
   dateLabel,
   draftLanguageLabel,
@@ -257,7 +258,9 @@ export function SavedBriefingDetail({
               {claimSupport.slice(0, 6).map((item, index) => (
                 <article className="draft-card" key={`${briefing.id}-claim-${index}`}>
                   <div className="card-meta">
-                    <Pill tone={item.status === "source_supported" ? "green" : item.status === "single_source" ? "gold" : "coral"}>
+                    {/* A burst is not corroboration, so it does not get the
+                        green pill that says it is safe to use. */}
+                    <Pill tone={claimStatusTone(String(item.status || ""))}>
                       {String(item.status || "unknown").replaceAll("_", " ")}
                     </Pill>
                     <Pill>{String(item.supporting_source_count || 0)} sources</Pill>
@@ -310,9 +313,107 @@ export function SavedBriefingDetail({
   );
 }
 
+/** Which of the evidence actually stands up, in three groups.
+ *
+ *  The briefing has computed this all along -- verified_facts,
+ *  one_story_claims and single_source_claims, each decided by the
+ *  independence gap rather than by counting outlets -- and nothing
+ *  rendered any of it. A party preparing a press conference saw the
+ *  evidence brief as one flat list, and the only judgement on screen
+ *  was the claim matrix's, which called a burst "source supported".
+ *  This is the distinction the product exists to draw, so it reads
+ *  as three headings, strongest first, each saying plainly what the
+ *  spokesperson may do with it. */
+function evidenceStandingGroups(briefing: PartyBriefing) {
+  return [
+    {
+      key: "verified",
+      tone: "green",
+      title: "Independently carried",
+      guidance: "Another outlet published well after the first. Usable as a sourced point.",
+      items: briefing.verified_facts ?? [],
+    },
+    {
+      key: "one-story",
+      tone: "gold",
+      title: "One story, several desks",
+      guidance:
+        "Carried by several outlets inside the independence window. That is one report "
+        + "travelling, not confirmation. Attribute it.",
+      items: briefing.one_story_claims ?? [],
+    },
+    {
+      key: "single",
+      tone: "coral",
+      title: "One outlet only",
+      guidance: "Nobody else has carried this. Say who reported it, every time.",
+      items: briefing.single_source_claims ?? [],
+    },
+  ].filter((group) => group.items.length);
+}
+
+/** The same three groups as text, for the clipboard. */
+export function evidenceStandingLines(briefing: PartyBriefing): string[] {
+  const groups = evidenceStandingGroups(briefing);
+  if (!groups.length) return [];
+  const lines = ["What stands up:"];
+  for (const group of groups) {
+    lines.push(`${group.title} (${group.items.length}) - ${group.guidance}`);
+    for (const item of group.items.slice(0, 6)) {
+      const published = String(item.published_at || "").slice(0, 10) || "no date";
+      lines.push(
+        `- ${item.claim} (${item.source_name}, ${published})`
+        + (item.url ? ` ${item.url}` : ""),
+      );
+    }
+  }
+  lines.push("");
+  return lines;
+}
+
+export function EvidenceStandingPanel({ briefing }: { briefing: PartyBriefing }) {
+  const groups = evidenceStandingGroups(briefing);
+
+  if (!groups.length) return null;
+
+  return (
+    <div className="drawer-section">
+      <p className="eyebrow">What stands up</p>
+      {groups.map((group) => (
+        <div className="stack" key={group.key}>
+          <div className="card-meta">
+            <Pill tone={group.tone}>{group.title}</Pill>
+            <Pill>{group.items.length}</Pill>
+          </div>
+          <p className="muted">{group.guidance}</p>
+          <div className="draft-list">
+            {group.items.slice(0, 4).map((item) => (
+              <article className="draft-card" key={`${group.key}-${item.article_id}`}>
+                <strong>{item.claim}</strong>
+                <div className="card-meta">
+                  <Pill>{item.source_name}</Pill>
+                  <Pill>{String(item.published_at || "").slice(0, 10) || "no date"}</Pill>
+                </div>
+                {item.url ? (
+                  <a href={item.url} target="_blank" rel="noreferrer">Open the original</a>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function BriefingReadinessPanel({ briefing }: { briefing: PartyBriefing }) {
   const unsupportedClaims = briefing.claim_support_matrix.filter((item) => item.status === "unsupported_by_current_data");
-  const singleSourceClaims = briefing.claim_support_matrix.filter((item) => item.status === "single_source");
+  // A burst counts as unconfirmed here too. Reading only
+  // "single_source", the readiness gate stayed green for a claim four
+  // outlets carried inside the independence gap.
+  const singleSourceClaims = briefing.claim_support_matrix.filter(
+    (item) => item.status === "single_source" || item.status === "same_moment",
+  );
   const legalReviewClaims = briefing.claim_support_matrix.filter((item) => item.legal_review_required);
   const legalReviewRefs = briefing.legal_context.filter((item) => item.requires_lawyer_review);
   const sourceCount = briefing.confidence.source_count ?? 0;
@@ -344,9 +445,9 @@ export function BriefingReadinessPanel({ briefing }: { briefing: PartyBriefing }
     },
     {
       label: "Claim support",
-      value: `${unsupportedClaims.length} unsupported, ${singleSourceClaims.length} single-source`,
+      value: `${unsupportedClaims.length} unsupported, ${singleSourceClaims.length} unconfirmed`,
       status: unsupportedClaims.length ? "stop" : singleSourceClaims.length ? "warn" : "pass",
-      detail: unsupportedClaims.length ? "Do not say unsupported claims externally." : "Single-source claims need careful wording.",
+      detail: unsupportedClaims.length ? "Do not say unsupported claims externally." : "Unconfirmed claims need careful wording.",
     },
     {
       label: "Legal posture",

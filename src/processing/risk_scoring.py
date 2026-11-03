@@ -244,6 +244,7 @@ class PoliticalRiskScorer:
         score = min(100, score)
 
         drivers = self._drivers(
+            days=days,
             article_count=len(articles),
             source_count=len(sources),
             political_articles=political_articles,
@@ -521,6 +522,7 @@ class PoliticalRiskScorer:
 
     @staticmethod
     def _drivers(
+        days: int,
         article_count: int,
         source_count: int,
         political_articles: int,
@@ -534,7 +536,15 @@ class PoliticalRiskScorer:
     ) -> list[str]:
         drivers = []
         if article_count:
-            drivers.append(f"{article_count} relevant articles across {source_count} sources.")
+            # With the window named. The overview draws this sentence
+            # twice -- once from the daily brief's seven days, once
+            # from the risk panel's thirty -- and unlabelled the two
+            # counts read as the product contradicting itself.
+            window = "day" if days == 1 else "days"
+            drivers.append(
+                f"{article_count} relevant articles across {source_count} sources "
+                f"in the last {days} {window}."
+            )
         if political_articles != article_count:
             drivers.append(f"{political_articles} articles have political/institutional context.")
         if watchlist_articles:

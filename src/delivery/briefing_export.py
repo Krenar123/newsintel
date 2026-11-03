@@ -138,6 +138,7 @@ class BriefingExportGenerator:
         story.extend(self._confidence(payload.get("confidence") or {}))
         story.extend(self._grounding_contract_section(payload.get("grounding_contract") or {}))
         story.extend(self._paragraph_section("Coverage Summary", payload.get("coverage_summary")))
+        story.extend(self._evidence_standing_section(payload))
         story.extend(self._evidence_section(payload.get("evidence_brief") or []))
         story.extend(self._citation_pack_section(payload.get("citation_pack") or []))
         story.extend(self._claim_support_section(payload.get("claim_support_matrix") or []))
@@ -491,6 +492,55 @@ class BriefingExportGenerator:
                 ))
         if precedent.get("basis"):
             elements.append(Paragraph(self._safe(precedent["basis"]), self.styles["SmallNI"]))
+        return elements
+
+    def _evidence_standing_section(self, payload: dict) -> list:
+        """What stands up, in three groups, before the flat list.
+
+        The briefing sorts its evidence by whether anyone had time to
+        check it -- independently carried, one story across several
+        desks, or one outlet alone -- and the PDF printed only the
+        flat list underneath. This is the document a party takes to a
+        podium, so the distinction belongs in it.
+        """
+        groups = [
+            (
+                "Independently carried",
+                payload.get("verified_facts") or [],
+                "Another outlet published well after the first report. "
+                "Usable as a sourced point.",
+            ),
+            (
+                "One story, several desks",
+                payload.get("one_story_claims") or [],
+                "Carried by several outlets inside the independence window. "
+                "That is one report travelling, not confirmation. Attribute it.",
+            ),
+            (
+                "One outlet only",
+                payload.get("single_source_claims") or [],
+                "Nobody else has carried this. Name the outlet every time.",
+            ),
+        ]
+        if not any(items for _, items, _ in groups):
+            return []
+        elements = [Paragraph("What Stands Up", self.styles["SectionTitle"])]
+        for title, items, guidance in groups:
+            if not items:
+                continue
+            elements.append(Paragraph(
+                self._safe(f"{title} ({len(items)})"), self.styles["BodyNI"],
+            ))
+            elements.append(Paragraph(self._safe(guidance), self.styles["SmallNI"]))
+            for item in items[:6]:
+                elements.append(Paragraph(
+                    self._safe(f"- {item.get('claim') or 'Untitled source item'}"),
+                    self.styles["SmallNI"],
+                ))
+                elements.append(Paragraph(
+                    self._safe(self._citation(item)), self.styles["SmallNI"],
+                ))
+            elements.append(Spacer(1, 0.2 * cm))
         return elements
 
     def _evidence_section(self, items: list[dict]) -> list:

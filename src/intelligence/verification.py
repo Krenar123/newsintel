@@ -46,6 +46,37 @@ def does_own_reporting(client: Client) -> bool:
     return client.client_type in (ClientType.JOURNALIST, ClientType.MEDIA_ANALYST)
 
 
+def independently_carried(articles) -> bool:
+    """True when some outlet carried this a clear gap after another.
+
+    The one timing test, over stored articles. The product had three
+    answers to "does this stand up": the citation pack marked a burst
+    as same-moment, the party's evidence buckets did the same, and the
+    claim matrix -- the one with the green pill on it -- counted
+    distinct sources and called four outlets inside twenty minutes
+    "source supported". Counting outlets is not the question; the
+    question is whether anybody had time to check.
+    """
+    moments = sorted(
+        (
+            (
+                article.published_at or article.fetched_at or article.ingested_at,
+                article.source_id,
+            )
+            for article in articles
+        ),
+        key=lambda pair: pair[0] or datetime.datetime.min,
+    )
+    dated = [pair for pair in moments if pair[0]]
+    if len(dated) < 2:
+        return False
+    gap = datetime.timedelta(minutes=INDEPENDENT_GAP_MINUTES)
+    for (earlier, first_source), (later, second_source) in zip(dated, dated[1:]):
+        if later - earlier > gap and first_source != second_source:
+            return True
+    return False
+
+
 def _first_seen(stat: dict) -> Optional[datetime.datetime]:
     return stat.get("first_published_at") or stat.get("latest_published_at")
 

@@ -41,10 +41,14 @@ def party_briefing_strategy(
         for item in claim_support_matrix
         if item.get("status") == "unsupported_by_current_data" and item.get("claim")
     ][:5]
+    # A burst belongs on this list, not on the supported one. Scored
+    # only on "single_source" it landed on neither, so a claim four
+    # outlets carried in one moment vanished from the talking points
+    # and from the warnings alike.
     single_source = [
         item.get("claim")
         for item in claim_support_matrix
-        if item.get("status") == "single_source" and item.get("claim")
+        if item.get("status") in ("single_source", "same_moment") and item.get("claim")
     ][:5]
     supported = [
         item.get("claim")

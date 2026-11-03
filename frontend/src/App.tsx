@@ -55,6 +55,8 @@ import {
 } from "./cards";
 import {
   BriefingReadinessPanel,
+  EvidenceStandingPanel,
+  evidenceStandingLines,
   PartyBriefingStrategyPanel,
   PressConferenceDrafts,
   PressQuestionPanel,
@@ -80,6 +82,7 @@ import {
   Pill,
   contractTone,
   dateLabel,
+  claimStatusTone,
   draftBody,
   draftLanguageLabel,
   draftShownLanguage,
@@ -1354,10 +1357,15 @@ export function App() {
     enabled: canSeeView("overview"),
   });
   const alerts = useQuery({ queryKey: ["alerts"], queryFn: api.alerts, enabled: canSeeView("alerts") });
+  // Also the War Room, which picks the active client out of this list.
+  // Fetched only on the Clients page, activeClientId was undefined
+  // there, so the Party Briefing form -- the main thing on that page --
+  // answered every submit with "Select or create a client first" until
+  // the operator happened to visit Clients and come back.
   const clients = useQuery({
     queryKey: ["clients"],
     queryFn: api.clients,
-    enabled: staffAccess && view === "clients",
+    enabled: staffAccess && (view === "clients" || view === "demo"),
   });
   // Read by the watchlist form on a client workspace; the admin panel
   // fetches the same key for itself.
@@ -2291,6 +2299,11 @@ export function App() {
       "Citation pack:",
       ...partyBriefing.citation_pack.map((item) => `- [${item.label}] ${item.source_name || "Unknown"}: ${item.claim || item.inline} ${item.url || ""}`.trim()),
       "",
+      // Pasted into a comms thread, the citation pack above reads as
+      // one undifferentiated list. Whether a line was independently
+      // carried is the thing the recipient most needs and the one
+      // thing the paste did not carry.
+      ...evidenceStandingLines(partyBriefing),
       "Claims to verify:",
       ...partyBriefing.claims_to_verify.map((point) => `- ${point}`),
       "",
@@ -2846,6 +2859,7 @@ export function App() {
                 {partyBriefing ? (
                   <div className="briefing-result">
                     <BriefingReadinessPanel briefing={partyBriefing} />
+                    <EvidenceStandingPanel briefing={partyBriefing} />
                     <PartyBriefingStrategyPanel briefing={partyBriefing} />
                     <div className="drawer-section">
                       <p className="eyebrow">Generated Briefing</p>
@@ -4234,7 +4248,9 @@ export function App() {
                   {selectedResponsePack.claim_support_matrix.length ? selectedResponsePack.claim_support_matrix.map((item) => (
                     <article className="draft-card" key={item.claim}>
                       <div className="card-meta">
-                        <Pill tone={item.status === "source_supported" ? "green" : item.status === "single_source" ? "gold" : "coral"}>
+                        {/* A burst is not corroboration, so it does not get the
+                            green pill that says it is safe to use. */}
+                        <Pill tone={claimStatusTone(item.status)}>
                           {item.status.replaceAll("_", " ")}
                         </Pill>
                         <Pill>{item.supporting_source_count} sources</Pill>

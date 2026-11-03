@@ -22,6 +22,19 @@ export function Pill({ children, tone = "default" }: { children: ReactNode; tone
   return <span className={`pill ${tone}`}>{children}</span>;
 }
 
+/** How confirmed a claim is, in one colour.
+ *
+ *  Green means two outlets looked at this separately. A burst --
+ *  several outlets publishing inside the independence gap -- is one
+ *  story reaching several desks, so it reads as caution, not as
+ *  support. Both places that draw this pill used to spell the rule
+ *  out inline and neither knew about bursts. */
+export function claimStatusTone(status: string): string {
+  if (status === "source_supported") return "green";
+  if (status === "single_source" || status === "same_moment") return "gold";
+  return "coral";
+}
+
 export function Panel({
   eyebrow,
   title,
