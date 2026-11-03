@@ -24,6 +24,19 @@ class Settings(BaseSettings):
     ai_model: str = "claude-haiku-5-5"
     # Client-facing work: response drafts, briefings, and chat answers.
     ai_response_model: str = "claude-opus-5-5"
+    # How much of an article the summariser sends. News is written
+    # lede-first, so the cap costs little quality and bounds the bill.
+    ai_summary_input_chars: int = 12000
+    # Effort for the per-article summaries. Summarising is not a
+    # reasoning problem and thinking tokens bill as output.
+    ai_bulk_effort: str = "low"
+    # What the backfill estimator assumes, so a cost figure can be
+    # checked and corrected rather than argued about. Macedonian
+    # Cyrillic runs denser than English; confirm with count_tokens.
+    ai_summary_chars_per_token: float = 2.5
+    ai_summary_output_tokens: int = 200
+    ai_bulk_input_price: float = 0.10
+    ai_bulk_output_price: float = 0.50
     ai_timeout_seconds: int = 45
     ai_max_output_tokens: int = 1400
     ai_grounding_required: bool = True

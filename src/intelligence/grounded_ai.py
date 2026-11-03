@@ -59,41 +59,21 @@ class GroundedAI:
     def available(self) -> bool:
         return bool(self.enabled and self.api_key and self.provider == "anthropic")
 
-    def generate_json(
-        self,
-        *,
+    @staticmethod
+    def build_prompt(
         task: str,
         instructions: str,
         evidence: list[dict[str, Any]],
         history: Optional[list[dict[str, str]]] = None,
-        max_tokens: Optional[int] = None,
-        model: Optional[str] = None,
-    ) -> GroundedGeneration:
-        model = model or self.model
-        if not self.available:
-            return GroundedGeneration(
-                accepted=False,
-                provider=self.provider,
-                model=model,
-                reason="AI is disabled or no supported provider key is configured.",
-            )
+    ) -> str:
+        """The grounding contract and the evidence, as one prompt.
 
-        allowed_labels = {
-            str(item.get("label"))
-            for item in evidence
-            if item.get("label")
-        }
-        if not allowed_labels:
-            return GroundedGeneration(
-                accepted=False,
-                provider=self.provider,
-                model=model,
-                reason="No labeled evidence was available.",
-            )
-
+        Shared so a batched summary is asked for in exactly the same
+        words as a live one.
+        """
         evidence_json = json.dumps(evidence[:16], ensure_ascii=False, default=str)
         history_json = json.dumps((history or [])[-8:], ensure_ascii=False, default=str)
-        prompt = f"""
+        return f"""
 TASK
 {task}
 
@@ -119,8 +99,45 @@ EVIDENCE
 {evidence_json}
 """.strip()
 
+    def generate_json(
+        self,
+        *,
+        task: str,
+        instructions: str,
+        evidence: list[dict[str, Any]],
+        history: Optional[list[dict[str, str]]] = None,
+        max_tokens: Optional[int] = None,
+        model: Optional[str] = None,
+        effort: Optional[str] = None,
+    ) -> GroundedGeneration:
+        model = model or self.model
+        if not self.available:
+            return GroundedGeneration(
+                accepted=False,
+                provider=self.provider,
+                model=model,
+                reason="AI is disabled or no supported provider key is configured.",
+            )
+
+        allowed_labels = {
+            str(item.get("label"))
+            for item in evidence
+            if item.get("label")
+        }
+        if not allowed_labels:
+            return GroundedGeneration(
+                accepted=False,
+                provider=self.provider,
+                model=model,
+                reason="No labeled evidence was available.",
+            )
+
+        prompt = self.build_prompt(task, instructions, evidence, history)
+
         try:
-            raw = self._call_anthropic(prompt, max_tokens=max_tokens, model=model)
+            raw = self._call_anthropic(
+                prompt, max_tokens=max_tokens, model=model, effort=effort,
+            )
             payload = _parse_json_object(raw)
         except Exception as exc:
             logger.warning("grounded_ai_call_failed", provider=self.provider, error=str(exc))
@@ -131,6 +148,22 @@ EVIDENCE
                 reason=f"Provider call failed: {type(exc).__name__}",
             )
 
+        return self._validated(payload, allowed_labels, evidence, model)
+
+    def _validated(
+        self,
+        payload: dict[str, Any],
+        allowed_labels: set[str],
+        evidence: list[dict[str, Any]],
+        model: Optional[str],
+    ) -> GroundedGeneration:
+        """The grounding contract, applied to one parsed payload.
+
+        Lifted out of generate_json so the batch path runs exactly
+        these checks. A second copy would be a second answer to "is
+        this grounded", and the cheaper path is not the one that
+        should get the weaker one.
+        """
         error = _validate_payload(payload, allowed_labels)
         if not error and settings.ai_grounding_required:
             error = _validate_evidence_support(payload, evidence)
@@ -150,6 +183,28 @@ EVIDENCE
             reason="All generated factual text and claims reference supplied evidence labels.",
         )
 
+    @staticmethod
+    def summary_request(
+        *, title: str, text: str, output_language: str, sentence_count: int,
+    ) -> dict[str, Any]:
+        """The one definition of a summary call, for live and batch alike."""
+        return {
+            "task": (
+                f"Summarize the article in {sentence_count} concise sentences "
+                f"in {output_language}."
+            ),
+            "instructions": (
+                "Cover who, what, when, where, and why only when present. "
+                "Use neutral wording. The answer and summary may be identical."
+            ),
+            "evidence": [{
+                "label": "S1",
+                "title": title,
+                "content": text[:settings.ai_summary_input_chars],
+            }],
+            "max_tokens": 600,
+        }
+
     def summarize_article(
         self,
         *,
@@ -158,38 +213,137 @@ EVIDENCE
         output_language: str,
         sentence_count: int,
     ) -> GroundedGeneration:
+        request = self.summary_request(
+            title=title, text=text, output_language=output_language,
+            sentence_count=sentence_count,
+        )
         return self.generate_json(
-            task=f"Summarize the article in {sentence_count} concise sentences in {output_language}.",
-            instructions=(
-                "Cover who, what, when, where, and why only when present. "
-                "Use neutral wording. The answer and summary may be identical."
-            ),
-            evidence=[{
-                "label": "S1",
-                "title": title,
-                "content": text[:12000],
-            }],
-            max_tokens=600,
             model=self.bulk_model,
+            # Summarising an article is not a reasoning problem, and
+            # thinking tokens bill as output. Every ingested article
+            # pays for this one, so it runs at the bottom of the
+            # effort range.
+            effort=settings.ai_bulk_effort,
+            **request,
         )
 
-    def _call_anthropic(
-        self, prompt: str, max_tokens: Optional[int], model: Optional[str] = None
-    ) -> str:
+    def submit_summary_batch(self, items: list[dict[str, Any]]) -> str:
+        """Send many summaries as one batch and return its id.
+
+        A backfill is not waiting on any of these, which is the whole
+        case for the Batch API: the same model, the same prompt, the
+        same grounding contract, at half the price. Each request
+        carries the article id as its custom_id because results come
+        back in no particular order.
+        """
+        if not self.available:
+            raise RuntimeError("AI is disabled or no supported provider key is configured.")
+        requests = []
+        for item in items:
+            request = self.summary_request(
+                title=item["title"], text=item["text"],
+                output_language=item["output_language"],
+                sentence_count=item["sentence_count"],
+            )
+            prompt = self.build_prompt(
+                request["task"], request["instructions"], request["evidence"],
+            )
+            requests.append({
+                "custom_id": str(item["custom_id"]),
+                "params": self._message_params(
+                    prompt, request["max_tokens"], self.bulk_model,
+                    settings.ai_bulk_effort,
+                ),
+            })
+        batch = self._client().messages.batches.create(requests=requests)
+        logger.info("summary_batch_submitted", batch_id=batch.id, count=len(requests))
+        return batch.id
+
+    def batch_status(self, batch_id: str) -> str:
+        return self._client().messages.batches.retrieve(batch_id).processing_status
+
+    def collect_summary_batch(
+        self, batch_id: str, items: list[dict[str, Any]],
+    ) -> dict[str, GroundedGeneration]:
+        """Validate a finished batch against the evidence each item was given.
+
+        The contract is applied here, not on submission, so a batched
+        summary is held to exactly what a live one is held to. An
+        article whose result fails it is simply not accepted, and the
+        caller keeps its extractive summary.
+        """
+        by_id = {str(item["custom_id"]): item for item in items}
+        results: dict[str, GroundedGeneration] = {}
+        for entry in self._client().messages.batches.results(batch_id):
+            custom_id = str(entry.custom_id)
+            item = by_id.get(custom_id)
+            if item is None:
+                logger.warning("summary_batch_unknown_id", custom_id=custom_id)
+                continue
+            if entry.result.type != "succeeded":
+                results[custom_id] = GroundedGeneration(
+                    accepted=False, provider=self.provider, model=self.bulk_model,
+                    reason=f"Batch result {entry.result.type}.",
+                )
+                continue
+            request = self.summary_request(
+                title=item["title"], text=item["text"],
+                output_language=item["output_language"],
+                sentence_count=item["sentence_count"],
+            )
+            evidence = request["evidence"]
+            allowed = {str(row.get("label")) for row in evidence if row.get("label")}
+            raw = "".join(
+                block.text for block in entry.result.message.content
+                if getattr(block, "type", "") == "text"
+            ).strip()
+            try:
+                payload = _parse_json_object(raw)
+            except Exception as exc:
+                results[custom_id] = GroundedGeneration(
+                    accepted=False, provider=self.provider, model=self.bulk_model,
+                    reason=f"Unparseable batch response: {type(exc).__name__}",
+                )
+                continue
+            results[custom_id] = self._validated(
+                payload, allowed, evidence, self.bulk_model,
+            )
+        return results
+
+    SYSTEM = (
+        "You are the NewsIntel evidence editor. Never add facts outside the "
+        "provided evidence and always obey the citation contract."
+    )
+
+    def _message_params(
+        self, prompt: str, max_tokens: Optional[int], model: Optional[str],
+        effort: Optional[str],
+    ) -> dict[str, Any]:
+        """One request body, whether it is sent now or in a batch."""
+        params: dict[str, Any] = {
+            "model": model or self.model,
+            "max_tokens": max_tokens or settings.ai_max_output_tokens,
+            "system": self.SYSTEM,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if effort:
+            params["output_config"] = {"effort": effort}
+        return params
+
+    def _client(self):
         import anthropic
 
-        client = anthropic.Anthropic(
+        return anthropic.Anthropic(
             api_key=self.api_key,
             timeout=settings.ai_timeout_seconds,
         )
-        response = client.messages.create(
-            model=model or self.model,
-            max_tokens=max_tokens or settings.ai_max_output_tokens,
-            system=(
-                "You are the NewsIntel evidence editor. Never add facts outside the "
-                "provided evidence and always obey the citation contract."
-            ),
-            messages=[{"role": "user", "content": prompt}],
+
+    def _call_anthropic(
+        self, prompt: str, max_tokens: Optional[int], model: Optional[str] = None,
+        effort: Optional[str] = None,
+    ) -> str:
+        response = self._client().messages.create(
+            **self._message_params(prompt, max_tokens, model, effort)
         )
         return "".join(
             block.text
