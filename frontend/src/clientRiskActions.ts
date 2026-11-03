@@ -55,10 +55,16 @@ export async function createWatchlistAlert(
   queryClient: QueryClient,
   item: WatchlistEntry,
   userEmail: string,
+  clientId?: number,
 ): Promise<string> {
+  // Stamped with the account it is for, not only the person who
+  // clicked. An operator setting these up from a client's workspace
+  // owned them by email, so the client opened Alerts and found
+  // nothing while being monitored.
+  const owner = clientId !== undefined ? { client_id: clientId } : {};
   const criteria = item.entity_id
-    ? { entity_id: item.entity_id, source: "watchlist" }
-    : { keywords: [item.value || item.label], match_all: false, source: "watchlist", source_id: item.source_id };
+    ? { entity_id: item.entity_id, source: "watchlist", ...owner }
+    : { keywords: [item.value || item.label], match_all: false, source: "watchlist", source_id: item.source_id, ...owner };
   try {
     await api.createAlert({
       name: `Watchlist: ${item.label}`,
