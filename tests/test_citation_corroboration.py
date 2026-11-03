@@ -134,5 +134,16 @@ def test_the_threshold_is_not_restated_in_this_module():
         / "src" / "intelligence" / "grounding.py"
     ).read_text(encoding="utf-8")
 
-    assert "from src.intelligence.verification import INDEPENDENT_GAP_MINUTES" in source
+    # Matched on the import, not on how it is wrapped: this pinned a
+    # single-line form and broke when a second name joined it.
+    import ast
+
+    imported = {
+        alias.name
+        for node in ast.parse(source).body
+        if isinstance(node, ast.ImportFrom)
+        and node.module == "src.intelligence.verification"
+        for alias in node.names
+    }
+    assert "INDEPENDENT_GAP_MINUTES" in imported, imported
     assert f"= {INDEPENDENT_GAP_MINUTES}" not in source

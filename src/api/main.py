@@ -57,6 +57,7 @@ from src.intelligence.situation import build_brief_summary, build_situation_summ
 from src.intelligence.review_backlog import SHAKY_CONFIDENCE, build_attack_review_backlog
 from src.intelligence.verification import (
     INDEPENDENT_GAP_MINUTES,
+    independently_carried,
     build_verification_desk,
     does_own_reporting,
 )
@@ -6757,7 +6758,7 @@ def generate_party_briefing(
     )
     evidence_brief = build_evidence_brief(articles)
     citation_pack = build_citation_pack(evidence_brief)
-    evidence_buckets = _party_evidence_buckets(articles)
+    evidence_buckets = _party_evidence_buckets(db, articles)
     claim_support_matrix = build_claim_support_matrix(
         topic=request.topic,
         requirements=request.requirements,
@@ -9072,7 +9073,7 @@ def _opponent_coverage(articles: list[Article], names: list[str]) -> list[dict]:
     return list(found.values())
 
 
-def _party_evidence_buckets(articles: list[Article]) -> dict:
+def _party_evidence_buckets(db: Session, articles: list[Article]) -> dict:
     """Split the coverage into what may be asserted and what may not.
 
     Three outlets carrying one story is not three confirmations. This
@@ -9084,33 +9085,28 @@ def _party_evidence_buckets(articles: list[Article]) -> dict:
     too: outlets spread beyond the independence gap corroborate each
     other, outlets inside it are one story and get their own bucket.
     """
+    # Which articles are one story. Grouping on the first twelve words
+    # of the headline only ever matched a syndicated copy: two
+    # newsrooms write two headlines, so every real burst arrived here
+    # as a pile of single-source items and the two buckets above it
+    # stayed empty. The product already decides this properly, in the
+    # story clusters the verification desk and the reader digest both
+    # read, so this reads them too and keeps the headline key only for
+    # articles no cluster has reached yet.
+    reach = story_reach(db, articles)
+
     def key_of(article: Article) -> str:
+        cluster = (reach.get(article.id) or {}).get("cluster_id")
+        if cluster is not None:
+            return f"cluster:{cluster}"
         return " ".join((article.title or "").lower().split()[:12])
 
     by_title: dict[str, list[Article]] = {}
     for article in articles:
         by_title.setdefault(key_of(article), []).append(article)
 
-    gap = datetime.timedelta(minutes=INDEPENDENT_GAP_MINUTES)
-
-    def independently_carried(group: list[Article]) -> bool:
-        """True when some outlet carried it a clear gap after another."""
-        moments = sorted(
-            (
-                (article.published_at or article.fetched_at or article.ingested_at,
-                 article.source_id)
-                for article in group
-            ),
-            key=lambda pair: pair[0] or datetime.datetime.min,
-        )
-        dated = [pair for pair in moments if pair[0]]
-        if len(dated) < 2:
-            return False
-        for (earlier, first_source), (later, second_source) in zip(dated, dated[1:]):
-            if later - earlier > gap and first_source != second_source:
-                return True
-        return False
-
+    # The timing test lives in verification.py; this held a third
+    # copy of it.
     verified = []
     one_story = []
     single_source = []
