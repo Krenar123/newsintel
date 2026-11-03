@@ -1896,6 +1896,7 @@ export function App() {
     setWatchlistAlertStatus("Creating watchlist alert...");
     setWatchlistAlertStatus(await clientRisk.createWatchlistAlert(
       queryClient, item, currentUser?.email || "admin@newsintel.local",
+      activeClientId,
     ));
   }
 
@@ -1905,6 +1906,8 @@ export function App() {
       keywords: [topic.watchlist_item.value || topic.watchlist_item.label],
       match_all: false,
       watchlist_item_id: topic.watchlist_item.id,
+      // The account this is for, so it reaches them whoever set it up.
+      ...(activeClientId !== undefined ? { client_id: activeClientId } : {}),
     };
     const alertConfig = alertMode === "multi_source"
       ? { alert_type: "story_spread", criteria: { ...baseCriteria, min_sources: 2 } }

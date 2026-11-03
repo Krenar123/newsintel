@@ -7411,10 +7411,38 @@ def generate_incident_report(
             f"{date_to.strftime('%Y-%m-%d')}"
         ),
     )
+def _alert_owner_client_id(alert: Alert) -> Optional[int]:
+    """The client an alert was set up for, when it was set up for one."""
+    value = (alert.criteria or {}).get("client_id")
+    return value if isinstance(value, int) else None
+
+
+def _alert_belongs_to_user(alert: Alert, user: User) -> bool:
+    """Whether this alert is the caller's to see.
+
+    An alert is owned by the email that created it, and staff create
+    them for clients from inside the client's own workspace. Keyed on
+    email alone, an operator could set up watchlist alerts for an
+    account, see them in their own list, and the client would open
+    Alerts and find nothing -- monitored, and not told.
+    """
+    if alert.user_email and user.email.lower() == alert.user_email.lower():
+        return True
+    return (
+        user.client_id is not None
+        and _alert_owner_client_id(alert) == user.client_id
+    )
+
+
 def _alert_response(alert: Alert) -> dict:
     return {
         "id": alert.id,
         "name": alert.name,
+        # Who set it up and who it is for. Neither was reported, so a
+        # client could not tell their own alert from one an operator
+        # had configured on their behalf.
+        "user_email": alert.user_email,
+        "client_id": _alert_owner_client_id(alert),
         "alert_type": alert.alert_type.value,
         "channel": alert.channel.value,
         "criteria": alert.criteria,
@@ -7578,8 +7606,14 @@ def list_alerts(
     """List all alerts, optionally filtered by user."""
     query = db.query(Alert)
     if user.role == UserRole.CLIENT:
-        query = query.filter(Alert.user_email == user.email)
-    elif user_email:
+        # Their own, plus the ones set up for their account by whoever
+        # was operating the workspace.
+        alerts = [
+            alert for alert in query.all()
+            if _alert_belongs_to_user(alert, user)
+        ]
+        return [_alert_response(alert) for alert in alerts]
+    if user_email:
         query = query.filter(Alert.user_email == user_email)
 
     alerts = query.all()
@@ -7645,18 +7679,28 @@ def get_unread_notifications(
 ):
     """Get unread in-app notifications for a user."""
     _authorize_alert_email(user, user_email)
-    notifications = (
-        db.query(AlertNotification)
-        .join(Alert)
+    rows = (
+        db.query(AlertNotification, Alert)
+        .join(Alert, Alert.id == AlertNotification.alert_id)
         .filter(
-            Alert.user_email == user_email,
             AlertNotification.channel == AlertChannel.IN_APP,
             AlertNotification.is_read == False,
         )
         .order_by(AlertNotification.sent_at.desc())
-        .limit(limit)
         .all()
     )
+    # Delivered on the same rule the listing uses. Filtered on the
+    # creating email alone, every notification from an alert an
+    # operator set up for a client arrived in the operator's inbox
+    # and never in the client's.
+    notifications = [
+        notification for notification, alert in rows
+        if (alert.user_email or "").lower() == user_email.lower()
+        or (
+            user.role == UserRole.CLIENT
+            and _alert_belongs_to_user(alert, user)
+        )
+    ][:limit]
     return [
         {
             "id": n.id,
