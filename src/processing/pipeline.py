@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 import structlog
 
+from config import settings
 from src.clock import utc_now
 from src.models.database import (
     Article, Summary, Entity, EntityMention, ArticleCategory,
@@ -55,6 +56,7 @@ class ProcessingPipeline:
         languages: list[str] = None,
     ):
         self.session = session
+        self.enable_ai = enable_ai
         self.summarizer = Summarizer(enable_ai=enable_ai, api_key=api_key)
         self.categorizer = Categorizer(
             model_path=model_path / "categorizer.pkl" if model_path else None
@@ -223,6 +225,38 @@ class ProcessingPipeline:
 
         return stats
 
+    def wants_ai_summary(self, article: Article) -> bool:
+        """Whether this article is new enough to be worth summarising.
+
+        The written summary is for coverage a client might actually
+        read. History is ingested to be searched, and search runs on
+        the stored text, the entities and the clusters -- none of
+        which cost anything. Without this line a backfill would walk
+        through the same pipeline and buy a summary for every article
+        of the last several years.
+        """
+        if not self.enable_ai:
+            return False
+        cutoff = (settings.ai_summaries_from or "").strip()
+        if not cutoff:
+            return True
+        try:
+            boundary = datetime.datetime.fromisoformat(cutoff)
+        except ValueError:
+            logger.warning("ai_summaries_from_unparseable", value=cutoff)
+            return False
+        if boundary.tzinfo is not None:
+            # Stored timestamps are naive UTC (see src/clock.py), and
+            # comparing them against an aware value raises rather than
+            # being wrong quietly. Read an offset as UTC.
+            boundary = boundary.astimezone(datetime.UTC).replace(tzinfo=None)
+        published = article.published_at or article.fetched_at or article.ingested_at
+        if published is None:
+            # No date to judge by. Treat it as history rather than
+            # spend on it; the extractive summary still gets written.
+            return False
+        return published >= boundary
+
     def _process_single(
         self, article: Article, translate_to: Optional[str] = None
     ):
@@ -231,13 +265,15 @@ class ProcessingPipeline:
         if not text:
             return
 
-        # 1. Extractive summary (free)
+        # 1. Summary. Extractive is free and always available; new
+        #    articles additionally get the written one.
         summary_result = self.summarizer.summarize(
             text=text,
             language=article.language,
             sentence_count=3,
             article_title=article.title,
             translate_to=translate_to,
+            prefer_ai=self.wants_ai_summary(article),
         )
 
         summary = Summary(
