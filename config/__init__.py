@@ -30,6 +30,14 @@ class Settings(BaseSettings):
     # Effort for the per-article summaries. Summarising is not a
     # reasoning problem and thinking tokens bill as output.
     ai_bulk_effort: str = "low"
+    # The line between "new" and "history". Articles published before
+    # this date get the free extractive summary and never cost
+    # anything; articles from it onward get the written one. Empty
+    # means every article qualifies, which is what you do NOT want
+    # with an archive in the same database -- a 2020 backfill would
+    # walk through the pipeline and be summarised a million times.
+    # Set it to the day you switch AI summaries on.
+    ai_summaries_from: str = ""
     # What the backfill estimator assumes, so a cost figure can be
     # checked and corrected rather than argued about. Macedonian
     # Cyrillic runs denser than English; confirm with count_tokens.
