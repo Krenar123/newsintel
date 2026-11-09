@@ -59,7 +59,7 @@
   /* Data series, in fixed order. Earthy and print-derived so a chart
      sits inside the page rather than on top of it. Assigned by what a
      series IS, never by its rank -- filtering must not repaint. */
-  --series-1: #15714f;
+  --series-1: #17714f;
   --series-2: #c2703a;
   --series-3: #2c5876;
   --series-4: #8c8f45;
@@ -3814,4 +3814,28 @@ strong {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* A legend built in HTML rather than by the chart library: small
+   squares, tight spacing, and text in ink rather than in the series
+   colour, which is hard to read at 12px. */
+.chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.chart-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
 }
