@@ -2,26 +2,90 @@
   color-scheme: light;
   --font-sans: "Aptos", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: "Aptos Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --ink: #20221f;
-  --muted: #626760;
-  --subtle: #7b8179;
-  --line: #d9ddd7;
+  /* ------------------------------------------------------------------
+     The palette is warm paper, near-black ink and one deep evergreen.
+     It is built for a product whose job is to say how far a claim
+     stands up, which means colour has to stay scarce: if everything
+     is coloured, "critical" cannot be read as critical. So hue is
+     spent on exactly three things -- the brand, the severity of an
+     item, and telling one data series from another -- and structure
+     is carried by surface, weight and space instead.
+
+     Deliberately not: indigo or violet accents, saturated gradients,
+     glassmorphism. Those read as generic software. This reads like
+     print, which is the business it is in.
+     ------------------------------------------------------------------ */
+
+  /* Evergreen. The signature: deep and slightly blue, institutional
+     rather than mint. 600 is the action colour, 50 the quiet fill. */
+  --green-50: #e9f2ec;
+  --green-100: #d0e6d9;
+  --green-200: #a6cfba;
+  --green-400: #2d8a63;
+  --green-500: #17714f;
+  --green-600: #0f5b3f;
+  --green-700: #0b4731;
+  --green-900: #072e20;
+
+  /* Warm neutrals. The canvas is a shade deeper than it was so that a
+     white panel lifts off it instead of dissolving into it. */
+  --ink: #1c1f1b;
+  --muted: #5b615a;
+  --subtle: #7d837b;
+  --line: #dcded6;
+  --line-strong: #c3c7bc;
   --panel: #ffffff;
-  --canvas: #f5f5f1;
-  --sidebar: #20221f;
-  --sidebar-2: #2b2e2a;
-  --teal: #167a5b;
-  --teal-soft: #e6f2ec;
-  --coral: #b44f48;
-  --gold: #a56f18;
-  --green: #277552;
-  --blue: #436579;
-  --violet: #6a5f74;
-  --paper: #fafaf7;
-  --warm: #f0eee7;
-  --focus: #1f8f69;
-  --shadow: 0 10px 28px rgba(32, 34, 31, 0.07);
-  --shadow-soft: 0 4px 14px rgba(32, 34, 31, 0.055);
+  --sunken: #f7f7f3;
+  --canvas: #eeede7;
+  --sidebar: #191c18;
+  --sidebar-2: #242823;
+  --sidebar-line: rgba(255, 255, 255, 0.09);
+
+  /* Severity. Reserved: these never decorate anything, they only ever
+     report how much trouble an item is in. */
+  --critical-50: #fbeae7;
+  --critical-600: #b03a30;
+  --critical-900: #5e1c16;
+  --warn-50: #faf0dc;
+  --warn-600: #96640f;
+  --warn-900: #4e3406;
+  --ok-50: #e7f2ea;
+  --ok-600: #1b6b43;
+  --ok-900: #0c3a22;
+  --info-50: #e8eff5;
+  --info-600: #2c5876;
+  --info-900: #15293a;
+
+  /* Data series, in fixed order. Earthy and print-derived so a chart
+     sits inside the page rather than on top of it. Assigned by what a
+     series IS, never by its rank -- filtering must not repaint. */
+  --series-1: #15714f;
+  --series-2: #c2703a;
+  --series-3: #2c5876;
+  --series-4: #8c8f45;
+  --series-5: #a34a52;
+  --series-6: #4e7e8c;
+
+  /* Elevation, in two layers so the shadow reads as depth rather than
+     as a grey smudge under the box. */
+  --shadow-sm: 0 1px 2px rgba(28, 31, 27, 0.05), 0 1px 1px rgba(28, 31, 27, 0.04);
+  --shadow: 0 2px 4px rgba(28, 31, 27, 0.05), 0 6px 16px rgba(28, 31, 27, 0.06);
+  --shadow-lg: 0 4px 8px rgba(28, 31, 27, 0.05), 0 16px 32px rgba(28, 31, 27, 0.08);
+
+  /* The names the rest of the stylesheet already uses, pointed at the
+     ramp above. Keeping them means one block decides the palette
+     instead of three thousand lines of hex. */
+  --teal: var(--green-600);
+  --teal-soft: var(--green-50);
+  --coral: var(--critical-600);
+  --gold: var(--warn-600);
+  --green: var(--green-500);
+  --blue: var(--info-600);
+  --violet: #6b6a58;
+  --paper: #fbfbf8;
+  --warm: var(--sunken);
+  --focus: var(--green-400);
+  --shadow-soft: var(--shadow-sm);
 }
 
 * {
@@ -100,7 +164,12 @@ strong {
   background: var(--sidebar);
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: 22px;
+  /* On a short window the nav is taller than the viewport and the
+     sign-out button underneath it simply could not be reached. */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3f38 transparent;
 }
 
 .brand {
@@ -110,14 +179,15 @@ strong {
 }
 
 .brand-mark {
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
-  color: #155b45;
-  background: #e8f3ed;
+  border-radius: 9px;
+  color: var(--green-50);
+  background: var(--green-600);
   font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .brand h1,
@@ -145,7 +215,7 @@ strong {
 }
 
 .nav-item {
-  height: 44px;
+  height: 40px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -158,11 +228,36 @@ strong {
   cursor: pointer;
 }
 
-.nav-item:hover,
+.nav-item:hover {
+  color: #ffffff;
+  background: var(--sidebar-2);
+}
+
 .nav-item.is-active {
   color: #ffffff;
-  background: #30332f;
-  box-shadow: inset 3px 0 0 #46a881;
+  background: var(--sidebar-2);
+  box-shadow: inset 3px 0 0 var(--green-400);
+  font-weight: 600;
+}
+
+/* Section headings in the sidebar. Ten flat rows gave an operator no
+   map of the product; four short groups do. */
+.nav-group {
+  display: grid;
+  gap: 4px;
+}
+
+.nav-group + .nav-group {
+  margin-top: 14px;
+}
+
+.nav-group-label {
+  margin: 0 0 2px 14px;
+  color: #8b918a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .api-card {
@@ -711,26 +806,25 @@ strong {
 .panel {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: var(--shadow);
+  border-radius: 10px;
+  box-shadow: var(--shadow-sm);
+}
+
+.panel {
+  transition: box-shadow 120ms ease, border-color 120ms ease;
 }
 
 .metric {
-  padding: 18px;
-  min-height: 126px;
+  padding: 16px 18px;
+  min-height: 112px;
   position: relative;
   overflow: hidden;
 }
 
-.metric::after {
-  content: "";
-  position: absolute;
-  inset: auto 18px 0 18px;
-  height: 3px;
-  border-radius: 999px 999px 0 0;
-  background: var(--teal);
-  opacity: 0.68;
-}
+/* The tile used to end in a green bar on every card, the same width
+   and the same colour whether the number was 2 or 200. It said
+   nothing, and four of them in a row made the most-looked-at part of
+   the page into decoration. The number carries the tile now. */
 
 .metric-top {
   display: flex;
@@ -738,6 +832,10 @@ strong {
   align-items: flex-start;
   gap: 8px;
   color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .metric-top p {
@@ -751,8 +849,12 @@ strong {
 
 .metric strong {
   display: block;
-  margin-top: 12px;
-  font-size: 34px;
+  margin-top: 10px;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: var(--ink);
 }
 
 .metric strong,
@@ -770,9 +872,21 @@ strong {
   font-size: 13px;
 }
 
+/* One tile per row may be the one that matters. It earns the colour
+   by being the thing the page is about, not by sitting fourth. */
 .metric.accent {
-  color: #184d3c;
-  background: var(--teal-soft);
+  color: var(--green-900);
+  background: var(--green-50);
+  border-color: var(--green-200);
+}
+
+.metric.accent .metric-top,
+.metric.accent span {
+  color: var(--green-700);
+}
+
+.metric.accent strong {
+  color: var(--green-900);
 }
 
 .dashboard-grid {
@@ -1012,35 +1126,53 @@ strong {
 .pill {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  color: #244149;
-  background: #edf4f6;
+  min-height: 22px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--sunken);
+  border: 1px solid var(--line);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
+/* Something is wrong and the reader should look: a risk flag, a
+   failed run, an item needing legal review. Tinted, so it reads as
+   a warning rather than an alarm. */
 .pill.coral,
 .pill.negative {
-  color: #5f241f;
-  background: #f9e6e3;
+  color: var(--critical-900);
+  background: var(--critical-50);
+  border-color: #eec4bd;
+}
+
+/* The one filled pill in the product, kept for severity alone so
+   nothing else can be mistaken for it. */
+.pill.danger {
+  color: #ffffff;
+  background: var(--critical-600);
+  border-color: var(--critical-600);
 }
 
 .pill.gold {
-  color: #594016;
-  background: #f7ecd9;
+  color: var(--warn-900);
+  background: var(--warn-50);
+  border-color: #e8d4a6;
 }
 
 .pill.green,
 .pill.positive {
-  color: #1e5136;
-  background: #e5f4ec;
+  color: var(--ok-900);
+  background: var(--ok-50);
+  border-color: var(--green-200);
 }
 
 .pill.neutral {
-  color: #344054;
-  background: #eef2f5;
+  color: var(--info-900);
+  background: var(--info-50);
+  border-color: #cfdce6;
 }
 
 .compact {

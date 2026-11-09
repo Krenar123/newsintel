@@ -16,7 +16,7 @@ import type {
   SourceStat,
   Trend,
 } from "./api";
-import { Pill, dateLabel } from "./ui";
+import { Pill, dateLabel, severityTone } from "./ui";
 
 export function ArticleCard({ article, onInspect }: { article: Article; onInspect?: (article: Article) => void }) {
   const summary = article.summaries?.[0]?.text || "No summary available yet.";
@@ -36,8 +36,9 @@ export function ArticleCard({ article, onInspect }: { article: Article; onInspec
       </a>
       <p>{summary}</p>
       <div className="tag-row">
+        {/* A category is what the article is about, not a warning. */}
         {article.categories.slice(0, 3).map((category) => (
-          <Pill key={`${article.id}-${category.category}`} tone="coral">
+          <Pill key={`${article.id}-${category.category}`} tone="neutral">
             {category.category}
           </Pill>
         ))}
@@ -203,7 +204,7 @@ export function RiskCard({
   onSaveCase?: (watchlistItemId: number) => void;
   onCreateAlert?: (watchlistItemId: number) => void;
 }) {
-  const tone = item.severity === "critical" || item.severity === "high" ? "coral" : "gold";
+  const tone = severityTone(item.severity);
   return (
     <article className="alert-card">
       <div className="card-meta">

@@ -207,6 +207,42 @@ const views: Array<{ id: View; label: string; icon: React.ComponentType<{ size?:
   { id: "alerts", label: "Alerts", icon: Bell },
 ];
 
+/** The sidebar in named sections rather than one flat run.
+ *
+ *  An operator saw ten equal rows -- Overview, War Room, Admin,
+ *  Clients, Articles, Entities, Sources, Stories, Trends, Alerts --
+ *  with nothing to say which belonged together or which they wanted
+ *  now. Four short groups turn the list into a map: where the
+ *  coverage is, who it is for, and what keeps it running. */
+const STAFF_SECTIONS: Array<{ label: string; views: View[] }> = [
+  { label: "", views: ["overview"] },
+  { label: "Coverage", views: ["articles", "entities", "stories", "trends"] },
+  { label: "Clients", views: ["clients", "demo", "alerts"] },
+  { label: "Operations", views: ["sources", "admin"] },
+];
+
+/** A client has one workspace and it is theirs, so it leads and is
+ *  not filed under a heading called "Clients". */
+const CLIENT_SECTIONS: Array<{ label: string; views: View[] }> = [
+  { label: "", views: ["clients"] },
+  { label: "Explore", views: ["articles", "entities", "stories", "trends"] },
+  { label: "", views: ["alerts"] },
+];
+
+function navSections(user?: User) {
+  const allowed = new Set(visibleViews(user).map((item) => item.id));
+  const sections = user?.role === "client" ? CLIENT_SECTIONS : STAFF_SECTIONS;
+  return sections
+    .map((section) => ({
+      label: section.label,
+      items: section.views
+        .filter((id) => allowed.has(id))
+        .map((id) => views.find((item) => item.id === id)!)
+        .filter(Boolean),
+    }))
+    .filter((section) => section.items.length);
+}
+
 function visibleViews(user?: User) {
   if (!user) return views;
   if (user.role === "admin") return views;
@@ -606,7 +642,8 @@ function workspaceModeConfig(user: User, client?: Client) {
       title: "Platform Control Room",
       detail: "Source health, scheduler freshness, data quality, clients, backups, and launch readiness.",
       tags: ["Fix queue", "Source validation", "Scheduler", "Backups"],
-      tone: "coral",
+      // These name the parts of the page, they do not report trouble.
+      tone: "neutral",
       nextMove: "Clear P0 fix-queue items, confirm scheduler freshness, then run smoke before a demo.",
       successSignal: "Sources are healthy, backups exist, legal/search quality is visible, and smoke is green.",
       caution: "Do not start a pilot without fresh ingestion, backups, and clean source validation.",
@@ -2434,19 +2471,27 @@ export function App() {
         </div>
 
         <nav className="nav" aria-label="Primary">
-          {navigation.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                className={`nav-item ${view === item.id ? "is-active" : ""}`}
-                key={item.id}
-                onClick={() => setView(item.id)}
-              >
-                <Icon size={18} />
-                <span>{navLabel(item.id, currentUser)}</span>
-              </button>
-            );
-          })}
+          {navSections(currentUser).map((section, index) => (
+            <div className="nav-group" key={section.label || `group-${index}`}>
+              {section.label ? (
+                <p className="nav-group-label">{section.label}</p>
+              ) : null}
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    className={`nav-item ${view === item.id ? "is-active" : ""}`}
+                    key={item.id}
+                    onClick={() => setView(item.id)}
+                    aria-current={view === item.id ? "page" : undefined}
+                  >
+                    <Icon size={18} />
+                    <span>{navLabel(item.id, currentUser)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="api-card">

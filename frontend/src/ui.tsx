@@ -22,6 +22,20 @@ export function Pill({ children, tone = "default" }: { children: ReactNode; tone
   return <span className={`pill ${tone}`}>{children}</span>;
 }
 
+/** How much trouble an item is in, in one colour.
+ *
+ *  Critical gets the only filled pill in the product so it cannot be
+ *  confused with anything else; high is tinted but still red; below
+ *  that is amber, and a quiet item is green. Four call sites each
+ *  spelled a version of this out, and they had drifted -- the same
+ *  "critical" was filled on one card and tinted on another. */
+export function severityTone(severity?: string | null): string {
+  if (severity === "critical") return "danger";
+  if (severity === "high") return "coral";
+  if (severity === "medium" || severity === "low") return "gold";
+  return "green";
+}
+
 /** How confirmed a claim is, in one colour.
  *
  *  Green means two outlets looked at this separately. A burst --
