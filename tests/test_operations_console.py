@@ -36,6 +36,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from config import settings
+from src.clock import utc_now
 from src.api import main
 from src.api.main import _apply_attack_review, _is_caught_up_source, _review_status
 from src.processing.entities import EntityExtractor
@@ -222,7 +223,11 @@ def console(client):
     """A run with one healthy source, one caught up, one degraded, and
     one the operator switched off weeks ago."""
     session = main.SessionFactory()
-    now = datetime.datetime(2026, 10, 31, 12, 0, 0)
+    # Anchored to the clock, not to the day this was written. Pinned
+    # to a literal date, every window below is measured from "now"
+    # and the fixture simply ages out of it -- these passed when
+    # written and failed nine days later, for no reason in the code.
+    now = utc_now()
     try:
         session.add(User(
             email="ops.user@example.com", name="Operations",

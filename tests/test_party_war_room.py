@@ -26,6 +26,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from config import settings
+from src.clock import utc_now
 from src.api import main
 from src.api.main import _risk_severity, _recommended_action
 from src.intelligence.verification import INDEPENDENT_GAP_MINUTES
@@ -120,7 +121,11 @@ def party(client):
             people[name] = entity
         session.flush()
 
-        now = datetime.datetime(2026, 10, 30, 12, 0, 0)
+        # Anchored to the clock, not to the day this was written. Pinned
+        # to a literal date, every window below is measured from "now"
+        # and the fixture simply ages out of it -- these passed when
+        # written and failed nine days later, for no reason in the code.
+        now = utc_now()
 
         def story(source, title, body, when, index, mentions=(), sentiment=-0.4):
             article = Article(

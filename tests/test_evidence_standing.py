@@ -30,6 +30,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from config import settings
+from src.clock import utc_now
 from src.api import main
 from src.intelligence.drafting import party_briefing_strategy
 from src.intelligence.grounding import (
@@ -61,7 +62,10 @@ from src.models.database import (
 
 PASSWORD = "Str0ng-Passw0rd!"
 
-BASE = datetime.datetime(2026, 11, 3, 9, 0, 0)
+# On the clock, not on the day this was written: the briefing
+# below asks for a thirty-day window measured from now, and a
+# pinned fixture just ages out of it.
+BASE = utc_now()
 
 
 def _article(source_id, minutes):

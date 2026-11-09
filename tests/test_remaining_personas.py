@@ -32,6 +32,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from config import settings
+from src.clock import utc_now
 from src.api import main
 from src.api.main import (
     _client_brief_actions,
@@ -230,7 +231,7 @@ class _FakeArticle:
         self.source = _FakeSource(source_name)
         self.source_id = source_name
         self.url = f"https://news.test/{article_id}"
-        self.published_at = datetime.datetime(2026, 10, 31, 9, 0, 0)
+        self.published_at = utc_now()
         self.fetched_at = None
         self.ingested_at = None
         self.entity_mentions = []
@@ -361,7 +362,11 @@ def workspaces(client):
     """An agency with four accounts moving at different speeds, and a
     due-diligence desk watching one of them as a counterparty."""
     session = main.SessionFactory()
-    now = datetime.datetime(2026, 10, 31, 12, 0, 0)
+    # Anchored to the clock, not to the day this was written. Pinned
+    # to a literal date, every window below is measured from "now"
+    # and the fixture simply ages out of it -- these passed when
+    # written and failed nine days later, for no reason in the code.
+    now = utc_now()
     try:
         sources = {}
         for name, score in (
@@ -731,7 +736,7 @@ class TestTheWindowBeforeThisOneIsCountedInFull:
                 .filter(ClientWatchlistItem.label == "Alkaloid")
                 .first()
             )
-            since = datetime.datetime(2026, 10, 31, 12, 0, 0) - datetime.timedelta(days=7)
+            since = utc_now() - datetime.timedelta(days=7)
             assert _previous_window_count(session, item, since, 7) == 6
         finally:
             session.close()
