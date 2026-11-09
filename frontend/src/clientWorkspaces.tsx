@@ -17,7 +17,7 @@ import type {
   SavedTopicWatch,
 } from "./api";
 import { ArrowRight, BookOpenText, ExternalLink, MessageCircleQuestion, ShieldAlert } from "lucide-react";
-import { Panel, Pill } from "./ui";
+import { Panel, Pill, severityTone } from "./ui";
 
 export type ClientTab = "setup" | "briefs" | "risks" | "cases" | "reports";
 
@@ -1059,7 +1059,7 @@ export function PoliticalFigureWorkspace({
               eyebrow="Priority now"
               title="What needs your attention"
               className={`figure-focus-panel ${seriousRisk ? "is-urgent" : "is-calm"}`}
-              action={<Pill tone={seriousRisk ? "coral" : "green"}>{targetRisk?.severity || "stable"}</Pill>}
+              action={<Pill tone={severityTone(targetRisk?.severity)}>{targetRisk?.severity || "stable"}</Pill>}
             >
               {targetRisk && targetRisk.attack_count > 0 ? (
                 <div className="figure-decision-brief">
@@ -1250,7 +1250,7 @@ export function PoliticalFigureWorkspace({
                 <article className="figure-attack-card" key={item.watchlist_item_id}>
                   <div>
                     <div className="card-meta">
-                      <Pill tone={item.severity === "critical" || item.severity === "high" ? "coral" : "gold"}>{item.severity}</Pill>
+                      <Pill tone={severityTone(item.severity)}>{item.severity}</Pill>
                       <Pill>{item.attack_count} sourced reports</Pill>
                       <Pill>{item.source_count} portals</Pill>
                     </div>
@@ -1416,7 +1416,7 @@ export function ClientPersonaWorkspace({
         eyebrow={config.eyebrow}
         title={config.title}
         className="persona-focus-panel"
-        action={<Pill tone={seriousRisk ? "coral" : "green"}>{topRisk ? topRisk.severity : "stable"}</Pill>}
+        action={<Pill tone={severityTone(topRisk?.severity)}>{topRisk ? topRisk.severity : "stable"}</Pill>}
       >
         <div className="persona-focus-grid">
           <article className="persona-main-card">
@@ -1500,7 +1500,7 @@ export function ClientPersonaWorkspace({
               eyebrow="Client Response Strategy"
               title={prStrategy.publicPosture}
               className="span-2 response-strategy-panel"
-              action={<Pill tone={seriousRisk ? "coral" : topRisk ? "gold" : "green"}>{topRisk?.severity || "stable"}</Pill>}
+              action={<Pill tone={severityTone(topRisk?.severity)}>{topRisk?.severity || "stable"}</Pill>}
             >
               <div className="response-summary-grid">
                 <article>
