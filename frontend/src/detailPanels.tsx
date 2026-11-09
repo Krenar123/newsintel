@@ -19,6 +19,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { GRID, SERIES } from "./chartTheme";
 
 import { API_BASE, api } from "./api";
 import type {
@@ -411,12 +412,12 @@ export function EntityDetailPanel({
           <p className="eyebrow">Mention Timeline</p>
           <ResponsiveContainer width="100%" height={170}>
             <BarChart data={timeline}>
-              <CartesianGrid stroke="#e2e8ef" vertical={false} />
+              <CartesianGrid stroke={GRID} vertical={false} />
               <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
               <YAxis width={30} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
               <Tooltip />
-              <Bar dataKey="mentions" fill="#147c80" radius={[8, 8, 0, 0]} />
-              <Bar dataKey="article_count" fill="#c7912d" radius={[8, 8, 0, 0]} />
+              <Bar dataKey="mentions" fill={SERIES[0]} radius={[4, 4, 0, 0]} maxBarSize={24} />
+              <Bar dataKey="article_count" fill={SERIES[1]} radius={[4, 4, 0, 0]} maxBarSize={24} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -427,11 +428,11 @@ export function EntityDetailPanel({
           <p className="eyebrow">Sentiment Trend</p>
           <ResponsiveContainer width="100%" height={170}>
             <LineChart data={sentiment.timeline}>
-              <CartesianGrid stroke="#e2e8ef" vertical={false} />
+              <CartesianGrid stroke={GRID} vertical={false} />
               <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
               <YAxis width={30} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
               <Tooltip />
-              <Line type="monotone" dataKey="avg_sentiment" stroke="#147c80" strokeWidth={3} dot={false} />
+              <Line type="monotone" dataKey="avg_sentiment" stroke={SERIES[0]} strokeWidth={2} dot={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>

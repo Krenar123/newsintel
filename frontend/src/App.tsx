@@ -113,6 +113,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -120,6 +121,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { GRID, SERIES, SERIES_MUTED, SERIES_PRIMARY, axisProps, tooltipProps } from "./chartTheme";
 import {
   Alert,
   API_BASE,
@@ -263,7 +265,8 @@ function navLabel(view: View, user?: User) {
   return labels[view] ?? views.find((item) => item.id === view)?.label ?? "Workspace";
 }
 
-const COLORS = ["#147c80", "#3f6fa9", "#d46255", "#c7912d", "#3d8b5f", "#6f5aa8"];
+// Charts read the same palette the rest of the product does.
+const COLORS = SERIES;
 
 function params(input: Record<string, string | number | undefined>) {
   const search = new URLSearchParams();
@@ -380,7 +383,7 @@ function CategoryBars({ categories }: { categories: CategoryStat[] }) {
   return (
     <ResponsiveContainer width="100%" height={260}>
       <BarChart data={categories} layout="vertical" margin={{ left: 4, right: 18, top: 4, bottom: 4 }}>
-        <CartesianGrid stroke="#e2e8ef" horizontal={false} />
+        <CartesianGrid stroke={GRID} horizontal={false} />
         <XAxis type="number" hide />
         <YAxis type="category" dataKey="category" width={82} tick={{ fontSize: 12 }} tickLine={false} axisLine={false} />
         <Tooltip />
@@ -630,6 +633,64 @@ function PersonaPanel({ client }: { client?: Client }) {
         <div className="tag-row">
           {config.setupChecklist.map((item) => <Pill key={item}>{item}</Pill>)}
         </div>
+      </div>
+    </Panel>
+  );
+}
+
+
+/** Who is being talked about, and whether that is new.
+ *
+ *  The trends page was a grid of cards with a number in a box, which
+ *  is the one screen in this product that should be read at a glance
+ *  and was the slowest. The data is mentions now against mentions in
+ *  the period before, per entity -- a before-and-after per item, not
+ *  a time series -- so the right form is magnitude with the earlier
+ *  figure marked on it, rather than a line through points that do
+ *  not exist.
+ *
+ *  One hue: length does the comparing. The previous period is a
+ *  muted bar behind the current one, so "new" reads as a bar with
+ *  nothing behind it and "steady" as two bars the same length. */
+function TrendMovementChart({ trends }: { trends: Trend[] }) {
+  const data = [...trends]
+    .sort((left, right) => right.recent_mentions - left.recent_mentions)
+    .slice(0, 10)
+    .map((trend) => ({
+      name: trend.name.length > 26 ? `${trend.name.slice(0, 25)}\u2026` : trend.name,
+      now: trend.recent_mentions,
+      before: trend.previous_mentions,
+    }));
+
+  if (data.length < 2) return null;
+
+  return (
+    <Panel
+      eyebrow="Momentum"
+      title="Mentions this period against the one before"
+      className="span-2"
+    >
+      <div style={{ height: Math.max(220, data.length * 38 + 48) }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} layout="vertical" barGap={2}
+                    margin={{ top: 4, right: 36, bottom: 4, left: 8 }}>
+            <CartesianGrid stroke={GRID} vertical horizontal={false} />
+            <XAxis type="number" allowDecimals={false} {...axisProps} />
+            <YAxis type="category" dataKey="name" width={150} {...axisProps} />
+            <Tooltip {...tooltipProps} />
+            <Bar dataKey="before" name="Previous period" fill={SERIES_MUTED}
+                 radius={[0, 3, 3, 0]} maxBarSize={9} />
+            <Bar dataKey="now" name="This period" fill={SERIES_PRIMARY}
+                 radius={[0, 3, 3, 0]} maxBarSize={14}>
+              <LabelList dataKey="now" position="right"
+                         style={{ fill: "#5b615a", fontSize: 12 }} />
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="chart-key">
+        <span><i style={{ background: SERIES_PRIMARY }} />This period</span>
+        <span><i style={{ background: SERIES_MUTED }} />Period before</span>
       </div>
     </Panel>
   );
@@ -2770,12 +2831,12 @@ export function App() {
               >
                 <ResponsiveContainer width="100%" height={260}>
                   <LineChart data={timelineData}>
-                    <CartesianGrid stroke="#e2e8ef" vertical={false} />
+                    <CartesianGrid stroke={GRID} vertical={false} />
                     <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                     <YAxis width={34} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                     <Tooltip />
-                    <Line type="monotone" dataKey="article_count" stroke="#147c80" strokeWidth={3} dot />
-                    <Line type="monotone" dataKey="source_count" stroke="#d46255" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="article_count" stroke={SERIES[0]} strokeWidth={2} dot />
+                    <Line type="monotone" dataKey="source_count" stroke={SERIES[1]} strokeWidth={2} dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </Panel>
@@ -3702,12 +3763,12 @@ export function App() {
                       <p className="eyebrow">Coverage Timeline</p>
                       <ResponsiveContainer width="100%" height={190}>
                         <BarChart data={topicBriefingData.timeline}>
-                          <CartesianGrid stroke="#e2e8ef" vertical={false} />
+                          <CartesianGrid stroke={GRID} vertical={false} />
                           <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                           <YAxis width={30} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                           <Tooltip />
-                          <Bar dataKey="article_count" fill="#147c80" radius={[8, 8, 0, 0]} />
-                          <Bar dataKey="source_count" fill="#c7912d" radius={[8, 8, 0, 0]} />
+                          <Bar dataKey="article_count" fill={SERIES[0]} radius={[4, 4, 0, 0]} maxBarSize={24} />
+                          <Bar dataKey="source_count" fill={SERIES[1]} radius={[4, 4, 0, 0]} maxBarSize={24} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
@@ -3870,6 +3931,7 @@ export function App() {
 
         {view === "trends" ? (
           <section className="view">
+            <TrendMovementChart trends={trendData} />
             <div className="trend-grid">
               {trendData.map((trend) => (
                 <TrendCard trend={trend} key={trend.entity_id} />
