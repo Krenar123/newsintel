@@ -25,6 +25,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from config import settings
+from src.clock import utc_now
 from src.api import main
 from src.api.main import _client_chat_answer, _client_chat_mode
 from src.search.normalization import search_blob
@@ -104,7 +105,9 @@ def account(client):
             session.add(source)
             sources.append(source)
         session.flush()
-        now = datetime.datetime(2026, 10, 30, 12, 0, 0)
+        # On the clock: the chat asks for a window measured from
+        # now, so a pinned fixture ages out of it.
+        now = utc_now()
         for index in range(6):
             title = f"Opponent accused Ilir Besnik of corruption ({index})"
             body = "An opponent accused Ilir Besnik of corruption in the tender."

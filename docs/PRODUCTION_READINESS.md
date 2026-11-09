@@ -28,6 +28,23 @@ $env:APP_ENV="production"
 
 Expected local warnings are SQLite, default/admin password, or incomplete SMTP. Production should have zero errors and ideally zero warnings.
 
+## Checking PostgreSQL Behaves Like Development
+
+The search predicate takes a different branch on each database, so the
+production branch needs a server to be exercised at all. Point the
+suite at one and the dialect comparison runs instead of skipping:
+
+```bash
+NEWSINTEL_TEST_POSTGRES="postgresql+psycopg2://user@127.0.0.1:5432/newsintel_test" \
+  venv/bin/python -m pytest tests/test_dialect_parity.py -q
+```
+
+Without the variable those tests skip, which is why the PostgreSQL
+branch went unexercised long enough to stop matching anything: the
+`simple` text-search configuration does no stemming, so a watchlist
+term matched its inflected forms on SQLite and nothing at all on
+PostgreSQL. Run this before a deployment, not after.
+
 ## PostgreSQL Pilot Setup
 
 Docker Compose can start the local development API, database, and ingestion worker:

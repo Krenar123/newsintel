@@ -23,6 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from config import settings
+from src.clock import utc_now
 from src.api import main
 from src.processing.alerts import Alert, AlertChannel, AlertNotification, AlertType
 from src.search.normalization import search_blob
@@ -92,7 +93,11 @@ def accounts(client):
     """A party and the agency working for its opponent, each with a
     watchlist, a case file and a saved strategy worth stealing."""
     session = main.SessionFactory()
-    now = datetime.datetime(2026, 11, 3, 12, 0, 0)
+    # Anchored to the clock, not to the day this was written. Pinned
+    # to a literal date, every window below is measured from "now"
+    # and the fixture simply ages out of it -- these passed when
+    # written and failed nine days later, for no reason in the code.
+    now = utc_now()
     try:
         session.add(User(
             email="staff.iso@example.com", name="Staff",
