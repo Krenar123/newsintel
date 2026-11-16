@@ -22,7 +22,7 @@ import {
   mergeLexiconAliases,
   reviewEntity,
 } from "./entityActions";
-import { Metric, Panel, Pill } from "./ui";
+import { Metric, Panel, Pill, Recommendations } from "./ui";
 
 export function AdminEntityReview({
   entityQualityData,
@@ -213,11 +213,7 @@ export function AdminEntityReview({
                       <Metric label="Missing" value={entityLexiconData.missing_count} caption="curated not found" icon={Bell} />
                       <Metric label="Uncovered" value={entityLexiconData.uncovered_count} caption="DB not curated" icon={CircleDot} />
                     </div>
-                    <div className="tag-row">
-                      {entityLexiconData.recommendations.map((item) => (
-                        <Pill tone="gold" key={item}>{item}</Pill>
-                      ))}
-                    </div>
+                    <Recommendations items={entityLexiconData.recommendations} />
                     <div className="drawer-section">
                       <p className="eyebrow">High-Mention Entities Not In Lexicon</p>
                       <div className="source-list">

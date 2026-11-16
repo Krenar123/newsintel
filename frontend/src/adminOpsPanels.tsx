@@ -27,7 +27,7 @@ import type {
 } from "./api";
 import { reviewEntity } from "./entityActions";
 import { bulkExcludeQualityArticles, reviewArticleQuality } from "./qualityActions";
-import { Metric, Panel, Pill, dateLabel } from "./ui";
+import { Metric, Panel, Pill, Recommendations, dateLabel } from "./ui";
 
 export function AdminLaunchChecklist({ launchChecklistData }: { launchChecklistData?: LaunchChecklist }) {
   return (
@@ -225,10 +225,7 @@ export function AdminSearchQuality({
             ))}
           </div>
           <div className="drawer-section">
-            <p className="eyebrow">Operator Notes</p>
-            {searchQualityData.recommendations.map((item) => (
-              <p className="muted" key={item}>{item}</p>
-            ))}
+            <Recommendations items={searchQualityData.recommendations} label="Operator notes" />
             <code>{searchQualityData.backfill_command}</code>
           </div>
         </div>
@@ -326,7 +323,7 @@ export function AdminArticleAudit({ articleQualityData }: { articleQualityData?:
       action={
         <div className="tag-row">
           <Pill tone={articleQualityData?.issue_count ? "gold" : "green"}>
-            {articleQualityData?.issue_count ?? 0} flagged
+            {articleQualityData?.issue_count ?? 0}{articleQualityData?.issue_count_capped ? "+" : ""} flagged
           </Pill>
           <button className="text-button" type="button" onClick={() => bulkExclude()}>
             Exclude Flagged
@@ -395,57 +392,75 @@ export function AdminArticleAudit({ articleQualityData }: { articleQualityData?:
   );
 }
 
+/** What each kind of queue item is, in the operator's words.
+ *
+ *  The order is the order the tiles appear in; an area with nothing
+ *  waiting gets no tile, so the row is always a breakdown of the
+ *  badge beside the title rather than a fixed set of mostly-zeroes. */
+const FIX_QUEUE_AREAS: { area: string; icon: typeof Globe2; caption: string }[] = [
+  { area: "source_health", icon: Globe2, caption: "sources needing attention after the latest run" },
+  { area: "article_quality", icon: FileText, caption: "article quality items to approve or exclude" },
+  { area: "entity_quality", icon: UsersRound, caption: "suspicious entities to hide, merge, or approve" },
+  { area: "source_config", icon: Gauge, caption: "source configs with issues to correct" },
+  { area: "attack_review", icon: ShieldCheck, caption: "flagged attack claims to confirm or dismiss" },
+];
+
 export function PostIngestionCleanupPanel({
   opsFixQueue,
-  articleQuality,
-  entityQuality,
-  sourceHealth,
   onSourceDrilldown,
 }: {
   opsFixQueue?: OpsFixQueue;
-  articleQuality?: ArticleQualityAudit;
-  entityQuality?: EntityQualityReport;
-  sourceHealth?: IngestionSourceHealth;
   onSourceDrilldown: (sourceName: string) => void;
 }) {
   const queryClient = useQueryClient();
+  // Approve, Exclude and Hide each return a sentence saying what they
+  // did, and every button here threw it away. Excluding an article
+  // takes it out of the clusters, the risk scoring and the client
+  // packs; the operator's only sign that any of it happened was the
+  // row disappearing, which looks the same as a list refreshing.
+  const [status, setStatus] = useState("");
   const total = opsFixQueue?.summary.total ?? 0;
-  const articleIssues = articleQuality?.issue_count ?? 0;
-  const entityIssues = entityQuality?.suspicious_count ?? 0;
-  const sourceIssues = sourceHealth?.summary?.attention_count ?? 0;
-  const tone = total || articleIssues || entityIssues || sourceIssues ? "gold" : "green";
+  // Every number on this panel now comes off the queue the panel is
+  // showing. The three tiles used to be fetched separately, and one of
+  // those queries asked only about scraped articles while the queue
+  // counts every ingestion method: an operator saw "0 article quality
+  // items to approve or exclude" sitting directly above twenty-five of
+  // them, each with its own Approve and Exclude button. The two other
+  // tiles covered three of the queue's five kinds of work, so thirty-six
+  // of sixty-one items were in no tile at all.
+  const byArea = opsFixQueue?.summary.by_area ?? {};
+  const areas = FIX_QUEUE_AREAS.filter(({ area }) => (byArea[area] ?? 0) > 0);
+  const tone = total ? "gold" : "green";
   return (
     <Panel
       eyebrow="Post-Ingestion Cleanup"
       title="Operator Queue"
       className="span-2"
-      action={<Pill tone={tone}>{total} queued</Pill>}
+      action={<Pill tone={tone}>{total}{opsFixQueue?.summary.total_capped ? "+" : ""} queued</Pill>}
     >
       <div className="stack">
-        <div className="brief-grid">
-          <article className="brief-item">
-            <Globe2 size={20} />
-            <strong>{sourceIssues}</strong>
-            <p>sources needing attention after the latest run</p>
-          </article>
-          <article className="brief-item">
-            <FileText size={20} />
-            <strong>{articleIssues}</strong>
-            <p>article quality items to approve or exclude</p>
-          </article>
-          <article className="brief-item">
-            <UsersRound size={20} />
-            <strong>{entityIssues}</strong>
-            <p>suspicious entities to hide, merge, or approve</p>
-          </article>
-        </div>
-        {articleIssues ? (
-          <div className="tag-row">
-            <button className="text-button" type="button" onClick={() => bulkExcludeQualityArticles(queryClient)}>
-              Bulk Exclude Flagged Articles
-            </button>
+        {areas.length ? (
+          <div className="brief-grid">
+            {areas.map(({ area, icon: Icon, caption }) => (
+              <article className="brief-item" key={area}>
+                <Icon size={20} />
+                <strong>{byArea[area]}</strong>
+                <p>{caption}</p>
+              </article>
+            ))}
           </div>
         ) : null}
+        {/* There was a second "Bulk Exclude Flagged Articles" here. It
+            swept `method=scrape&limit=12` -- the scope the Stored
+            Article Audit's own badge is counted over -- while this
+            panel's queue counts every ingestion method, so the button
+            sat under a tile reading 25 and excluded a different set,
+            often none of them. It also threw away what it was told:
+            the audit panel reports "Excluded N flagged articles", this
+            copy discarded the result and the list simply got shorter.
+            One bulk sweep, in the panel whose badge shares its scope.
+            A prioritised queue is for deciding item by item, and every
+            row below still has its own Approve and Exclude. */}
         <div className="source-list">
           {opsFixQueue?.items.length ? opsFixQueue.items.slice(0, 10).map((item, index) => (
             <article className="source-card" key={`cleanup-${item.area}-${item.article_id || item.entity_id || item.source_stat_id || index}`}>
@@ -470,16 +485,28 @@ export function PostIngestionCleanupPanel({
                   ) : null}
                   {item.area === "article_quality" && item.article_id ? (
                     <>
-                      <button className="text-button" type="button" onClick={() => reviewArticleQuality(queryClient, item.article_id!, "approved")}>
+                      <button
+                        className="text-button"
+                        type="button"
+                        onClick={async () => setStatus(await reviewArticleQuality(queryClient, item.article_id!, "approved"))}
+                      >
                         Approve
                       </button>
-                      <button className="text-button" type="button" onClick={() => reviewArticleQuality(queryClient, item.article_id!, "excluded")}>
+                      <button
+                        className="text-button"
+                        type="button"
+                        onClick={async () => setStatus(await reviewArticleQuality(queryClient, item.article_id!, "excluded"))}
+                      >
                         Exclude
                       </button>
                     </>
                   ) : null}
                   {item.area === "entity_quality" && item.entity_id ? (
-                    <button className="text-button" type="button" onClick={() => reviewEntity(queryClient, item.entity_id!, "hidden")}>
+                    <button
+                      className="text-button"
+                      type="button"
+                      onClick={async () => setStatus(await reviewEntity(queryClient, item.entity_id!, "hidden"))}
+                    >
                       Hide
                     </button>
                   ) : null}
@@ -490,6 +517,7 @@ export function PostIngestionCleanupPanel({
             <div className="empty-state">No cleanup work after the latest ingestion run.</div>
           )}
         </div>
+        {status ? <p className="muted" role="status">{status}</p> : null}
       </div>
     </Panel>
   );

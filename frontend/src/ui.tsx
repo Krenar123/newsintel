@@ -58,6 +58,36 @@ export function Pill({ children, tone = "default" }: { children: ReactNode; tone
   return <span className={`pill ${tone}`}>{children}</span>;
 }
 
+/** What an operator should do about what they are looking at.
+ *
+ *  Every endpoint that judges something -- source health, search
+ *  quality, legal freshness, the live pipeline -- returns the same
+ *  `recommendations` field, and the interface rendered it two ways.
+ *  Four panels made each sentence an amber pill, sitting in the same
+ *  row as the buttons, so advice looked like something to click. Six
+ *  rendered a run of grey paragraphs with nothing marking where one
+ *  recommendation ended and the next began. Same data, two grammars,
+ *  and a reader had to work out which one they were in. */
+export function Recommendations({
+  items,
+  label = "What to do",
+}: {
+  items: string[];
+  label?: string;
+}) {
+  if (!items.length) return null;
+  return (
+    <div className="advice">
+      <p className="eyebrow">{label}</p>
+      <ul>
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** How much trouble an item is in, in one colour.
  *
  *  Critical gets the only filled pill in the product so it cannot be

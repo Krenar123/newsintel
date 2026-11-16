@@ -21,7 +21,7 @@ import type {
   LegalReviewAssignmentInput,
   LegalReviewInput,
 } from "./api";
-import { Metric, Panel, Pill, dateLabel } from "./ui";
+import { Metric, Panel, Pill, Recommendations, dateLabel } from "./ui";
 
 const EMPTY_LEGAL_FORM: LegalDocumentInput = {
   title: "",
@@ -283,10 +283,7 @@ export function AdminLegalLibrary() {
                       </div>
                     </div>
                     <div className="drawer-section">
-                      <p className="eyebrow">Review Notes</p>
-                      {legalQualityData.recommendations.map((item) => (
-                        <p className="muted" key={item}>{item}</p>
-                      ))}
+                      <Recommendations items={legalQualityData.recommendations} label="Review notes" />
                     </div>
                   </div>
                 ) : (

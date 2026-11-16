@@ -3791,16 +3791,33 @@ def audit_article_quality(
         ))
     if method != "all":
         query = query.filter(Article.ingestion_method == method)
-    query = query.order_by(Article.ingested_at.desc()).limit(max(limit * 5, limit))
+    # One more than the ceiling, so a full page tells us there was more
+    # behind it without a second query.
+    query = query.order_by(Article.ingested_at.desc()).limit(
+        ARTICLE_QUALITY_SCAN_CEILING + 1
+    )
 
     issues = []
     reason_counts = {}
+    issue_count = 0
+    scanned = 0
+    # The scan used to stop at the page size, and `issue_count` was the
+    # length of the page. An operator looking at "25 flagged" was
+    # looking at the number 25: they approved one, the next flagged
+    # article moved up into the page, and the count sat exactly where
+    # it was. Count every issue in the scan; return a page of them.
     for article in query.all():
+        scanned += 1
+        if scanned > ARTICLE_QUALITY_SCAN_CEILING:
+            break
         reasons = stored_article_quality_reasons(article)
         if not reasons:
             continue
+        issue_count += 1
         for reason in reasons:
             reason_counts[reason] = reason_counts.get(reason, 0) + 1
+        if len(issues) >= limit:
+            continue
         issues.append({
             "article_id": article.id,
             "source_name": article.source.name if article.source else "Unknown",
@@ -3815,13 +3832,14 @@ def audit_article_quality(
             "quality_reviewed_at": article.quality_reviewed_at,
             "reasons": reasons,
         })
-        if len(issues) >= limit:
-            break
 
     return {
         "country_code": country_code,
         "method": method,
-        "issue_count": len(issues),
+        "issue_count": issue_count,
+        # True when the scan ran out of room rather than out of
+        # articles, so the page can say "600+" instead of "600".
+        "issue_count_capped": scanned > ARTICLE_QUALITY_SCAN_CEILING,
         "reason_counts": reason_counts,
         "issues": issues,
         "cleanup_command": (
@@ -8346,6 +8364,11 @@ def _sync_source_config_to_db(source_config: dict, country_code: str, db: Sessio
 # country cannot make the count unbounded.
 FIX_QUEUE_BACKLOG_CEILING = 500
 
+# How many stored articles the quality audit will put through the
+# scraper's heuristics in one request. The checks run in Python, so
+# this bounds the work; `issue_count_capped` says when it bit.
+ARTICLE_QUALITY_SCAN_CEILING = 600
+
 
 def _operations_fix_queue(country_code: str, limit: int, db: Session, user: User) -> list[dict]:
     items: list[dict] = []
@@ -8403,7 +8426,17 @@ def _operations_fix_queue(country_code: str, limit: int, db: Session, user: User
             source_stat_id=source.get("id"),
         )
 
-    article_quality = audit_article_quality(country_code=country_code, limit=min(limit, 25), method="all", db=db, _=user)
+    # The queue's badge is a backlog, not a page: ask the audit for as
+    # many issues as the queue's own ceiling allows rather than the 25
+    # this list happens to show, or `by_area.article_quality` reports
+    # the page size and stops moving when the operator clears items.
+    article_quality = audit_article_quality(
+        country_code=country_code,
+        limit=min(limit, ARTICLE_QUALITY_SCAN_CEILING),
+        method="all",
+        db=db,
+        _=user,
+    )
     # How often the same page came back from the same source. Seven
     # captures of one portal's homepage arrived as seven identical
     # rows, and the operator's real move is to fix that scraper's

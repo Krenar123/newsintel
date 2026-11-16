@@ -16,7 +16,7 @@ import { Bell, CircleDot, Gauge, ShieldCheck } from "lucide-react";
 
 import type { SourceConfigValidation, SourceStat, SourceUpdateInput } from "./api";
 import { syncSourcesFromConfig, updateSourceConfig } from "./sourceActions";
-import { Metric, Panel, Pill } from "./ui";
+import { Metric, Panel, Pill, Recommendations } from "./ui";
 
 export function AdminSourceConfig({
   sourceData,
@@ -62,12 +62,8 @@ export function AdminSourceConfig({
                       <Metric label="Critical" value={sourceConfigValidationData.summary.critical_count} caption="must fix" icon={CircleDot} />
                       <Metric label="Disabled" value={sourceConfigValidationData.summary.disabled_count} caption="not active" icon={Gauge} />
                     </div>
+                    <Recommendations items={sourceConfigValidationData.recommendations} />
                     <div className="tag-row">
-                      {sourceConfigValidationData.recommendations.map((item) => (
-                        <Pill tone={(sourceConfigValidationData.summary.critical_count || sourceConfigValidationData.summary.warning_count) ? "gold" : "green"} key={item}>
-                          {item}
-                        </Pill>
-                      ))}
                       <button className="text-button" type="button" onClick={syncFromConfig}>
                         Sync YAML to DB
                       </button>
