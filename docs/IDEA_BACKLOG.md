@@ -120,6 +120,54 @@ is knowing what was published recently, the free tier alone does not work.
   get the month, not the day. The real date would have to be parsed out of
   each PDF.
 
+### What the gazette actually contains
+
+The chronological register's own description says it covers the titles of all
+**законски, подзаконски и други акти** — laws, sub-legal acts and other acts —
+published in the gazette. In practice a national gazette of this kind carries:
+
+- **Laws** as adopted, and every amendment to them.
+- **Sub-legal acts**: government decisions, ministerial rulebooks
+  (правилници), ordinances, decrees, tariffs.
+- **Appointments and dismissals** — ministers, directors of agencies and
+  public enterprises, boards, judges, ambassadors. Dated, by name.
+- **Decisions on state property, concessions and licences.**
+- **Ratified international agreements.**
+- **Election and referendum acts**, and acts of the Constitutional Court.
+- **Municipal acts** where a municipality is required to publish centrally.
+- An **announcements section** — company and status changes, bankruptcies,
+  court and public notices, and declarations of void documents. The gazette
+  sells a service for publishing a void-document notice, which confirms this
+  section exists.
+
+For NewsIntel the valuable parts are the dated appointments, the licences and
+concessions, and the announcements section. An appointment with a date and a
+name is a fact a story can be checked against; a concession award is the kind
+of thing a reporter chases. The laws themselves matter less, because the
+legal corpus already has its own reviewed pipeline.
+
+**Confirm the exact breakdown before building** by opening one chronological
+register — they are free, cover 1991 onward, and list every act title for a
+year. Note they are scanned PDFs, so reading them needs OCR, not text
+extraction.
+
+### Two obstacles found on the site
+
+**The registers stop where the issues do.** The chronological registers run
+1991–2025, the same embargo as the free issues. There is no 2026 register.
+
+**The paid area needs a client certificate, not a password.**
+`members.slvesnik.com.mk` rejects an unauthenticated visitor with *"no user
+certificate found"* and offers a re-issue procedure for subscribers who
+changed computer or reinstalled their operating system. Access is an X.509
+client certificate tied to a user and a machine.
+
+That matters more than the price. A server-side ingester would need that
+certificate installed on the server, and the whole re-issue flow assumes one
+human on one machine. It is a strong signal that automated access is outside
+the intended use of the subscription, which makes the licensing conversation
+unavoidable rather than optional.
+
 ### Pricing, from the publisher's own pages
 
 All prices include 18% VAT. Approximate euro figures use the roughly pegged
@@ -166,6 +214,11 @@ publisher's compilation, PDFs and database are their product. Which of those
 NewsIntel would be redistributing depends on how the feature is built —
 quoting a dated reference is a different act from serving the PDF.
 
+The per-machine client certificate described above is the practical form of
+the same problem: the access model is built for one human at one computer, so
+a server reading the gazette on a schedule is not what the subscription
+anticipates, whatever the licence turns out to say.
+
 **This is a question for the Macedonian lawyer the project already needs for
 its legal content, and for the publisher directly.** Do not build against a
 guess. A redistribution or API arrangement may simply be available for a
@@ -188,6 +241,9 @@ negotiated price, and asking costs a phone call.
    regulations database (16,000), or both?
 3. Do we serve the gazette text, or only dated references and links back?
    The second is much safer and may be enough.
+4. Can a subscription certificate be issued for a server rather than a
+   person's machine? If not, paid ingestion does not work as designed, no
+   matter what it costs.
 
 ---
 
