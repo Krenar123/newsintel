@@ -2,6 +2,7 @@
   color-scheme: light;
   --font-sans: "Aptos", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: "Aptos Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
   /* ------------------------------------------------------------------
      The palette is warm paper, near-black ink and one deep evergreen.
      It is built for a product whose job is to say how far a claim
@@ -95,6 +96,11 @@
 body {
   margin: 0;
   min-height: 100vh;
+  /* A deploy path, a URL or a long entity slug has nowhere to break. Left
+     to itself it sticks out of its panel and scrolls the whole page
+     sideways, which is how a file path 53px too long moved every admin
+     panel off centre. */
+  overflow-wrap: break-word;
   color: var(--ink);
   background: var(--canvas);
   font-family: var(--font-sans);
@@ -309,6 +315,9 @@ strong {
 .topbar-actions,
 .filter-row {
   display: flex;
+  /* Ten filters at a 190px minimum do not fit one row on a laptop; without
+     this the overflow scrolled the whole document sideways. */
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
 }
@@ -596,12 +605,17 @@ strong {
   color: var(--muted);
 }
 
+/* The headline the operator is deciding about. One line cut it at
+   "Filipce demands Mickoski resign over ene..." on a narrow column, which
+   is the same opening words as every other card in the queue. */
 .attack-review-main a {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--blue);
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
 }
 
 .attack-review-actions {
@@ -743,11 +757,28 @@ strong {
   text-transform: uppercase;
 }
 
+/* A path or a shell command. It is there to be copied, so it is set apart
+   from the sentences around it and allowed to break anywhere -- a deploy
+   path has no spaces in it and used to push its whole panel sideways. */
+.code-line {
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sunken);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .response-summary-grid strong {
   display: block;
   margin-bottom: 7px;
   font-size: 18px;
-  text-transform: capitalize;
+  line-height: 1.3;
 }
 
 .response-summary-grid p,
@@ -987,6 +1018,9 @@ strong {
 .trend-grid,
 .source-list {
   display: grid;
+  /* Without an explicit track these size their single column to the widest
+     child's min-content, which on the admin page grew 53px past the panel. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -1938,6 +1972,7 @@ strong {
 
 .drawer-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-top: 18px;
   padding-top: 18px;
@@ -2825,15 +2860,18 @@ strong {
   font-size: 22px;
 }
 
+/* Two columns only while two columns leave the headline column room. At
+   748px of panel these were 349px cards giving a 66-character headline
+   133px, which is "Filipce demands..." six times over. */
 .portal-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
   gap: 12px;
 }
 
 .portal-card {
   display: grid;
-  grid-template-columns: 170px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 170px) minmax(0, 1fr);
   gap: 14px;
   padding: 15px;
 }
@@ -2852,12 +2890,20 @@ strong {
   align-content: start;
 }
 
+/* A headline in an evidence list. One line cut every one of these at
+   "Filipce demands Mickoski resign over energy te..." -- four entries that
+   differed only in the outlet name hidden past the ellipsis. Two lines
+   show the part that tells them apart. */
 .subtle-link {
+  display: -webkit-box;
   justify-self: start;
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
 }
 
 .figure-article-list {
@@ -3073,8 +3119,7 @@ strong {
 }
 
 .persona-main-card span,
-.persona-metric-card span,
-.persona-action-card span {
+.persona-metric-card span {
   color: var(--subtle);
   font-size: 11px;
   font-weight: 650;
@@ -3096,6 +3141,8 @@ strong {
 .persona-action-card span {
   margin: 0;
   color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
   line-height: 1.5;
 }
 

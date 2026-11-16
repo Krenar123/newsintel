@@ -175,15 +175,13 @@ export function WarRoomExecutiveBrief({
             </p>
           </article>
         </div>
-        <div className="tag-row">
-          {(dailyBriefData?.recommended_actions ?? [
+        <Recommendations
+          items={(dailyBriefData?.recommended_actions ?? [
             "Verify sourced claims before response.",
             "Use source attribution in public statements.",
             "Monitor cross-source spread before escalation.",
-          ]).slice(0, 4).map((action) => (
-            <Pill tone="gold" key={action}>{action}</Pill>
-          ))}
-        </div>
+          ]).slice(0, 4)}
+        />
       </div>
     </Panel>
   );
@@ -335,7 +333,8 @@ export function WarRoomSchedulerStatus({ schedulerStatusData }: { schedulerStatu
           {schedulerStatusData.heartbeat?.payload?.status ? (
             <p className="muted">Heartbeat: {String(schedulerStatusData.heartbeat.payload.status)}.</p>
           ) : null}
-          <p className="muted">{schedulerStatusData.start_command}</p>
+          <p className="eyebrow">Start command</p>
+          <p className="code-line">{schedulerStatusData.start_command}</p>
         </div>
       ) : (
         <div className="empty-state">Scheduler status loads for admin users.</div>
@@ -377,14 +376,14 @@ export function WarRoomMorningBrief({
             <article className="brief-item">
               <UsersRound size={20} />
               <strong>{dailyBriefData.trending_entities[0]?.name || "No top entity"}</strong>
-              <p>{dailyBriefData.recommended_actions[0] || "Continue monitoring."}</p>
+              <p>
+                {dailyBriefData.trending_entities[0]
+                  ? `${dailyBriefData.trending_entities[0].recent_mentions} mentions across ${dailyBriefData.trending_entities[0].recent_articles} articles in this window.`
+                  : "No entity rose above the rest in this brief window."}
+              </p>
             </article>
           </div>
-          <div className="tag-row">
-            {dailyBriefData.recommended_actions.slice(0, 5).map((action) => (
-              <Pill tone="gold" key={action}>{action}</Pill>
-            ))}
-          </div>
+          <Recommendations items={dailyBriefData.recommended_actions.slice(0, 5)} />
         </div>
       ) : (
         <div className="empty-state">Daily brief is loading from stored news and story clusters.</div>

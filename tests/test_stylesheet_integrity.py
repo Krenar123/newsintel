@@ -85,3 +85,109 @@ def test_one_column_grids_pin_their_spanning_children():
             f"and its span-2 children are not pinned to `1 / -1`, so each "
             f"one invents a phantom second column and scatters its siblings."
         )
+
+
+def test_vertical_stack_grids_pin_their_track():
+    """A `display: grid` with no declared columns gets one implicit
+    `auto` track, and `auto` sizes to the widest child's min-content --
+    not to the container. One deploy path in an admin panel made that
+    track 53px wider than the panel holding it, and every panel in the
+    column moved. `minmax(0, 1fr)` makes the track follow the box."""
+    stacks = (
+        ".article-list",
+        ".stack",
+        ".alert-list",
+        ".trend-grid",
+        ".source-list",
+        ".drawer-section",
+    )
+    unpinned = []
+    for selector in stacks:
+        block = re.search(
+            rf"(?:^|,)\s*{re.escape(selector)}\s*(?:,[^{{]*)?\{{(.*?)\}}",
+            STYLES,
+            re.S | re.M,
+        )
+        assert block, f"{selector} has no rule in styles.css"
+        body = block.group(1)
+        if "display: grid" not in body:
+            continue
+        if not re.search(r"grid-template-columns:\s*minmax\(\s*0", body):
+            unpinned.append(selector)
+
+    assert not unpinned, (
+        "These vertical stacks are grids whose single column is free to "
+        "grow past its own container: " + ", ".join(unpinned)
+    )
+
+
+def test_the_filter_bar_wraps():
+    """The article filter bar carries ten controls at a 190px minimum.
+    In one non-wrapping flex row that is 2400px wide; on a 1440px
+    laptop seven of the ten sat off the right edge and the whole
+    document scrolled sideways to reach them."""
+    block = _rule(".filter-row")
+
+    assert re.search(r"flex-wrap:\s*wrap", block), (
+        "A row of filters longer than the screen has to wrap, or the "
+        "filters past the fold cannot be reached."
+    )
+
+
+def test_slots_that_hold_sentences_are_not_transformed():
+    """`text-transform` is for labels. These two slots were given it
+    for the short enum values they sometimes hold, and then also
+    received generated prose: a strategy line rendered as "Vardar
+    Communications Should Frame The Update Around Hristijan Mickoski",
+    and an action card's description as 80 characters of 11px capitals.
+    Enum values are sentence-cased in `termLabel` instead."""
+    sentence_slots = (".response-summary-grid strong", ".persona-action-card span")
+    transformed = []
+    for selector in sentence_slots:
+        for block in re.findall(
+            rf"(?:^|,)[^{{}}]*{re.escape(selector)}\s*(?:,[^{{}}]*)?\{{(.*?)\}}",
+            STYLES,
+            re.S | re.M,
+        ):
+            if re.search(r"text-transform:\s*(uppercase|capitalize)", block):
+                transformed.append(selector)
+
+    assert not transformed, (
+        "These slots carry sentences from the API, and uppercase or "
+        "capitalize mangles every one of them: "
+        + ", ".join(sorted(set(transformed)))
+    )
+
+
+def test_body_text_can_break_an_unbreakable_token():
+    """A deploy path, a URL or an entity slug offers nowhere to wrap.
+    Without this it keeps its line and leaves the panel, taking the
+    page's width with it."""
+    block = _rule("body")
+
+    assert re.search(r"overflow-wrap:\s*(break-word|anywhere)", block), (
+        "Body text needs a break opportunity of last resort; a single "
+        "long path otherwise widens every box that contains it."
+    )
+
+
+def test_headlines_in_a_chooser_get_more_than_one_line():
+    """These two lists exist so an operator can pick which article to
+    open -- evidence to attach to a client update, a flagged claim to
+    confirm. Cut to one line in a narrow column, every row in the
+    sample data read "Filipce demands Mickoski resign over ene..." and
+    the outlet that told them apart was past the ellipsis."""
+    choosers = (".subtle-link", ".attack-review-main a")
+    single_line = []
+    for selector in choosers:
+        block = _rule(selector)
+        clamp = re.search(r"-webkit-line-clamp:\s*(\d+)", block)
+        if re.search(r"white-space:\s*nowrap", block) or not clamp:
+            single_line.append(selector)
+        elif int(clamp.group(1)) < 2:
+            single_line.append(selector)
+
+    assert not single_line, (
+        "A list of headlines to choose between has to show enough of "
+        "each one to choose: " + ", ".join(single_line)
+    )

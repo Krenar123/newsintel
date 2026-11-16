@@ -91,6 +91,7 @@ import {
   draftShownLanguage,
   draftTone,
   readinessTone,
+  termLabel,
 } from "./ui";
 import {
   Activity,
@@ -975,11 +976,9 @@ function PersonaCommandCenter({
               <p>{topicBriefing?.top_entities[0]?.name || "Entity connections appear when a topic has matches."}</p>
             </article>
           </div>
-          <div className="tag-row">
-            {(topicBriefing?.recommended_actions ?? ["Search a topic to build a sourced timeline."]).map((item) => (
-              <Pill tone="gold" key={item}>{item}</Pill>
-            ))}
-          </div>
+          <Recommendations
+            items={topicBriefing?.recommended_actions ?? ["Search a topic to build a sourced timeline."]}
+          />
         </div>
       </Panel>
     );
@@ -2749,14 +2748,14 @@ export function App() {
                       <article className="brief-item">
                         <UsersRound size={20} />
                         <strong>{dailyBriefData.trending_entities[0]?.name || "No top entity"}</strong>
-                        <p>{dailyBriefData.recommended_actions[0] || "Continue monitoring."}</p>
+                        <p>
+                          {dailyBriefData.trending_entities[0]
+                            ? `${dailyBriefData.trending_entities[0].recent_mentions} mentions across ${dailyBriefData.trending_entities[0].recent_articles} articles in this window.`
+                            : "No entity rose above the rest in this brief window."}
+                        </p>
                       </article>
                     </div>
-                    <div className="tag-row">
-                      {dailyBriefData.recommended_actions.slice(0, 4).map((action) => (
-                        <Pill key={action} tone="gold">{action}</Pill>
-                      ))}
-                    </div>
+                    <Recommendations items={dailyBriefData.recommended_actions.slice(0, 4)} />
                   </div>
                 ) : (
                   <div className="brief-grid">
@@ -3835,14 +3834,10 @@ export function App() {
                       ))}
                     </div>
                   </div>
-                  <div className="related-strip">
-                    <p className="eyebrow">Verification Notes</p>
-                    <ul className="response-list">
-                      {topicBriefingData.recommended_actions.map((action) => (
-                        <li key={action}>{action}</li>
-                      ))}
-                    </ul>
-                  </div>
+                  <Recommendations
+                    items={topicBriefingData.recommended_actions}
+                    label="Verification notes"
+                  />
                 </div>
               </Panel>
             ) : search.trim().length >= 2 && topicBriefing.isLoading ? (
@@ -4319,7 +4314,7 @@ export function App() {
                   </article>
                   <article>
                     <span>Safest angle</span>
-                    <strong>{selectedResponsePack.severity}</strong>
+                    <strong>{termLabel(selectedResponsePack.severity)}</strong>
                     <p>{selectedResponsePack.attack_analysis.safest_response_angle || selectedResponsePack.recommended_posture}</p>
                   </article>
                   <article>

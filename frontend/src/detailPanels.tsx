@@ -29,7 +29,7 @@ import type {
   StoryCluster,
   User,
 } from "./api";
-import { Panel, Pill, dateLabel } from "./ui";
+import { Panel, Pill, Recommendations, dateLabel } from "./ui";
 
 export function sentimentClass(value?: number | null) {
   if (value === null || value === undefined) return "neutral";
@@ -507,14 +507,7 @@ export function EntityDetailPanel({
       ) : null}
 
       {briefing?.recommended_actions?.length ? (
-        <div className="related-strip">
-          <p className="eyebrow">Verification Notes</p>
-          <ul className="response-list">
-            {briefing.recommended_actions.map((action) => (
-              <li key={action}>{action}</li>
-            ))}
-          </ul>
-        </div>
+        <Recommendations items={briefing.recommended_actions} label="Verification notes" />
       ) : null}
 
       <div className="article-list compact">

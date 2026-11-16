@@ -226,7 +226,8 @@ export function AdminSearchQuality({
           </div>
           <div className="drawer-section">
             <Recommendations items={searchQualityData.recommendations} label="Operator notes" />
-            <code>{searchQualityData.backfill_command}</code>
+            <p className="eyebrow">Backfill command</p>
+            <p className="code-line">{searchQualityData.backfill_command}</p>
           </div>
         </div>
       ) : (
@@ -381,7 +382,10 @@ export function AdminArticleAudit({ articleQualityData }: { articleQualityData?:
             <div className="empty-state">No suspicious stored articles found in the latest audit window.</div>
           )}
           {articleQualityData.cleanup_command ? (
-            <p className="muted">Dry-run cleanup: {articleQualityData.cleanup_command}</p>
+            <div className="drawer-section">
+              <p className="eyebrow">Dry-run cleanup</p>
+              <p className="code-line">{articleQualityData.cleanup_command}</p>
+            </div>
           ) : null}
           {status ? <p className="muted">{status}</p> : null}
         </div>

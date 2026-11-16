@@ -195,16 +195,19 @@ export function AdminSchedulerControl({
                 {status ? <p className="muted">{status}</p> : null}
                 <div className="drawer-section">
                   <p className="eyebrow">Start Command</p>
-                  <p className="muted">{schedulerStatusData.start_command}</p>
+                  <p className="code-line">{schedulerStatusData.start_command}</p>
                   <p className="muted">{schedulerStatusData.stop_hint}</p>
+                  {schedulerStatusData.process?.pid_file ? (
+                    <p className="code-line">{schedulerStatusData.process.pid_file}</p>
+                  ) : null}
                   {schedulerStatusData.heartbeat?.payload?.status ? (
                     <p className="muted">Heartbeat status: {String(schedulerStatusData.heartbeat.payload.status)}</p>
                   ) : null}
                 </div>
                 <div className="drawer-section">
                   <p className="eyebrow">Logs</p>
-                  <p className="muted">{schedulerStatusData.logs.stdout}</p>
-                  <p className="muted">{schedulerStatusData.logs.stderr}</p>
+                  <p className="code-line">{schedulerStatusData.logs.stdout}</p>
+                  <p className="code-line">{schedulerStatusData.logs.stderr}</p>
                 </div>
               </div>
             ) : (

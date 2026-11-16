@@ -250,7 +250,10 @@ export function AdminEntityReview({
                         ))}
                       </div>
                     </div>
-                    <p className="muted">{entityLexiconData.lexicon_path}</p>
+                    <div className="drawer-section">
+                      <p className="eyebrow">Lexicon file</p>
+                      <p className="code-line">{entityLexiconData.lexicon_path}</p>
+                    </div>
                     {entityLexiconStatus ? <p className="muted">{entityLexiconStatus}</p> : null}
                   </div>
                 ) : (
