@@ -10072,11 +10072,46 @@ def _client_brief_headline(
     risk_items: list[dict],
     articles: list[Article],
 ) -> str:
+    """The first line of the brief, and of the text copied out of it.
+
+    The summary and the recommended actions below it already know who
+    they are talking to. This line did not. It opened with the
+    account's own name and graded the coverage as a "watchlist
+    signal", so a newsroom read "Reporter Desk: Critical watchlist
+    signal on Hristijan Mickoski" -- its own masthead standing where
+    the subject of the story goes, in the vocabulary of someone who
+    has been accused. A figure watching themselves got their name
+    twice in the same sentence.
+    """
+    client_type = (
+        client.client_type.value
+        if hasattr(client.client_type, "value") else str(client.client_type)
+    )
+    researching = client_type in RESEARCH_CLIENT_TYPES
+    assessing = client_type in DUE_DILIGENCE_CLIENT_TYPES
+
     if risk_items:
         top = risk_items[0]
-        return f"{client.name}: {top['severity'].title()} watchlist signal on {top['label']}"
+        severity = str(top["severity"])
+        label = top["label"]
+        if researching:
+            return f"{label}: {severity} coverage to check before writing"
+        if assessing:
+            return f"{label}: {severity} coverage bearing on the assessment"
+        signal = f"{severity.title()} watchlist signal on {label}"
+        # The subject is the account itself, so naming it twice says
+        # nothing the second time.
+        return signal if label == client.name else f"{client.name}: {signal}"
+
     if articles:
-        return f"{client.name}: {len(articles)} new watchlist matches in the latest brief"
+        count = len(articles)
+        noun = "match" if count == 1 else "matches"
+        if researching:
+            return f"{count} new watchlist {noun} to read in the latest brief"
+        return f"{client.name}: {count} new watchlist {noun} in the latest brief"
+
+    if researching:
+        return "No new watchlist movement in this brief window"
     return f"{client.name}: no new watchlist movement in this brief window"
 
 

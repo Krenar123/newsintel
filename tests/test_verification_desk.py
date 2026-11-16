@@ -236,7 +236,11 @@ def test_a_clean_morning_says_so():
         source("Kanal5", INDEPENDENT_GAP_MINUTES + 60),
     ]))
 
-    assert "All 1 matched stories have independent corroboration" in result["headline"]
+    assert "independent corroboration" in result["headline"]
+    # The desk is read by people who write for a living; "All 1 matched
+    # stories" was the first line they saw.
+    assert "1 matched stories" not in result["headline"]
+    assert "1 stories" not in result["headline"]
 
 
 def test_no_matched_stories_is_not_an_error():
