@@ -58,6 +58,21 @@ export function Pill({ children, tone = "default" }: { children: ReactNode; tone
   return <span className={`pill ${tone}`}>{children}</span>;
 }
 
+/** An API enum, written the way a sentence would write it.
+ *
+ *  Values like `needs_review` and `caution` arrive lowercase and
+ *  snake_cased. The stylesheet used to fix that with
+ *  `text-transform: capitalize` on the slot they land in -- but the
+ *  same slot also carries generated sentences, so a strategy line came
+ *  out as "Vardar Communications Should Frame The Update Around
+ *  Hristijan Mickoski". Capitalising the first letter instead leaves
+ *  anything longer than a token exactly as written. */
+export function termLabel(value?: string | null): string {
+  const text = (value ?? "").replace(/_/g, " ").trim();
+  if (!text) return "";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** What an operator should do about what they are looking at.
  *
  *  Every endpoint that judges something -- source health, search

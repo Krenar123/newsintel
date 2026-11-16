@@ -17,7 +17,7 @@ import type {
   SavedTopicWatch,
 } from "./api";
 import { ArrowRight, BookOpenText, ExternalLink, MessageCircleQuestion, ShieldAlert } from "lucide-react";
-import { Panel, Pill, severityTone } from "./ui";
+import { Panel, Pill, Recommendations, severityTone } from "./ui";
 
 export type ClientTab = "setup" | "briefs" | "risks" | "cases" | "reports";
 
@@ -165,7 +165,6 @@ function AgencyDeskPanel({
                     {desk.status.replaceAll("_", " ")}
                   </Pill>
                   <Pill tone={movementTone[desk.movement]}>{desk.movement}</Pill>
-                  <Pill>{desk.movement_note}</Pill>
                   {desk.attack_count ? (
                     <Pill tone="coral">{`${desk.attack_count} with attack language`}</Pill>
                   ) : null}
@@ -177,7 +176,16 @@ function AgencyDeskPanel({
                     {desk.latest_source ? ` - ${desk.latest_source}` : ""}
                   </p>
                 ) : null}
-                <p>{desk.what_to_send}</p>
+                {/* `what_to_send` is a standalone paragraph for a client
+                    email, so it restates the movement and attack counts on
+                    purpose. Unlabelled it read as the card repeating itself
+                    -- "5 new, nothing in the window before." as a pill and
+                    again two lines down. Saying what it is for makes the
+                    repetition the point rather than a glitch. */}
+                <div className="drawer-section">
+                  <p className="eyebrow">Paste into the client update</p>
+                  <p>{desk.what_to_send}</p>
+                </div>
               </article>
             ))}
           </div>
@@ -1582,15 +1590,13 @@ export function ClientPersonaWorkspace({
             <div className="persona-two-column">
               <div className="stack">
                 <p>{dailyBrief?.summary || "Ask the assistant or review the latest matched articles for this client."}</p>
-                <div className="tag-row">
-                  {(dailyBrief?.recommended_actions ?? ["Ask a question to create a sourced client update."]).slice(0, 4).map((action) => (
-                    <Pill tone="gold" key={action}>{action}</Pill>
-                  ))}
-                </div>
+                <Recommendations
+                  items={(dailyBrief?.recommended_actions ?? ["Ask a question to create a sourced client update."]).slice(0, 4)}
+                />
               </div>
               <div className="mini-source-list">
                 {latestArticles.length ? latestArticles.slice(0, 4).map((article) => (
-                  <button className="text-button subtle-link" type="button" key={article.id} onClick={() => onInspectArticle(article)}>
+                  <button className="text-button subtle-link" type="button" key={article.id} title={`${article.source_name}: ${article.title}`} onClick={() => onInspectArticle(article)}>
                     {article.source_name}: {article.title}
                   </button>
                 )) : <div className="empty-state">No matched articles yet.</div>}
@@ -1645,7 +1651,7 @@ export function ClientPersonaWorkspace({
                   </div>
                   <div className="mini-source-list">
                     {source.samples.map((article) => (
-                      <button className="text-button subtle-link" type="button" key={article.id} onClick={() => onInspectArticle(article)}>
+                      <button className="text-button subtle-link" type="button" key={article.id} title={article.title} onClick={() => onInspectArticle(article)}>
                         {article.title}
                       </button>
                     ))}

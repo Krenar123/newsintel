@@ -27,6 +27,7 @@ import {
   draftShownLanguage,
   draftTone,
   readinessTone,
+  termLabel,
 } from "./ui";
 
 export const PRECEDENT_LABELS: Record<Precedent["status"], string> = {
@@ -261,7 +262,7 @@ export function ResponsePacketSummary({ pack, timeline }: { pack: ResponsePack; 
   const articleCount = pack.confidence.article_count ?? 0;
   const evidenceShown = pack.confidence.evidence_shown ?? articleCount;
   const attackCount = timeline?.attack_event_count ?? 0;
-  const spreadLabel = timeline?.spread_label?.replaceAll("_", " ") || (sourceCount > 1 ? "multi source" : "single source");
+  const spreadLabel = termLabel(timeline?.spread_label) || (sourceCount > 1 ? "Multi source" : "Single source");
   const nextAction = pack.grounding_contract?.decision === "hold"
     ? "Do not publish a final reply until factual/legal review is complete."
     : pack.grounding_contract?.decision === "ready"
@@ -272,7 +273,7 @@ export function ResponsePacketSummary({ pack, timeline }: { pack: ResponsePack; 
     <div className="response-summary-grid">
       <article>
         <span>Decision</span>
-        <strong>{pack.grounding_contract?.decision || "caution"}</strong>
+        <strong>{termLabel(pack.grounding_contract?.decision) || "Caution"}</strong>
         <p>{nextAction}</p>
       </article>
       <article>
@@ -290,7 +291,7 @@ export function ResponsePacketSummary({ pack, timeline }: { pack: ResponsePack; 
       </article>
       <article>
         <span>Risk</span>
-        <strong>{pack.severity}</strong>
+        <strong>{termLabel(pack.severity)}</strong>
         <p>{attackCount ? `${attackCount} attack-language events detected.` : "No attack-language timeline loaded yet."}</p>
       </article>
     </div>

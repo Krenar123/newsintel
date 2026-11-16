@@ -296,6 +296,23 @@ def _cors_origins() -> list[str]:
 
 _IS_PRODUCTION = str(settings.app_env).lower() in {"production", "prod"}
 
+
+def operator_command(script: str, *args: str) -> str:
+    """A command line the operator can actually paste on this host.
+
+    Four panels used to hard-code a Windows interpreter path and
+    backslash script paths. On a POSIX deployment -- which is what these
+    panels were being read on -- every one of them was a command that
+    could only fail, printed next to the problem it was supposed to fix.
+    """
+    if sys.platform.startswith("win"):
+        interpreter = ".\\venv\\Scripts\\python.exe"
+        path = f"scripts\\{script}"
+    else:
+        interpreter = sys.executable
+        path = f"scripts/{script}"
+    return " ".join([interpreter, path, *args])
+
 app = FastAPI(
     title="NewsIntel API",
     description="Country-level news intelligence platform",
@@ -1496,7 +1513,7 @@ def search_quality_report(
         **staleness,
         "query_checks": query_checks,
         "recommendations": recommendations,
-        "backfill_command": ".\\venv\\Scripts\\python.exe scripts\\backfill_search_text.py --force",
+        "backfill_command": operator_command("backfill_search_text.py", "--force"),
     }
 
 
@@ -2603,12 +2620,28 @@ def get_scheduler_status(
             status = "stale"
 
     root = Path.cwd()
-    command = f".\\scripts\\start_scheduler.ps1 -Country {country_code} -IntervalMinutes {interval} -NoEmail"
+    # The console hands the operator a command to paste. It used to hand
+    # everyone the PowerShell wrapper -- a `.ps1` and a "Task Manager" hint
+    # on a machine with neither, where the only thing to do with it was
+    # watch it fail. Ask the host what it is.
+    process = _scheduler_process_status()
+    if sys.platform.startswith("win"):
+        command = f".\\scripts\\start_scheduler.ps1 -Country {country_code} -IntervalMinutes {interval} -NoEmail"
+        local_stop_hint = (
+            "Stop it with Stop Scheduler above, or end the process in Task Manager."
+            " Its PID is in this file:"
+        )
+    else:
+        command = operator_command(
+            "scheduler.py",
+            "--country", country_code, "--interval-minutes", str(interval), "--no-email",
+        )
+        local_stop_hint = "Stop it with Stop Scheduler above, or kill the PID in this file:"
     return {
         "country_code": country_code,
         "status": status,
         "inferred_running": inferred_running,
-        "process": _scheduler_process_status(),
+        "process": process,
         "heartbeat": _scheduler_heartbeat_status(),
         "interval_minutes": interval,
         "last_run_at": (run.finished_at or run.started_at).isoformat() if run else None,
@@ -2620,8 +2653,7 @@ def get_scheduler_status(
         "start_command": command,
         "stop_hint": (
             "Start or stop the scheduler service through the container manager."
-            if _IS_PRODUCTION else
-            "Stop the scheduler process from Task Manager or your shell if needed."
+            if _IS_PRODUCTION else local_stop_hint
         ),
         "logs": {
             "stdout": str(root / "data" / "scheduler.out.log"),
@@ -3726,7 +3758,7 @@ def get_launch_checklist(
             "key": "smoke_test",
             "label": "Smoke test",
             "status": "manual",
-            "detail": "Run .\\venv\\Scripts\\python.exe scripts\\smoke_test.py before demos.",
+            "detail": f"Run `{operator_command('smoke_test.py')}` before demos.",
         },
     ]
     overall = "ready" if all(check["status"] in {"pass", "manual"} for check in checks) else "needs_attention"
@@ -3842,9 +3874,10 @@ def audit_article_quality(
         "issue_count_capped": scanned > ARTICLE_QUALITY_SCAN_CEILING,
         "reason_counts": reason_counts,
         "issues": issues,
-        "cleanup_command": (
-            f".\\venv\\Scripts\\python.exe scripts\\audit_article_quality.py "
-            f"--country {country_code} --method {method} --limit {limit} --apply --exclude"
+        "cleanup_command": operator_command(
+            "audit_article_quality.py",
+            "--country", country_code, "--method", method, "--limit", str(limit),
+            "--apply", "--exclude",
         ),
     }
 
