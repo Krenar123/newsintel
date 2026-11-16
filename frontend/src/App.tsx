@@ -654,12 +654,35 @@ function PersonaPanel({ client }: { client?: Client }) {
  *  One hue: length does the comparing. The previous period is a
  *  muted bar behind the current one, so "new" reads as a bar with
  *  nothing behind it and "steady" as two bars the same length. */
+/** Whether the viewport is phone-width.
+ *
+ *  A chart cannot be made responsive with CSS alone: the axis width
+ *  is a number the library needs up front, and a 150px label column
+ *  on a 375px screen leaves the bars barely a third of the width. */
+function useNarrowViewport(breakpoint = 719) {
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== "undefined" && window.innerWidth <= breakpoint,
+  );
+  useEffect(() => {
+    const query = window.matchMedia(`(max-width: ${breakpoint}px)`);
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, [breakpoint]);
+  return narrow;
+}
+
 function TrendMovementChart({ trends }: { trends: Trend[] }) {
+  const narrow = useNarrowViewport();
+  const nameLimit = narrow ? 15 : 26;
   const data = [...trends]
     .sort((left, right) => right.recent_mentions - left.recent_mentions)
     .slice(0, 10)
     .map((trend) => ({
-      name: trend.name.length > 26 ? `${trend.name.slice(0, 25)}\u2026` : trend.name,
+      name: trend.name.length > nameLimit
+        ? `${trend.name.slice(0, nameLimit - 1)}\u2026`
+        : trend.name,
       now: trend.recent_mentions,
       before: trend.previous_mentions,
     }));
@@ -675,10 +698,11 @@ function TrendMovementChart({ trends }: { trends: Trend[] }) {
       <div style={{ height: Math.max(220, data.length * 38 + 48) }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} layout="vertical" barGap={2}
-                    margin={{ top: 4, right: 36, bottom: 4, left: 8 }}>
+                    margin={{ top: 4, right: narrow ? 28 : 36, bottom: 4, left: 4 }}>
             <CartesianGrid stroke={GRID} vertical horizontal={false} />
             <XAxis type="number" allowDecimals={false} {...axisProps} />
-            <YAxis type="category" dataKey="name" width={150} {...axisProps} />
+            <YAxis type="category" dataKey="name" width={narrow ? 96 : 150}
+                   {...axisProps} />
             <Tooltip {...tooltipProps} />
             <Bar dataKey="before" name="Previous period" fill={SERIES_MUTED}
                  radius={[0, 3, 3, 0]} maxBarSize={9} />
