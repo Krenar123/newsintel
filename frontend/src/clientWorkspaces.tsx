@@ -988,6 +988,13 @@ export function PoliticalFigureWorkspace({
   const attackerLabel = primaryAttack?.attacker || "Speaker not yet confirmed";
   const targetLabel = primaryAttack?.target || targetRisk?.label || targetName;
   const matchedArticleCount = clientDash.metrics.matched_articles ?? clientDash.recent_articles.length;
+  // The same window a window earlier, so the headline count on this
+  // strip says whether it is a quiet week or a bad one.
+  const previousArticleCount = clientDash.metrics.previous_matched_articles;
+  const mentionDelta =
+    typeof matchedArticleCount === "number" && typeof previousArticleCount === "number"
+      ? matchedArticleCount - previousArticleCount
+      : null;
 
   const renderMentionRow = (article: Article) => {
     const summary = article.summaries?.find((item) => item.summary_type === "short")?.text
@@ -1037,6 +1044,15 @@ export function PoliticalFigureWorkspace({
         <div>
           <span>Mentions</span>
           <strong>{matchedArticleCount}</strong>
+          {mentionDelta !== null ? (
+            <small>
+              {mentionDelta > 0
+                ? `+${mentionDelta} vs last period`
+                : mentionDelta < 0
+                  ? `${mentionDelta} vs last period`
+                  : "same as last period"}
+            </small>
+          ) : null}
         </div>
         <div>
           <span>News sources</span>

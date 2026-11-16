@@ -80,6 +80,8 @@ import {
   Metric,
   Panel,
   Pill,
+  SectionHeading,
+  SectionNav,
   contractTone,
   dateLabel,
   claimStatusTone,
@@ -695,6 +697,8 @@ function TrendMovementChart({ trends }: { trends: Trend[] }) {
     </Panel>
   );
 }
+
+const ADMIN_SECTIONS = ["Today's work", "Ingestion", "Data quality", "Platform"];
 
 function workspaceModeConfig(user: User, client?: Client) {
   if (user.role === "admin") {
@@ -2997,13 +3001,18 @@ export function App() {
           <section className="view">
             {currentUser.role === "admin" ? (
             <div className="admin-grid">
+              <SectionNav sections={ADMIN_SECTIONS} />
+              <SectionHeading title="Today's work" detail="What needs a person before anything else." />
+
               <AdminLaunchChecklist launchChecklistData={launchChecklistData} />
+
 
               <AdminFixQueue
                 opsFixQueueData={opsFixQueueData}
                 onSourceDrilldown={openSourceDrilldown}
                 onEntityHide={hideEntity}
               />
+
 
               <PostIngestionCleanupPanel
                 opsFixQueue={opsFixQueueData}
@@ -3013,31 +3022,11 @@ export function App() {
                 onSourceDrilldown={openSourceDrilldown}
               />
 
+
               <AdminAttackReview />
 
-              <AdminBackups backupData={backupData} />
+              <SectionHeading title="Ingestion" detail="Whether coverage is arriving, and from where." />
 
-              <AdminSourceConfig
-                sourceData={sourceData}
-                sourceConfigValidationData={sourceConfigValidationData}
-                scraperPreflightStatus={scraperPreflightStatus}
-                onSourceDrilldown={openSourceDrilldown}
-                onRunSourcePreflight={runSourcePreflight}
-              />
-
-              <AdminUsers />
-
-              <AdminLegalLibrary />
-
-              <AdminSearchIndexNotes
-                articleTotal={articles.data?.total}
-                entityCount={entityData.length}
-                onTestSearch={setSearch}
-              />
-
-              <AdminSearchQuality searchQualityData={searchQualityData} onTestSearch={setSearch} />
-
-              <AdminEntityReview entityQualityData={entityQualityData} entityData={entityData} />
               <Panel
                 eyebrow="Scrapers"
                 title="Ingestion Health"
@@ -3156,17 +3145,58 @@ export function App() {
                 )}
               </Panel>
 
+
               <AdminLiveOps liveOpsData={liveOpsData} onSourceDrilldown={openSourceDrilldown} />
+
 
               <AdminSchedulerControl schedulerStatusData={schedulerStatusData} />
 
+
               <AdminIngestionTimeline ingestionRunData={ingestionRunData} />
 
-              <AdminBriefReadiness clientBriefReadinessData={clientBriefReadinessData} />
+
+              <AdminSourceConfig
+                sourceData={sourceData}
+                sourceConfigValidationData={sourceConfigValidationData}
+                scraperPreflightStatus={scraperPreflightStatus}
+                onSourceDrilldown={openSourceDrilldown}
+                onRunSourcePreflight={runSourcePreflight}
+              />
+
+
+              <AdminFacebookPages onInspectArticle={setSelectedArticle} />
+
+              <SectionHeading title="Data quality" detail="Whether what arrived is usable." />
+
+
+              <AdminEntityReview entityQualityData={entityQualityData} entityData={entityData} />
+
 
               <AdminArticleAudit articleQualityData={articleQualityData} />
 
-              <AdminFacebookPages onInspectArticle={setSelectedArticle} />
+
+              <AdminSearchQuality searchQualityData={searchQualityData} onTestSearch={setSearch} />
+
+
+              <AdminSearchIndexNotes
+                articleTotal={articles.data?.total}
+                entityCount={entityData.length}
+                onTestSearch={setSearch}
+              />
+
+              <SectionHeading title="Platform" detail="Accounts, legal references, and recovery." />
+
+
+              <AdminBriefReadiness clientBriefReadinessData={clientBriefReadinessData} />
+
+
+              <AdminUsers />
+
+
+              <AdminLegalLibrary />
+
+
+              <AdminBackups backupData={backupData} />
             </div>
             ) : (
               <div className="empty-state">Admin role required.</div>
@@ -3497,6 +3527,7 @@ export function App() {
                     value={clientDash?.metrics.matched_articles ?? "-"}
                     caption={clientMetricLabels(clientDash?.client, clientWindowDays)[1].caption}
                     icon={Newspaper}
+                    previous={clientDash?.metrics.previous_matched_articles as number | undefined}
                   />
                   <Metric
                     label={clientMetricLabels(clientDash?.client, clientWindowDays)[2].label}

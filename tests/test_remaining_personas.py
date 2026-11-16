@@ -722,6 +722,39 @@ class TestTheCoverageTileIsNotItsOwnPageSize:
         assert dashboard["metrics"]["matched_articles_capped"] is False
 
 
+class TestTheCoverageTileSaysWhetherNineIsALot:
+    def test_the_dashboard_reports_the_window_before(
+        self, client, workspaces, agency_headers
+    ):
+        """A count on its own leaves the reader to work out whether
+        it is a lot; the comparison is the part that means
+        something."""
+        dashboard = client.get(
+            f"/api/v1/clients/{workspaces['agency']}/dashboard?days=7&refresh=true",
+            headers=agency_headers,
+        ).json()
+
+        assert "previous_matched_articles" in dashboard["metrics"], dashboard["metrics"]
+        # The fixture's older Alkaloid coverage sits nine days back,
+        # which is inside the seven days before this window.
+        assert dashboard["metrics"]["previous_matched_articles"] == 6, (
+            dashboard["metrics"]
+        )
+
+    def test_the_two_windows_do_not_overlap(
+        self, client, workspaces, agency_headers
+    ):
+        """Counted without an upper bound, "before" would include
+        everything in "now" as well and no tile could ever fall."""
+        dashboard = client.get(
+            f"/api/v1/clients/{workspaces['agency']}/dashboard?days=7&refresh=true",
+            headers=agency_headers,
+        ).json()
+        metrics = dashboard["metrics"]
+
+        assert metrics["previous_matched_articles"] < metrics["matched_articles"]
+
+
 class TestTheWindowBeforeThisOneIsCountedInFull:
     def test_a_busy_account_does_not_read_as_new(self, client, workspaces):
         """Asked for both windows at once and counted in Python, the

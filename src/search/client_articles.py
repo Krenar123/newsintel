@@ -80,19 +80,27 @@ def matching_watchlist_articles(
     watchlist: list[ClientWatchlistItem],
     since: datetime.datetime,
     limit: int = 20,
+    until: Optional[datetime.datetime] = None,
 ) -> list[Article]:
-    """Find recent articles/posts matching a client's tracked items."""
+    """Find recent articles/posts matching a client's tracked items.
+
+    ``until`` closes the window at the top, so the same matcher can
+    count the period before this one -- which is what turns a tile
+    reading "9 mentions" into one that says whether nine is a lot.
+    """
     if not watchlist:
         return []
 
     date_column = func.coalesce(
         Article.published_at, Article.fetched_at, Article.ingested_at
     )
-    recent_condition = (
-        date_column >= since
-        if db.get_bind().dialect.name == "postgresql"
-        else _recent_article_filter(since)
-    )
+    if db.get_bind().dialect.name == "postgresql":
+        recent_condition = (
+            and_(date_column >= since, date_column < until)
+            if until is not None else date_column >= since
+        )
+    else:
+        recent_condition = _recent_article_filter(since, until)
     query = (
         db.query(Article)
         .join(Source, Source.id == Article.source_id)

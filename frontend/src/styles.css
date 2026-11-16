@@ -625,7 +625,6 @@ strong {
 }
 
 .icon-button:hover,
-.text-button:hover,
 .status-button:hover,
 .persona-tile:hover {
   transform: translateY(-1px);
@@ -1089,18 +1088,28 @@ strong {
   align-items: center;
 }
 
+/* The third tier, and it has to be the quietest one.
+   A green-tinted pill read as louder than the white secondary button
+   beside it, so a risk card went "Build response", then "Save case"
+   and "Alert me", and only then "Timeline" -- the reverse of the
+   order the actions actually come in. */
 .text-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
-  border: 0;
-  border-radius: 999px;
-  color: #155f47;
-  background: var(--teal-soft);
-  padding: 4px 10px;
-  font-weight: 700;
+  min-height: 30px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--green-600);
+  background: transparent;
+  padding: 4px 8px;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.text-button:hover {
+  color: var(--green-700);
+  background: var(--green-50);
 }
 
 .text-button:disabled {
@@ -1769,18 +1778,20 @@ strong {
 }
 
 .primary-button {
-  min-height: 44px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--teal);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--green-600);
+  background: var(--green-600);
   color: #fff;
   font: inherit;
-  font-weight: 700;
-  cursor: pointer;
+  box-shadow: var(--shadow-sm);
 }
 
 .primary-button:hover {
-  background: #126247;
+  background: var(--green-700);
+  border-color: var(--green-700);
 }
 
 .client-dashboard {
@@ -2495,19 +2506,31 @@ strong {
   padding: 0 15px;
 }
 
+/* The three tiers are one size, so a row of them lines up and the
+   difference between them is weight rather than height. */
+.primary-button,
 .secondary-button {
-  border: 1px solid var(--line);
+  min-height: 38px;
+  padding: 0 16px;
   border-radius: 8px;
-  background: #ffffff;
-  color: var(--ink);
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--ink);
+}
+
 .secondary-button:hover {
-  border-color: var(--teal);
-  color: var(--teal);
-  background: var(--teal-soft);
+  border-color: var(--green-400);
+  color: var(--green-700);
+  background: var(--green-50);
 }
 
 .figure-clear-state {
@@ -3839,3 +3862,98 @@ strong {
   height: 10px;
   border-radius: 2px;
 }
+
+/* Section headings inside a panel grid. They sit on the canvas
+   rather than on a panel, so a run of cards reads as belonging to
+   the heading above it. */
+.section-heading {
+  margin: 10px 0 -2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.section-heading:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.section-heading h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--green-700);
+}
+
+.section-heading p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* A jump bar for a page too long to scroll through. Sticks under the
+   header so it is reachable from anywhere in the page. */
+.section-nav {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 0;
+  background: var(--canvas);
+}
+
+.section-nav a {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.section-nav a:hover {
+  border-color: var(--green-400);
+  color: var(--green-700);
+  background: var(--green-50);
+}
+
+/* So a jumped-to heading does not sit underneath the bar. */
+.section-heading {
+  scroll-margin-top: 64px;
+}
+
+/* The movement on a tile. Direction is carried by the sign and the
+   word as well as the colour, so it survives being printed, being
+   read by someone colour-blind, or being glanced at. */
+.metric-delta {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.metric-delta em {
+  font-style: normal;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-delta em {
+  color: var(--ink);
+}
+
+.figure-snapshot-strip small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--subtle);
+}
+
