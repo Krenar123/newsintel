@@ -6077,6 +6077,15 @@ def get_client_dashboard(
         db, client, watchlist, since, limit=DASHBOARD_COVERAGE_CEILING,
     )
     recent_articles = matched[:20]
+    # The same window again, one window earlier. A tile saying "9
+    # mentions" leaves the reader to work out whether nine is a lot;
+    # the comparison is the part that means something.
+    previous = matching_watchlist_articles(
+        db, client, watchlist,
+        since - datetime.timedelta(days=days),
+        limit=DASHBOARD_COVERAGE_CEILING,
+        until=since,
+    )
     risk_items = _build_watchlist_risk_items(db, watchlist, since)
     # What the client has to do something about. Opponent items are
     # scored on how visible the opponent is, which is useful to read
@@ -6091,6 +6100,7 @@ def get_client_dashboard(
         "period_days": days,
         "watchlist_items": len(watchlist),
         "matched_articles": len(matched),
+        "previous_matched_articles": len(previous),
         # True when the count above is the ceiling rather than the
         # amount, so the page can say "500+" instead of "500".
         "matched_articles_capped": len(matched) >= DASHBOARD_COVERAGE_CEILING,

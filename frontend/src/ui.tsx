@@ -18,6 +18,42 @@ export function dateLabel(value?: string | null) {
   }).format(new Date(value));
 }
 
+/** A labelled break in a long page.
+ *
+ *  The admin console was eighteen panels in one flat grid: a scroll
+ *  with no map, where an operator could not tell whether the thing
+ *  they wanted was above or below them. The headings group the page
+ *  by what somebody is doing -- the work, then whether coverage is
+ *  arriving, then whether it is any good, then the platform. */
+export function sectionId(title: string): string {
+  return `section-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+}
+
+export function SectionHeading({ title, detail }: { title: string; detail?: string }) {
+  return (
+    <div className="section-heading span-2" id={sectionId(title)}>
+      <h2>{title}</h2>
+      {detail ? <p>{detail}</p> : null}
+    </div>
+  );
+}
+
+/** Jump between the sections of a very long page.
+ *
+ *  The admin console runs to some eighteen thousand pixels. Headings
+ *  tell a reader where they are; they do not help them get anywhere,
+ *  and scrolling twenty screens to reach the backups panel is not a
+ *  thing anyone should have to do twice. */
+export function SectionNav({ sections }: { sections: string[] }) {
+  return (
+    <nav className="section-nav span-2" aria-label="Sections on this page">
+      {sections.map((title) => (
+        <a href={`#${sectionId(title)}`} key={title}>{title}</a>
+      ))}
+    </nav>
+  );
+}
+
 export function Pill({ children, tone = "default" }: { children: ReactNode; tone?: string }) {
   return <span className={`pill ${tone}`}>{children}</span>;
 }
@@ -82,13 +118,23 @@ export function Metric({
   caption,
   icon: Icon,
   accent = false,
+  previous,
 }: {
   label: string;
   value: number | string;
   caption: string;
   icon: ComponentType<{ size?: number }>;
   accent?: boolean;
+  /** The same figure one window earlier. A count on its own leaves
+   *  the reader to work out whether it is a lot; the comparison is
+   *  the part that carries meaning. */
+  previous?: number | null;
 }) {
+  const delta =
+    typeof value === "number" && typeof previous === "number"
+      ? value - previous
+      : null;
+
   return (
     <article className={`metric ${accent ? "accent" : ""}`}>
       <div className="metric-top">
@@ -96,7 +142,17 @@ export function Metric({
         <Icon size={20} />
       </div>
       <strong>{value}</strong>
-      <span>{caption}</span>
+      {delta !== null ? (
+        <span className="metric-delta">
+          {/* Reported, not judged. More coverage is not good news or
+              bad news -- that is what the severity signals are for,
+              and colour in this product is spent on those. */}
+          <em>{delta > 0 ? `+${delta}` : delta < 0 ? `${delta}` : "no change"}</em>
+          {` vs ${previous} before`}
+        </span>
+      ) : (
+        <span>{caption}</span>
+      )}
     </article>
   );
 }
