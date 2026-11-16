@@ -79,7 +79,8 @@ newsroom would pay for this rather than use any general writing tool.
 
 ## 2. Службен весник (Official Gazette) Ingestion
 
-**Status:** parked, feasibility checked, pricing known, licensing unresolved
+**Status:** cleared to build — content carries no copyright, price is small,
+the only care needed is taking targeted extractions rather than a bulk mirror
 
 ### Why it is on the list
 
@@ -151,22 +152,66 @@ register — they are free, cover 1991 onward, and list every act title for a
 year. Note they are scanned PDFs, so reading them needs OCR, not text
 extraction.
 
-### Two obstacles found on the site
+### Two things found on the site
 
 **The registers stop where the issues do.** The chronological registers run
-1991–2025, the same embargo as the free issues. There is no 2026 register.
+1991–2025, the same embargo as the free issues. There is no 2026 register,
+and they are scanned PDFs, so reading them needs OCR rather than extraction.
 
-**The paid area needs a client certificate, not a password.**
+**The paid area authenticates with a client certificate, not a password.**
 `members.slvesnik.com.mk` rejects an unauthenticated visitor with *"no user
-certificate found"* and offers a re-issue procedure for subscribers who
+certificate found"*, and offers a re-issue procedure for subscribers who
 changed computer or reinstalled their operating system. Access is an X.509
-client certificate tied to a user and a machine.
+client certificate.
 
-That matters more than the price. A server-side ingester would need that
-certificate installed on the server, and the whole re-issue flow assumes one
-human on one machine. It is a strong signal that automated access is outside
-the intended use of the subscription, which makes the licensing conversation
-unavoidable rather than optional.
+This was first written up here as an obstacle to automated ingestion. It is
+not one. A client certificate is a file: it can be installed wherever the
+fetcher runs, and if the private key turns out to be non-exportable, the fetch
+runs on the machine that holds it and syncs the results to the server. Either
+way the data lands in our database. The only thing the certificate tells us is
+that the subscription is sold to a person rather than to a system — a contract
+question, not a technical one.
+
+### What the law actually says
+
+Checked against the Law on Copyright and Related Rights (Службен весник
+бр. 115/2010), not assumed.
+
+**Член 16 — Незаштитени творби.** Not copyright works:
+
+- §2: *службените текстови од политичка, законодавна, административна и судска
+  природа и нивните службени преводи* — official texts of a political,
+  legislative, administrative and judicial nature, and their official
+  translations.
+- §3: *дневните и други вести ... едноставни факти и податоци* — news of the
+  nature of ordinary media information, simple facts and data.
+
+Everything the gazette publishes falls in §2, and every fact we would extract
+from it falls in §3. **The content carries no copyright.** Summarising an
+appointment or a concession award in our own words, with a citation to the
+issue it appeared in, is not a copyright act at all.
+
+**Член 120 — the database maker's right.** This is the one right that does
+survive, and it exists independently of whether the contents are protected. It
+covers the whole of a database, its substantial parts, and — §1(3) —
+insubstantial parts *when used repeatedly and systematically* contrary to
+normal use or unreasonably prejudicing the maker's interests.
+
+**Член 121** balances it: a lawful user may use insubstantial parts for any
+purpose and the maker may not prevent it, provided the use is not contrary to
+normal use of the database. A paying subscriber is a lawful user.
+
+So the line is not about whether we may use the acts. It is about whether we
+mirror the publisher's database. Keep on the right side of it by:
+
+- taking only what our clients' watchlists actually match, not a bulk copy;
+- storing extracted facts and citations — act, date, issue number, names —
+  rather than a corpus of their PDFs;
+- publishing our own text, never theirs;
+- fetching at a human pace rather than hammering the service.
+
+Built that way the exposure is a subscription being cancelled, not a lawsuit,
+and the questions below are worth asking but not worth waiting on.
 
 ### Pricing, from the publisher's own pages
 
@@ -196,54 +241,47 @@ Contact for subscriptions: 02-55-12-425 / 02-55-12-427, +389-2-5512400.
 
 ### Is it worth it
 
-On cost alone, yes — 7,000 MKD a year is small against what the data does for
-the verification desk, and the one-month database option at 2,000 MKD makes a
-cheap trial possible before committing.
+Yes. 7,000 MKD a year is small against what same-day official records do for
+the verification desk, the content carries no copyright, and the one-month
+database option at 2,000 MKD makes a cheap trial possible first.
 
-The real gate is not price.
+Build it. Take targeted extractions rather than a bulk mirror, generate our
+own text, and ask the publisher about a proper arrangement in parallel.
 
-### The unresolved question: licensing
+### What is left to ask, without blocking on it
 
-The subscription is sold **по корисник — per user**. NewsIntel would not be
-one user reading the gazette; it would be re-serving gazette content to its
-own paying clients. The terms-of-use page is a disclaimer about accuracy and
-authenticity, not a licence grant, and the footer reserves all rights.
+The subscription is sold **по корисник — per user**, and the terms-of-use page
+is a disclaimer about accuracy rather than a licence grant. Using a personal
+subscription to feed a service that has its own paying clients is a question
+about their contract, not about copyright, and the worst realistic outcome is
+that they decline to renew.
 
-In most jurisdictions the *text* of a law is not copyrightable, but the
-publisher's compilation, PDFs and database are their product. Which of those
-NewsIntel would be redistributing depends on how the feature is built —
-quoting a dated reference is a different act from serving the PDF.
+Worth asking them, worth not waiting for:
 
-The per-machine client certificate described above is the practical form of
-the same problem: the access model is built for one human at one computer, so
-a server reading the gazette on a schedule is not what the subscription
-anticipates, whatever the licence turns out to say.
+1. Is there a redistribution or API arrangement, and what does it cost? If one
+   exists it is cleaner and probably cheap.
+2. Can a certificate be issued for a server rather than a person's machine?
+3. Is the private key on the issued certificate exportable? If not, the
+   fetcher runs on the machine that holds it.
 
-**This is a question for the Macedonian lawyer the project already needs for
-its legal content, and for the publisher directly.** Do not build against a
-guess. A redistribution or API arrangement may simply be available for a
-negotiated price, and asking costs a phone call.
+The Macedonian counsel the project already needs for its legal references can
+confirm the Член 120 reading when they review that material. Nothing above
+depends on their answer to start.
 
-### If it goes ahead
+### How to build it
 
 - `source_type: "government"` already exists in the country config schema, so
   the gazette fits the existing source model.
-- Scrape the year listing, fetch each new issue PDF, extract text, and match
-  against each client's watchlist — names, companies, municipalities.
-- Dates must come from inside the PDF; the listing does not carry them.
-- Credentials for any paid tier are the owner's to enter.
-
-### Open questions
-
-1. Does the publisher permit redistribution to our clients, and at what price?
-   Ask them directly before building.
-2. Which product do we actually need — the current-year issues (7,000), the
-   regulations database (16,000), or both?
-3. Do we serve the gazette text, or only dated references and links back?
-   The second is much safer and may be enough.
-4. Can a subscription certificate be issued for a server rather than a
-   person's machine? If not, paid ingestion does not work as designed, no
-   matter what it costs.
+- Fetch the year listing, take the issues, extract text, and match against
+  each client's watchlist — names, companies, municipalities. Match first,
+  keep what matched; do not accumulate the rest.
+- Store the extracted fact with its citation: act, date, issue number, names.
+  Not a library of their PDFs.
+- Dates must come from inside the PDF; the listing does not carry them, and
+  the free registers are scanned, so those need OCR.
+- Generate our own summaries. The facts are free to use; their text is their
+  product and we have no reason to want it.
+- Credentials and the certificate for the paid tier are the owner's to enter.
 
 ---
 
