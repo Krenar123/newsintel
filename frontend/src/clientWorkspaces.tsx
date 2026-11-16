@@ -701,7 +701,6 @@ function personaWorkspaceConfig(client?: Client) {
     chatDescription: string;
     placeholder: string;
     prompts: string[];
-    primaryMetric: string;
     actionLabel: string;
   }> = {
     political_party: {
@@ -717,7 +716,6 @@ function personaWorkspaceConfig(client?: Client) {
         "Which stories are spreading across portals?",
         "Give me sourced talking points.",
       ],
-      primaryMetric: "Press prep",
       actionLabel: "Generate Brief",
     },
     pr_agency: {
@@ -733,7 +731,6 @@ function personaWorkspaceConfig(client?: Client) {
         "What should we include in a client update?",
         "Which stories are single-source risks?",
       ],
-      primaryMetric: "Client issues",
       actionLabel: "Prepare Update",
     },
     journalist: {
@@ -749,7 +746,6 @@ function personaWorkspaceConfig(client?: Client) {
         "Who are the connected entities?",
         "What needs independent verification?",
       ],
-      primaryMetric: "Research leads",
       actionLabel: "Open Research",
     },
     media_analyst: {
@@ -765,7 +761,6 @@ function personaWorkspaceConfig(client?: Client) {
         "Which entities are connected?",
         "What changed since the last period?",
       ],
-      primaryMetric: "Signals",
       actionLabel: "Analyze",
     },
     business_risk: {
@@ -781,7 +776,6 @@ function personaWorkspaceConfig(client?: Client) {
         "Which stories rest on a single outlet?",
         "What changed since the last period?",
       ],
-      primaryMetric: "Exposure",
       actionLabel: "Open Screening",
     },
     diaspora: {
@@ -797,7 +791,6 @@ function personaWorkspaceConfig(client?: Client) {
         "Who is involved?",
         "Where can I read more?",
       ],
-      primaryMetric: "Digest items",
       actionLabel: "Explain",
     },
   };
@@ -814,7 +807,6 @@ function personaWorkspaceConfig(client?: Client) {
       "What needs attention?",
       "Summarize the source trail.",
     ],
-    primaryMetric: "Matches",
     actionLabel: "Ask",
   };
 }
@@ -1451,8 +1443,15 @@ export function ClientPersonaWorkspace({
               entities, watchlist matches, citations, and saved chat history.
             </p>
           </article>
+          {/* This tile carried a per-persona label -- "Research leads",
+              "Press prep", "Client issues", "Exposure" -- over one number:
+              the count of articles matching the watchlist. A journalist
+              was told they had 9 research leads when they had 9 articles,
+              and the strip directly above already said "Articles 9". The
+              number names itself now; the persona's voice is in the
+              eyebrow, the title and the workflow beside it. */}
           <article className="persona-metric-card">
-            <span>{config.primaryMetric}</span>
+            <span>Matched articles</span>
             <strong>{clientDash.metrics.matched_articles}</strong>
             <p>{clientDash.watchlist.length} tracked interests, {sourceBreakdown.length} sources, {incidents.length} saved cases.</p>
           </article>

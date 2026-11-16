@@ -174,21 +174,33 @@ def _what_to_check(verdict: str, same_moment: list[dict], later: list[dict]) -> 
     return "Attribute the strongest two sources and keep the original URLs with the copy."
 
 
+def _stories(count: int) -> str:
+    """"1 story", not "1 stories". A desk built for people who write
+    for a living should not open on a grammatical error."""
+    return "1 story" if count == 1 else f"{count} stories"
+
+
 def _headline(rows: list[dict], days: int) -> str:
     if not rows:
         return f"No matched stories in the last {days} days, so nothing to verify yet."
     unconfirmed = [row for row in rows if row["verdict"] == "confirm_first"]
     if unconfirmed:
-        return (
-            f"{len(unconfirmed)} of {len(rows)} stories rest on a single outlet. "
-            f"Start with {unconfirmed[0]['title']}."
+        subject = (
+            "The only matched story rests on a single outlet"
+            if len(rows) == 1 else
+            f"{len(unconfirmed)} of {_stories(len(rows))} rest on a single outlet"
         )
+        return f"{subject}. Start with {unconfirmed[0]['title']}."
     attribution = [row for row in rows if row["verdict"] == "check_attribution"]
     if attribution:
-        return (
-            f"Nothing is single-source, but {len(attribution)} of {len(rows)} stories "
-            f"need their attribution checked before use."
+        subject = (
+            "the only matched story needs its attribution checked"
+            if len(rows) == 1 else
+            f"{len(attribution)} of {_stories(len(rows))} need their attribution checked"
         )
+        return f"Nothing is single-source, but {subject} before use."
+    if len(rows) == 1:
+        return "The only matched story has independent corroboration."
     return f"All {len(rows)} matched stories have independent corroboration."
 
 
