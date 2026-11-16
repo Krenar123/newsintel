@@ -25,7 +25,7 @@ import {
   showRestorePlan,
   verifyBackup,
 } from "./opsActions";
-import { Metric, Panel, Pill, dateLabel } from "./ui";
+import { Metric, Panel, Pill, Recommendations, dateLabel } from "./ui";
 
 export function AdminBackups({ backupData }: { backupData?: BackupStatus }) {
   const queryClient = useQueryClient();
@@ -122,10 +122,7 @@ export function AdminLiveOps({
                   <Pill>{liveOpsData.ingestion.rss_only_sources} RSS only</Pill>
                 </div>
                 <div className="drawer-section">
-                  <p className="eyebrow">Operator Notes</p>
-                  {liveOpsData.recommendations.map((item) => (
-                    <p className="muted" key={item}>{item}</p>
-                  ))}
+                  <Recommendations items={liveOpsData.recommendations} label="Operator notes" />
                 </div>
                 {liveOpsData.attention_sources.length ? (
                   <div className="drawer-section">

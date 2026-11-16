@@ -80,6 +80,7 @@ import {
   Metric,
   Panel,
   Pill,
+  Recommendations,
   SectionHeading,
   SectionNav,
   contractTone,
@@ -2671,9 +2672,6 @@ export function App() {
             {currentUser.role === "admin" ? (
               <PostIngestionCleanupPanel
                 opsFixQueue={opsFixQueueData}
-                articleQuality={articleQualityData}
-                entityQuality={entityQualityData}
-                sourceHealth={sourceHealthData}
                 onSourceDrilldown={openSourceDrilldown}
               />
             ) : null}
@@ -3040,9 +3038,6 @@ export function App() {
 
               <PostIngestionCleanupPanel
                 opsFixQueue={opsFixQueueData}
-                articleQuality={articleQualityData}
-                entityQuality={entityQualityData}
-                sourceHealth={sourceHealthData}
                 onSourceDrilldown={openSourceDrilldown}
               />
 
@@ -3079,11 +3074,7 @@ export function App() {
                             <Pill>{sourceHealthData.summary.latest_run_age_minutes} min old</Pill>
                           ) : null}
                         </div>
-                        <div className="stack">
-                          {sourceHealthData.summary.recommendations.map((item) => (
-                            <p className="muted" key={item}>{item}</p>
-                          ))}
-                        </div>
+                        <Recommendations items={sourceHealthData.summary.recommendations} />
                         <div className="tag-row">
                           <button className="primary-button" type="button" onClick={runIngestionNow}>
                             Run Ingestion Now

@@ -1881,6 +1881,13 @@ export type OpsFixQueue = {
     p0: number;
     p1: number;
     p2: number;
+    /** How many rows this response carried, as opposed to how much
+     *  work is waiting. */
+    shown: number;
+    /** The backlog ran past the ceiling, so `total` is a floor. The
+     *  server has sent this since the queue was written; nothing read
+     *  it, so the badge said "500" when it meant "500 or more". */
+    total_capped: boolean;
     by_area: Record<string, number>;
   };
   items: Array<{
@@ -1904,6 +1911,9 @@ export type ArticleQualityAudit = {
   country_code: string;
   method: string;
   issue_count: number;
+  /** The scan stopped at its ceiling rather than at the end of the
+   *  corpus, so `issue_count` is a floor. */
+  issue_count_capped: boolean;
   reason_counts: Record<string, number>;
   cleanup_command: string;
   issues: Array<{

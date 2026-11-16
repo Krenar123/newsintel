@@ -23,7 +23,7 @@ import type {
   StorySpread,
 } from "./api";
 import type { View } from "./views";
-import { Metric, Panel, Pill, dateLabel } from "./ui";
+import { Metric, Panel, Pill, Recommendations, dateLabel } from "./ui";
 
 export function WarRoomIntelligenceQA({ intelligenceQAData }: { intelligenceQAData?: IntelligenceQA }) {
   return (
@@ -263,11 +263,7 @@ export function WarRoomReliability({
             <Metric label="Watch" value={sourceReliabilityData.summary.watch_count} caption="needs review" icon={Bell} />
             <Metric label="Broken" value={sourceReliabilityData.summary.broken_count} caption="fix first" icon={CircleDot} />
           </div>
-          <div className="tag-row">
-            {sourceReliabilityData.summary.recommendations.slice(0, 4).map((item) => (
-              <Pill tone="gold" key={item}>{item}</Pill>
-            ))}
-          </div>
+          <Recommendations items={sourceReliabilityData.summary.recommendations.slice(0, 4)} />
           <div className="source-list">
             {sourceReliabilityData.sources.slice(0, 12).map((source) => (
               <article className="source-card" key={`reliability-${source.source_name}`}>
@@ -298,9 +294,7 @@ export function WarRoomReliability({
                       <Pill>{source.healthy_runs} healthy runs</Pill>
                       {source.stopped_early_runs ? <Pill tone="gold">{source.stopped_early_runs} caught up</Pill> : null}
                     </div>
-                    {source.recommendations.slice(0, 2).map((item) => (
-                      <p className="muted" key={`${source.source_name}-${item}`}>{item}</p>
-                    ))}
+                    <Recommendations items={source.recommendations.slice(0, 2)} />
                     {source.latest_error_sample ? <p className="limit-warning">{source.latest_error_sample}</p> : null}
                   </div>
                   <div className="trend-score">{source.score}</div>

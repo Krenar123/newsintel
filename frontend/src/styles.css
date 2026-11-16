@@ -381,15 +381,23 @@ strong {
   font-size: 14px;
 }
 
+/* Three cues side by side inside a 384px column gave each one 123px to
+   hold a full sentence -- three words a line, 157px tall, and nobody
+   reads that. Stacked, with the label beside the text instead of above
+   it, each sentence gets a 260px measure and the strip is no taller
+   than it was. */
 .mode-cues {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
 }
 
 .mode-cues article {
-  min-height: 72px;
-  padding: 10px;
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  padding: 7px 10px;
   border: 1px solid rgba(137, 151, 171, 0.24);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.7);
@@ -397,7 +405,6 @@ strong {
 
 .mode-cues span {
   display: block;
-  margin-bottom: 5px;
   color: var(--subtle);
   font-size: 11px;
   font-weight: 650;
@@ -1790,6 +1797,38 @@ strong {
 
 .ops-action-row {
   margin-top: 14px;
+}
+
+/* Operator advice. One shape for it, because the same field used to
+   arrive as amber chips beside the buttons on four panels and as an
+   unbroken run of grey paragraphs on six. A rule down the side says
+   "this block is guidance"; the markers say where each one ends. */
+.advice {
+  margin-top: 14px;
+  padding: 10px 0 10px 12px;
+  border-left: 2px solid var(--line-strong);
+}
+
+.advice .eyebrow {
+  margin-bottom: 6px;
+}
+
+.advice ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+}
+
+.advice li {
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.advice li::marker {
+  color: var(--subtle);
 }
 
 .primary-button {

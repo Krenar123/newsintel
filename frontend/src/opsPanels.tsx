@@ -34,7 +34,7 @@ import {
   runPilotPreflight,
   runSchedulerAction,
 } from "./opsActions";
-import { Metric, Panel, Pill, dateLabel } from "./ui";
+import { Metric, Panel, Pill, Recommendations, dateLabel } from "./ui";
 
 export function WarRoomOpsCommand({
   launchChecklistData,
@@ -169,9 +169,7 @@ export function WarRoomSourceHealth({
               />
             </div>
           ) : null}
-          {sourceHealthData.summary.recommendations.slice(0, 3).map((item) => (
-            <p className="muted" key={item}>{item}</p>
-          ))}
+          <Recommendations items={sourceHealthData.summary.recommendations.slice(0, 3)} />
           <p className="muted">Scheduler target: run ingestion every 10-15 minutes and stop each source once duplicate streaks show it is caught up.</p>
           <button className="text-button" type="button" onClick={() => ingest()}>
             Run Ingestion Now
@@ -317,8 +315,8 @@ export function OperationsFreshnessPanel({
       <div className="tag-row ops-action-row">
         {canRunScheduler ? <button className="primary-button inline-action" type="button" onClick={() => scheduler_("start")}>Start Scheduler</button> : null}
         {canRunScheduler ? <button className="text-button" type="button" onClick={() => scheduler_("run_once")}>Run One Cycle</button> : null}
-        {liveOps?.recommendations.slice(0, 4).map((item) => <Pill tone="gold" key={item}>{item}</Pill>)}
       </div>
+      <Recommendations items={liveOps?.recommendations.slice(0, 4) ?? []} />
       {/* The overview is where an operator most often starts the
           scheduler, and until now that click reported nothing: the
           status it wrote was only rendered on two other pages. */}
