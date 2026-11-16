@@ -808,3 +808,13 @@ professional review:
   articles across 11 sources and exposed/fixed cross-script stopword contamination.
 - Final verification: 48/48 Python tests, 12 focused RAG/grounding tests, clean
   multilingual fixture, valid environment checks, and a successful frontend production build.
+
+## Idea Backlog (16 November 2026)
+
+- Added `docs/IDEA_BACKLOG.md` for ideas parked until there are enough details
+  to build them: a story composer sold as a journalist add-on, Службен весник
+  ingestion, and a municipality-to-party map. Nothing in it is started.
+- The gazette entry records what was checked against the live site rather than
+  assumed: free access runs 1944–2025 with no 2026, the free listing carries no
+  publication date, the current year costs 7,000 MKD per user per year, and the
+  blocking question is redistribution licensing, not price.
