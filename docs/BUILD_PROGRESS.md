@@ -823,3 +823,13 @@ professional review:
   2025 like the issues and are scanned rather than text, and the paid members
   area authenticates with a per-machine X.509 client certificate rather than a
   password, which is a poor fit for a server-side ingester.
+- Corrected the gazette entry after checking the Law on Copyright and Related
+  Rights (Сл. весник 115/2010) rather than assuming. Член 16 puts official
+  legislative, administrative and judicial texts, and simple facts and data,
+  outside copyright entirely, so summarising an act in our own words with a
+  citation is not a copyright act. What survives is Член 120, the database
+  maker's right, which bites on repeated systematic extraction of the whole
+  database — avoided by taking only watchlist matches and storing facts with
+  citations rather than a mirror of their PDFs. The client certificate is a
+  file and is not an obstacle to automated fetching. Status moved from
+  "licensing unresolved" to cleared to build.
