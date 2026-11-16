@@ -818,3 +818,8 @@ professional review:
   assumed: free access runs 1944–2025 with no 2026, the free listing carries no
   publication date, the current year costs 7,000 MKD per user per year, and the
   blocking question is redistribution licensing, not price.
+- Extended the gazette entry with what the publication actually contains, and
+  with two obstacles found on the site: the chronological registers stop at
+  2025 like the issues and are scanned rather than text, and the paid members
+  area authenticates with a per-machine X.509 client certificate rather than a
+  password, which is a poor fit for a server-side ingester.
