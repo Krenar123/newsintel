@@ -1,9 +1,11 @@
 # NewsIntel Idea Backlog
 
-Three ideas raised on 16 November 2026, parked until there are enough details
-to build them. Nothing here is started. Each entry records what is already in
-the codebase, what was actually checked rather than assumed, and the specific
-questions that have to be answered before work begins.
+Four entries. Three ideas were raised on 16 November 2026 and parked until
+there are enough details to build them; the fourth, Assembly ingestion, was
+added on 17 November after checking a journalist's tip and turned out to be
+the one ready to go first. Nothing here is started. Each entry records what is
+already in the codebase, what was actually checked rather than assumed, and
+the specific questions that have to be answered before work begins.
 
 This file is a to-do list, not a commitment or an order of work.
 
@@ -350,6 +352,14 @@ free work shows what the gazette adds on top of it. Take targeted extractions
 rather than a bulk mirror, generate our own text, and ask the publisher about
 a proper arrangement in parallel.
 
+Checking the Assembly on 17 November 2026 sharpened this further — see entry
+4. Parliament publishes its whole legislative pipeline free, current and as
+Word files rather than scans, so what remains gazette-only is narrower than it
+looked: executive acts that never reach parliament (government decisions,
+ministerial rulebooks, concession awards, licences), appointments made by
+government, and the announcements section. That is still worth paying for. It
+is no longer the thing to build first.
+
 One route that is closed: a journalist client's own ЗНМ access. It is lawfully
 his and he may use it; it is not ours to build a pipeline on.
 
@@ -506,6 +516,141 @@ rather than a schema change.
    as JSON, both updated daily, which is a better answer to a different
    question we had not asked: where an entity registry of sitting politicians
    should come from instead of being maintained by hand.
+
+---
+
+## 4. Собрание (Assembly) Ingestion
+
+**Status:** checked on 17 November 2026 and recommended as the first source to
+build. Free, current, machine-readable, no account, no certificate, no fee.
+
+### Why it is here
+
+The owner's journalist contact, asked where he gets the law from, said he
+takes it from the Assembly's own site and gets a great deal of his data there.
+He is right, and checking it moved the gazette from first place to second.
+
+### What the materials register holds
+
+`sobranie.mk/materijali-parlament.nspx` is a search over everything put before
+parliament. For the 2024–2028 composition alone it returned **1,448 items**,
+the newest dated four days before it was checked.
+
+Filters, which are the useful part:
+
+- **Status** — delivered to MPs, first / second / third reading, in committee,
+  closed, rejected.
+- **Type** — about 35 of them. The ones that matter here: draft law,
+  consolidated text of a law, authentic interpretation of a law, budget,
+  ratification of international agreements, elections/appointments/dismissals
+  of public offices, confidence in the government, resignation of the
+  government, dismissal of a minister, citizens' initiative, amendments,
+  constitutional amendment stages.
+- **Procedure** — regular, shortened, urgent. A concessions law moving under
+  shortened procedure is a story on its own.
+- **Initiator** — an MP, the Government, or a group of voters.
+- **EU alignment** — aligned or not aligned.
+- **Composition** — back to 2008.
+
+Each row carries title, type, archive number (`08-6945/1`), date received, the
+named proposers, status and the responsible committee.
+
+### Each item has a stable page and its full text
+
+`sobranie.mk/detali-na-materijal.nspx?param=<guid>` — one GUID per material,
+so it is a citable permalink.
+
+A detail page adds the authorised proposer separately from the full proposer
+list, the ministry where there is one, both committees, and a Документи
+section. Worked example, archive number 08-6945/1, 13 November 2026:
+
+> Предлог на закон за дополнување на Законот за концесии и јавно приватно
+> партнерство, по скратена постапка — second reading, proposed by MPs,
+> authorised proposer Тони Јаревски, with Калтрина Беќири and Лидија Петкоска.
+
+The documents are **`.docx` and `.doc`**, served from `sp.sobranie.mk` through
+`/preview?id=<guid>&url=<sharepoint url>&method=GetDocumentContent`. Word
+files are text. **No OCR**, unlike the gazette's scanned chronological
+registers — this is the single biggest practical advantage over the paid
+route.
+
+The site's own search posts to one generic endpoint,
+`POST /Routing/MakePostRequest`, rather than a documented API.
+
+### The open data portal, again
+
+`opendata.sobranie.mk` is CKAN with a working API and 30 datasets. The current
+MPs and their parliamentary questions are JSON and were both updated on the
+day they were checked. Parliamentary election results run back to 1990 as
+XLSX. See the gazette entry for the table.
+
+### What the Assembly does not give us
+
+This is the honest limit, and it is the reason the gazette entry stays open
+rather than being closed as solved.
+
+- **The published act.** Parliament gives the bill and its passage. The
+  gazette gives the authoritative published text with its issue number and
+  official date. For a verification desk those are different citations, though
+  "adopted on this date, archive number 08-6945/1, proposed by these named
+  MPs" is itself dated, official and citable — and for a political story it is
+  often the better fact.
+- **Everything the executive does alone.** Government decisions, ministerial
+  rulebooks, ordinances, tariffs, concession *awards*, licences. None of these
+  pass through parliament. Gazette only.
+- **Most appointments.** Parliament elects and dismisses the offices that are
+  its own to fill. Ministerial and agency appointments made by government are
+  not here.
+- **The announcements section.** Company and status changes, bankruptcies,
+  court notices. Gazette only.
+
+So the division is clean: the Assembly covers the legislative pipeline, free
+and in full; the gazette covers executive acts and announcements, which
+parliament never sees.
+
+### What the robots files say, read properly
+
+**`sobranie.mk`** serves a Cloudflare-managed robots.txt. For `User-agent: *`
+it is `Allow: /` with `Content-Signal: search=yes, ai-train=no, use=reference`,
+and it states that any restriction is an express reservation of rights under
+Article 4 of EU Directive 2019/790. A long list of named training crawlers —
+GPTBot, CCBot, ClaudeBot, Google-Extended and others — is disallowed outright.
+
+Read straight: general fetching is allowed, training on it is refused, and the
+sanctioned use is *reference*. That is what we want anyway — cite it, link it,
+summarise it in our own words with attribution, never train on it. Note that
+`ai-input` is not specified, which under the signal's own rules means the
+operator neither grants nor restricts it. Worth knowing that this is a
+platform default rather than something the Assembly wrote.
+
+**`opendata.sobranie.mk`** is CKAN's stock file: `Disallow: /api/` with
+`Crawl-Delay: 10`. A portal published for reuse whose robots file waves
+crawlers off its API is a contradiction in the default, not a policy. Resolve
+it by downloading the dataset resource files, which are not disallowed, rather
+than polling `/api/`, and by honouring the ten seconds.
+
+**No licence is declared on the datasets** — `license_id` comes back empty.
+For a state open data portal that is an oversight rather than a refusal, and
+the Член 16 analysis in the gazette entry applies to the contents either way.
+Still worth one email to `sobranie@sobranie.mk` to have it in writing.
+
+### How to build it
+
+1. Poll the materials register for new items, filtered to the current
+   composition. Match against each client's watchlist before keeping anything
+   — names of proposers, subject matter, named institutions.
+2. Store the citation as the unit: title, type, archive number, date received,
+   named proposers, status, committee, and the detail-page GUID as the
+   permalink.
+3. Pull the `.docx` only for items that matched, and extract text from it.
+   Keep extracted facts, not a copy of their document library.
+4. Take MPs and parliamentary questions from the CKAN resource files; they are
+   JSON and current, and MPs should feed the entity registry that is kept by
+   hand today.
+5. Identify the fetcher honestly, run it at a human pace, never train on any
+   of it, and always publish our own words with a link back.
+6. Treat shortened and urgent procedure as a signal in its own right, and the
+   EU-alignment flag as another.
 
 ---
 
