@@ -220,10 +220,18 @@ export function RiskCard({
         <Pill>{item.article_count} matches</Pill>
         <Pill>{item.source_count} sources</Pill>
         {/* Zero of something is not an alarm. "0 attack signals" in
-            coral read as a warning on every quiet row. */}
+            coral read as a warning on every quiet row.
+
+            "Signals" also named nothing that was being counted. The
+            number is attacking articles; the theme chips below it count
+            the same article once per theme it carries, so they routinely
+            sum higher -- five reports tagged corruption and competence
+            showed as "5 attack signals" over "corruption · 5" and
+            "competence · 5", and adding them to ten is the obvious
+            reading. Say which unit each one is in. */}
         {readerMode ? null : (
           <Pill tone={item.attack_count ? "coral" : undefined}>
-            {item.attack_count} attack signals
+            {item.attack_count} attacking {item.attack_count === 1 ? "report" : "reports"}
           </Pill>
         )}
         {onResponsePack && !readerMode ? (
@@ -248,10 +256,13 @@ export function RiskCard({
         ) : null}
       </div>
       {item.attack_categories && Object.keys(item.attack_categories).length ? (
-        <div className="tag-row">
-          {Object.entries(item.attack_categories).map(([category, count]) => (
-            <Pill key={category} tone="gold">{category.replaceAll("_", " ")} · {count}</Pill>
-          ))}
+        <div className="drawer-section">
+          <p className="eyebrow">Themes in those reports — one report can carry several</p>
+          <div className="tag-row">
+            {Object.entries(item.attack_categories).map(([category, count]) => (
+              <Pill key={category} tone="gold">{category.replaceAll("_", " ")} · {count}</Pill>
+            ))}
+          </div>
         </div>
       ) : null}
     </article>

@@ -833,3 +833,57 @@ professional review:
   citations rather than a mirror of their PDFs. The client certificate is a
   file and is not an obstacle to automated fetching. Status moved from
   "licensing unresolved" to cleared to build.
+
+## Unreachable UI, and a risk card that printed itself twice (17 November 2026)
+
+- The gazette entry is on hold by the owner's decision: cleared to build,
+  deliberately not started. Added the exact free endpoints to it so a later
+  build starts from recorded facts — `POST /FreeIssue/GetIssueYears`,
+  `POST /FreeIssue/GetIssuesByYear` with the field table and the
+  `Issues/<guid>.pdf` convention, and the register URL pattern — plus the two
+  things to re-check first, because both change quietly.
+- Removed three components from `App.tsx` that nothing rendered: 258 lines,
+  the largest a 209-line political figure dashboard. One of them summed
+  `attack_count` across risk items, so an article matching both a figure and a
+  topic counted twice and its "Attacks" tile could print a larger number than
+  the "Mentions" tile beside it. Unreachable UI reads as current, so a bug in
+  it survives every review of the real screen.
+- **Found and not fixed:** `PressPrepRunway`, `SavedBriefingBoard` and
+  `SavedBriefingDetail` in `briefingPanels.tsx` are exported and rendered
+  nowhere. They went dark in 65b42eb ("Move press preparation out of
+  App.tsx"), which moved them into their own module and left `App.tsx`
+  importing them without placing them in JSX — their state and handlers are
+  still in `App.tsx`, now unused. Press preparation and the saved-briefing
+  board are therefore not on screen. Restoring or retiring them is a product
+  decision; `tests/test_unrendered_components.py` pins the set of three so it
+  cannot grow quietly.
+- Dropped 42 unused import specifiers across the frontend. `noUnusedLocals`
+  was tried and reverted: it leaves ~44 further errors, and three of them are
+  the regression above rather than a cleanup.
+- The political figure's risk list headed every card with the name of the
+  critic. Two watchlist items sharing one lead report — a figure and the topic
+  he is tangled in, the ordinary case — produced two cards headed "Venko
+  Filipce" with the same claim and the same explanation, told apart only by a
+  grey "Target:" line. The heading is now the tracked item and the critic
+  reads as "Claimed by …". The "Target:" line only appears when the lead
+  report aims somewhere other than the item being tracked; on every row in the
+  sample data it was restating the heading.
+- Same card: the bold claim line and the paragraph under it both fell back to
+  `attackExplanation(item)`, so a row with no preserved extract printed the
+  identical sentence twice, once in bold.
+- "N attack signals" counted attacking articles while the theme chips under it
+  counted the same article once per theme, so they summed higher — "5 attack
+  signals" over "corruption · 5" and "competence · 5". The pill now says
+  "attacking reports" and the chips carry a caption saying one report can
+  carry several.
+- `.mode-strip` declares 260px + auto + 360px but collapsed to one column only
+  below 880px, so between 880 and roughly 1040 it overflowed its own panel by
+  about 15px and clipped the cues on its right. Collapse moved to the 1100px
+  breakpoint. Measured in the browser: fits at 1101 with 77px to spare,
+  overflowed by 15 at 1024, clean at both after the change.
+- Eight new guards, each mutation-verified by reverting its fix:
+  `tests/test_unrendered_components.py` (3), `tests/test_risk_card_identity.py`
+  (4), and one added to `tests/test_stylesheet_integrity.py`. The stylesheet
+  one was rewritten after its first version survived mutation — the arithmetic
+  it did could not size an `auto` track, so it now rests on the measured width
+  with the arithmetic as a sanity floor underneath.

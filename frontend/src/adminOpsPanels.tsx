@@ -18,9 +18,7 @@ import { Bell, Brain, CircleDot, FileText, Gauge, Globe2, Newspaper, Search, Shi
 import type {
   ArticleQualityAudit,
   ClientBriefReadiness,
-  EntityQualityReport,
   IngestionRun,
-  IngestionSourceHealth,
   LaunchChecklist,
   OpsFixQueue,
   SearchQuality,

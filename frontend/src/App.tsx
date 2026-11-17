@@ -46,7 +46,6 @@ import {
   ArticleCard,
   ClientCard,
   EntityRows,
-  FacebookPageCard,
   IncidentCard,
   NarrativeCard,
   RiskCard,
@@ -60,9 +59,6 @@ import {
   PartyBriefingStrategyPanel,
   PressConferenceDrafts,
   PressQuestionPanel,
-  PressPrepRunway,
-  SavedBriefingBoard,
-  SavedBriefingDetail,
 } from "./briefingPanels";
 import {
   AttackTimelineContext,
@@ -83,14 +79,10 @@ import {
   Recommendations,
   SectionHeading,
   SectionNav,
-  contractTone,
   dateLabel,
   claimStatusTone,
   draftBody,
   draftLanguageLabel,
-  draftShownLanguage,
-  draftTone,
-  readinessTone,
   termLabel,
 } from "./ui";
 import {
@@ -127,42 +119,19 @@ import {
 } from "recharts";
 import { GRID, SERIES, SERIES_MUTED, SERIES_PRIMARY, axisProps, tooltipProps } from "./chartTheme";
 import {
-  Alert,
   API_BASE,
   Article,
   ArticleQualityAudit,
-  AttackReviewQueue,
   AttackTimeline,
-  BackupStatus,
   CategoryStat,
   Client,
   ClientChatResponse,
-  ClientDashboard,
-  ClientDailyBrief,
   ClientInput,
-  Entity,
-  EntityArticle,
-  EntityLexiconCoverage,
-  EntityQualityReport,
   EvidenceInput,
-  FacebookPageMonitor,
-  FacebookPageMonitorInput,
-  FacebookFetchResult,
-  FacebookStatus,
-  GroundingContract,
   Incident,
   IngestionSourceHealth,
   IntelligenceQA,
-  LaunchChecklist,
-  LegalDocumentInput,
-  LegalReviewAssignmentInput,
-  LegalReviewInput,
-  LegalQuality,
-  LiveOpsStatus,
-  Narrative,
-  OpsFixQueue,
   PartyBriefing,
-  Precedent,
   PartyBriefingInput,
   PoliticalRisk,
   ResponseDraft,
@@ -170,13 +139,9 @@ import {
   SavedBriefing,
   SavedBriefingInput,
   SavedSearch,
-  SearchQuality,
   SavedTopicWatch,
   ScraperPreflight,
-  SourceConfigValidation,
-  SourceStat,
   SourceDrilldown,
-  SourceReliability,
   SourceUpdateInput,
   StoryCluster,
   StorySpread,
@@ -185,7 +150,6 @@ import {
   TopicBriefing,
   Trend,
   User,
-  UserInput,
   WatchlistItemInput,
   SESSION_EXPIRED_EVENT,
   api,
@@ -608,41 +572,6 @@ function PilotReadinessRibbon({
   );
 }
 
-function PersonaPanel({ client }: { client?: Client }) {
-  const config = clientPersonaConfig(client);
-  return (
-    <Panel eyebrow="Persona Mode" title={config.title} className="span-2">
-      <div className="stack">
-        <p>{config.mission}</p>
-        <div className="brief-grid">
-          <article className="brief-item">
-            <ShieldCheck size={20} />
-            <strong>Primary workflow</strong>
-            <p>{config.primaryWorkflow}</p>
-          </article>
-          <article className="brief-item">
-            <Activity size={20} />
-            <strong>What to show in demos</strong>
-            <p>{config.workflows.slice(0, 3).join(", ")}</p>
-          </article>
-          <article className="brief-item">
-            <Bell size={20} />
-            <strong>Billable value</strong>
-            <p>{config.paidFeatures.slice(0, 3).join(", ")}</p>
-          </article>
-        </div>
-        <div className="tag-row">
-          {config.workflows.map((item) => <Pill tone="gold" key={item}>{item}</Pill>)}
-        </div>
-        <div className="tag-row">
-          {config.setupChecklist.map((item) => <Pill key={item}>{item}</Pill>)}
-        </div>
-      </div>
-    </Panel>
-  );
-}
-
-
 /** Who is being talked about, and whether that is new.
  *
  *  The trends page was a grid of cards with a number in a box, which
@@ -794,216 +723,6 @@ function WorkspaceModeStrip({ user, client }: { user: User; client?: Client }) {
         </article>
       </div>
     </section>
-  );
-}
-
-function PersonaCommandCenter({
-  clientDash,
-  dailyBrief,
-  topicBriefing,
-  sourceHealth,
-  articleQuality,
-  onDemoBriefing,
-  onResponsePack,
-  onTimeline,
-  onSaveCase,
-}: {
-  clientDash?: ClientDashboard;
-  dailyBrief?: ClientDailyBrief;
-  topicBriefing?: TopicBriefing;
-  sourceHealth?: IngestionSourceHealth;
-  articleQuality?: ArticleQualityAudit;
-  onDemoBriefing: (topic: string, objective: string, requirements: string) => void;
-  onResponsePack: (watchlistItemId: number) => void;
-  onTimeline: (watchlistItemId: number) => void;
-  onSaveCase: (watchlistItemId: number) => void;
-}) {
-  const client = clientDash?.client;
-  if (!client) {
-    return (
-      <Panel eyebrow="Dashboard Mode" title="Select a Client" className="span-2">
-        <div className="empty-state">Choose a client persona to show the right operating dashboard.</div>
-      </Panel>
-    );
-  }
-
-  if (client.client_type === "political_party") {
-    return (
-      <Panel eyebrow="Party Dashboard" title="Press Conference Command Center" className="span-2">
-        <div className="stack">
-          <p>Start from a topic, check source spread, then create a factual briefing with claims to verify before anyone speaks publicly.</p>
-          <div className="brief-grid">
-            <article className="brief-item">
-              <FileText size={20} />
-              <strong>{dailyBrief?.evidence_brief.length ?? 0} evidence bullets</strong>
-              <p>{dailyBrief?.evidence_brief[0]?.claim || "Generate a daily brief or enter a topic to build evidence."}</p>
-            </article>
-            <article className="brief-item">
-              <CircleDot size={20} />
-              <strong>{topicBriefing?.validation_status?.replaceAll("_", " ") || "topic validation"}</strong>
-              <p>{topicBriefing?.headline || "Use global search to see if a topic is single-source or widely reported."}</p>
-            </article>
-            <article className="brief-item">
-              <Bell size={20} />
-              <strong>{clientDash.risk_items.length} response items</strong>
-              <p>{clientDash.risk_items[0]?.recommended_action || "No urgent response item for this party."}</p>
-            </article>
-          </div>
-          <div className="tag-row">
-            <button className="text-button" type="button" onClick={() => onDemoBriefing("EU path and constitutional changes", "Prepare a sourced party position on the EU path", "Use stored sources only; mark legal and constitutional claims for review")}>
-              EU Path Brief
-            </button>
-            <button className="text-button" type="button" onClick={() => onDemoBriefing("Judiciary and corruption", "Prepare a rule-of-law press conference frame", "Separate allegations from official proceedings and avoid unsupported accusations")}>
-              Judiciary Brief
-            </button>
-            <button className="text-button" type="button" onClick={() => onDemoBriefing("Economy and living costs", "Prepare a public-facing message on economic pressure", "Use dates, sources, and avoid claims beyond stored evidence")}>
-              Economy Brief
-            </button>
-          </div>
-        </div>
-      </Panel>
-    );
-  }
-
-  if (client.client_type === "political_figure") {
-    const targetName = client.name.replace(/Defense Desk/i, "").trim() || client.name;
-    const topRisk = clientDash.risk_items[0];
-    const attackCount = clientDash.risk_items.reduce((sum, item) => sum + item.attack_count, 0);
-    const sourceCount = topRisk?.source_count ?? 0;
-    return (
-      <Panel eyebrow="Personal Defense Dashboard" title={`What is being said about ${targetName}?`} className="span-2 figure-command">
-        <div className="figure-hero">
-          <div>
-            <p>
-              This dashboard is personalized to the logged-in political figure. It watches their name,
-              aliases, opponents, and attack-language themes across stored Macedonian news coverage.
-            </p>
-            <div className="tag-row">
-              <Pill tone={topRisk?.severity === "critical" || topRisk?.severity === "high" ? "coral" : "green"}>
-                {topRisk ? `${topRisk.severity} risk` : "No active risk"}
-              </Pill>
-              <Pill>{clientDash.metrics.matched_articles} recent mentions</Pill>
-              <Pill>{sourceCount} sources</Pill>
-              <Pill tone={attackCount ? "coral" : "green"}>{attackCount} attack signals</Pill>
-            </div>
-          </div>
-          {topRisk ? (
-            <div className="figure-action-card">
-              <p className="eyebrow">Recommended now</p>
-              <strong>{topRisk.recommended_action}</strong>
-              <div className="tag-row">
-                <button className="primary-button inline-action" type="button" onClick={() => onResponsePack(topRisk.watchlist_item_id)}>
-                  Prepare Response
-                </button>
-                <button className="text-button" type="button" onClick={() => onTimeline(topRisk.watchlist_item_id)}>
-                  View Spread
-                </button>
-                <button className="text-button" type="button" onClick={() => onSaveCase(topRisk.watchlist_item_id)}>
-                  Save Case
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </div>
-        <div className="figure-grid">
-          <article className="figure-step">
-            <UsersRound size={20} />
-            <span>Mentions</span>
-            <strong>{clientDash.metrics.matched_articles}</strong>
-            <p>Articles matching the figure, aliases, or tracked topics in the selected window.</p>
-          </article>
-          <article className="figure-step">
-            <Bell size={20} />
-            <span>Attacks</span>
-            <strong>{attackCount}</strong>
-            <p>Attack-language signals such as scandal, resignation, corruption, or competence claims.</p>
-          </article>
-          <article className="figure-step">
-            <Globe2 size={20} />
-            <span>Spread</span>
-            <strong>{sourceCount}</strong>
-            <p>Sources carrying the strongest current risk item.</p>
-          </article>
-          <article className="figure-step">
-            <BookOpenText size={20} />
-            <span>Response</span>
-            <strong>{topRisk ? "Ready" : "Monitor"}</strong>
-            <p>Open a response pack before publishing a rebuttal or correction request.</p>
-          </article>
-        </div>
-        <div className="stack">
-          <div className="section-title-row">
-            <div>
-              <p className="eyebrow">Current risks</p>
-              <h3>Items needing attention</h3>
-            </div>
-          </div>
-          <div className="stack">
-            {clientDash.risk_items.length ? clientDash.risk_items.slice(0, 3).map((item) => (
-              <RiskCard
-                item={item}
-                key={item.watchlist_item_id}
-                onResponsePack={onResponsePack}
-                onTimeline={onTimeline}
-                onSaveCase={onSaveCase}
-              />
-            )) : <div className="empty-state">No active attack or risk item detected for this figure.</div>}
-          </div>
-        </div>
-      </Panel>
-    );
-  }
-
-  if (client.client_type === "journalist" || client.client_type === "media_analyst") {
-    return (
-      <Panel eyebrow={client.client_type === "journalist" ? "Journalist Dashboard" : "Media Analyst Dashboard"} title="Research Desk" className="span-2">
-        <div className="stack">
-          <p>Use search as the entry point: it supports Macedonian Cyrillic and Latin input, then shows timeline, sources, connected entities, and evidence.</p>
-          <div className="brief-grid">
-            <article className="brief-item">
-              <Search size={20} />
-              <strong>{topicBriefing?.article_count ?? 0} topic matches</strong>
-              <p>{topicBriefing?.headline || "Search for a person, party, institution, or issue."}</p>
-            </article>
-            <article className="brief-item">
-              <Globe2 size={20} />
-              <strong>{topicBriefing?.source_count ?? 0} sources</strong>
-              <p>{topicBriefing?.validation_status?.replaceAll("_", " ") || "Source validation appears after search."}</p>
-            </article>
-            <article className="brief-item">
-              <UsersRound size={20} />
-              <strong>{topicBriefing?.top_entities.length ?? 0} connected entities</strong>
-              <p>{topicBriefing?.top_entities[0]?.name || "Entity connections appear when a topic has matches."}</p>
-            </article>
-          </div>
-          <Recommendations
-            items={topicBriefing?.recommended_actions ?? ["Search a topic to build a sourced timeline."]}
-          />
-        </div>
-      </Panel>
-    );
-  }
-
-  return (
-    <Panel eyebrow="Dashboard Mode" title="Operational Snapshot" className="span-2">
-      <div className="brief-grid">
-        <article className="brief-item">
-          <ShieldCheck size={20} />
-          <strong>{clientDash.watchlist.length} tracked interests</strong>
-          <p>Watchlist terms, entities, sources, and topics configured for this client.</p>
-        </article>
-        <article className="brief-item">
-          <Newspaper size={20} />
-          <strong>{clientDash.metrics.matched_articles} matches</strong>
-          <p>Recent source-backed coverage for the selected client.</p>
-        </article>
-        <article className="brief-item">
-          <Activity size={20} />
-          <strong>{sourceHealth?.summary?.healthy_count ?? "-"} healthy sources</strong>
-          <p>{articleQuality?.issue_count ?? 0} article quality items currently flagged.</p>
-        </article>
-      </div>
-    </Panel>
   );
 }
 
@@ -1197,23 +916,6 @@ const planCards = [
   { plan: "Political Defense", price: "custom", features: ["Response packs", "Case files", "Evidence archive"], bestFor: "political figures" },
   { plan: "Campaign", price: "custom", features: ["War room", "Press briefing composer", "Daily readiness"], bestFor: "parties and campaigns" },
 ];
-
-function PlanMatrix() {
-  return (
-    <div className="brief-grid">
-      {planCards.map((plan) => (
-        <article className="brief-item" key={plan.plan}>
-          <Pill tone="gold">{plan.price}</Pill>
-          <strong>{plan.plan}</strong>
-          <p>{plan.bestFor}</p>
-          <div className="tag-row">
-            {plan.features.map((feature) => <Pill key={`${plan.plan}-${feature}`}>{feature}</Pill>)}
-          </div>
-        </article>
-      ))}
-    </div>
-  );
-}
 
 function SafetyNotice({ compact = false }: { compact?: boolean }) {
   return (

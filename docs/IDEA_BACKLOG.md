@@ -79,8 +79,11 @@ newsroom would pay for this rather than use any general writing tool.
 
 ## 2. Службен весник (Official Gazette) Ingestion
 
-**Status:** cleared to build — content carries no copyright, price is small,
-the only care needed is taking targeted extractions rather than a bulk mirror
+**Status:** cleared to build, deliberately not started. The owner's call on
+17 November 2026 was to hold and keep the details, so everything needed to
+start on a later day is written down below rather than acted on. Nothing
+blocks it: the content carries no copyright, the price is small, and the only
+care needed is taking targeted extractions rather than a bulk mirror.
 
 ### Why it is on the list
 
@@ -267,6 +270,65 @@ Worth asking them, worth not waiting for:
 The Macedonian counsel the project already needs for its legal references can
 confirm the Член 120 reading when they review that material. Nothing above
 depends on their answer to start.
+
+### The exact endpoints, so this does not have to be found again
+
+Recorded from the live site on 16 November 2026. Base host
+`www.slvesnik.com.mk`. Both free endpoints are `POST`, both take and return
+JSON, and neither sits under a `robots.txt` disallow.
+
+**Which years are free**
+
+```
+POST /FreeIssue/GetIssueYears
+Content-Type: application/json
+body: {}
+```
+
+Returns a flat list of year numbers. On the day it was checked: 82 entries,
+1944 through 2025. The absence of the current year is the whole reason the
+paid tier matters — re-run this one call each January to see whether the
+embargo has moved.
+
+**The issues in one year**
+
+```
+POST /FreeIssue/GetIssuesByYear
+Content-Type: application/json
+body: {"year": 2025}
+```
+
+Returns one object per issue. The fields that matter:
+
+| field | what it holds | usable? |
+|---|---|---|
+| `IssueNumber` | the gazette's own issue number | yes |
+| `FileName` | a bare 32-hex GUID | yes — see below |
+| `Title` | issue title | yes |
+| `Month` | month name, Macedonian | yes |
+| `IssueDate` | `/Date(-62135596800000)/` | **no — year 0001, the field is empty** |
+
+`FileName` is not a path. The PDF lives at `Issues/<FileName>.pdf` relative to
+the site root. 270 issues came back for 2025.
+
+**The chronological registers**
+
+```
+GET /content/pdf/Hronoloski_Registar_<YYYY>.pdf
+```
+
+Free, no authentication, 1991 through 2025. Every act title published that
+year. Scanned images rather than text, so OCR, not extraction.
+
+**The paid area**
+
+`members.slvesnik.com.mk` — an unauthenticated request lands on `NoCert.aspx`,
+which is the X.509 client-certificate challenge described above.
+
+Two things to re-check before writing a fetcher, because both are the kind of
+thing that changes quietly: that the two POST endpoints still take the same
+bodies, and that `robots.txt` still disallows only the eight administrative
+paths listed earlier.
 
 ### How to build it
 
