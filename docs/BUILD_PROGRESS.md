@@ -930,3 +930,45 @@ professional review:
   governs each municipality. The MP dataset is a better answer to a question
   that had not been asked — where a registry of sitting politicians should
   come from instead of being maintained by hand.
+
+## The Assembly is the source to build first (17 November 2026)
+
+The journalist, asked where he actually gets the law, said he takes it from
+the Assembly's own site and gets a lot of his data there. Checked, and he is
+right. New entry 4 in `docs/IDEA_BACKLOG.md`.
+
+- `sobranie.mk/materijali-parlament.nspx` is a filterable register of
+  everything put before parliament: 1,448 items for the 2024–2028 composition,
+  newest four days old when checked. Filters on status, about 35 material
+  types, procedure (regular / shortened / urgent), initiator (MP, Government,
+  group of voters), EU alignment, and composition back to 2008.
+- Every row carries the archive number, date received and the named proposers.
+  Each has a stable permalink, `detali-na-materijal.nspx?param=<guid>`, whose
+  detail page separates the authorised proposer from the full list and names
+  both committees.
+- The attached documents are `.docx`/`.doc` on `sp.sobranie.mk`, served via
+  `/preview?id=…&url=…&method=GetDocumentContent`. Word files are text, so
+  **no OCR** — the biggest practical advantage over the gazette, whose free
+  chronological registers are scans.
+- The site's own search posts to one generic `POST /Routing/MakePostRequest`
+  rather than a documented API.
+- Honest limits, and why the gazette entry stays open: parliament gives the
+  bill and its passage, not the published act with its issue number. It gives
+  nothing the executive does alone — government decisions, ministerial
+  rulebooks, concession awards, licences — nor appointments made by
+  government, nor the announcements section. Those stay gazette-only.
+- Robots, read properly. `sobranie.mk` serves a Cloudflare-managed file:
+  `User-agent: *` is `Allow: /` with
+  `Content-Signal: search=yes, ai-train=no, use=reference`, declared as an
+  express Article 4 reservation under EU Directive 2019/790, plus outright
+  disallows for named training crawlers including GPTBot, CCBot and ClaudeBot.
+  General fetching is allowed, training is refused, and the sanctioned use is
+  reference — which is what we want anyway. `ai-input` is unspecified, so by
+  the signal's own rules it is neither granted nor restricted.
+- `opendata.sobranie.mk` carries CKAN's stock `Disallow: /api/` with
+  `Crawl-Delay: 10`, and no licence is declared on the datasets. Download the
+  dataset resource files rather than polling `/api/`, honour the delay, and
+  send one email to `sobranie@sobranie.mk` to get the licence in writing.
+- The gazette verdict moved again as a result: still worth paying for, for the
+  executive acts and announcements parliament never sees, but no longer the
+  thing to build first.
