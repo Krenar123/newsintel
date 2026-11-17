@@ -989,6 +989,36 @@ facebook_pages:
     reliability_score: 0.55
     monitor_type: "journalist"
 
+# Собрание (Assembly) materials register.
+#
+# Everything put before parliament: draft laws, consolidated texts,
+# ratifications, budgets, confidence motions, and the Assembly's own elections
+# and dismissals. Free, no account, current to within days, and its documents
+# carry a real text layer rather than being scans.
+#
+# This is NOT the official gazette. Parliament has the bill and its passage,
+# not the published act with its gazette issue number, and nothing the
+# executive does without parliament -- government decisions, ministerial
+# rulebooks, concession awards, licences. See docs/IDEA_BACKLOG.md entries 2
+# and 4.
+#
+# Fetched by scripts/ingest_assembly.py, not by the RSS run.
+assembly:
+  enabled: true
+  name: "Собрание на Република Северна Македонија"
+  url: "https://www.sobranie.mk"
+  language: "mk"
+  source_type: "government"
+  # It is the primary record of its own proceedings. Nothing reports what
+  # parliament received more accurately than parliament's own register.
+  reliability_score: 1.0
+  # 1 is Macedonian on this site. The register also serves EN and SQ.
+  language_id: 1
+  page_size: 15
+  # A public service on a modest budget. Do not hurry it.
+  delay_seconds: 1.5
+  lookback_days: 7
+
 # Categories to track
 categories:
   - politics

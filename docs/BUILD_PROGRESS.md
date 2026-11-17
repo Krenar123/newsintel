@@ -972,3 +972,44 @@ right. New entry 4 in `docs/IDEA_BACKLOG.md`.
 - The gazette verdict moved again as a result: still worth paying for, for the
   executive acts and announcements parliament never sees, but no longer the
   thing to build first.
+
+## Assembly ingestion, built (18 November 2026)
+
+First new source since the Facebook fetcher. `src/ingestion/assembly_fetcher.py`,
+`scripts/ingest_assembly.py`, an `assembly:` block in
+`config/countries/north_macedonia.yaml`, and `tests/test_assembly_fetcher.py`
+(30 tests on recorded fixtures, no network).
+
+What it does: takes the register entry for every material put before
+parliament — title, type, archive number, date, named proposers, status,
+procedure, committees, EU-alignment — and downloads a material's own document
+only when it matched a client watchlist. Document text is stored under the
+citation, never instead of it. Materials key on their GUID via
+`platform`/`external_id`, so a second run recognises what it already holds.
+
+Verified against the live register: 4 materials ingested into a throwaway
+database, 1 matched a seeded watchlist term and pulled 6,975 characters of
+full text, re-running reported "0 new, 4 already held".
+
+Three live findings, each a silent failure rather than an error, each pinned
+by a test:
+
+- **Dotted dates are misread.** The site's own UI shows dd.MM.yyyy. Sending
+  `01.11.2026` returned 485 items — the server read 11 January. `12.11.2026`
+  returned none, read as December. ISO is parsed correctly, so the fetcher
+  sends only ISO and raises on anything else.
+- **`sp.sobranie.mk` is NXDOMAIN.** The document URLs the API returns cannot
+  be resolved publicly; documents go through the site's own `/preview` proxy.
+- **The proxy returns PDF** whatever parliament stored, with a real text
+  layer. An earlier draft keyed off the `.doc`/`.docx` extension and would
+  have skipped real full texts. Extraction reuses `pypdf`, already in the
+  project for the legal corpus — no new dependency.
+
+Also pinned: the list call sends `MethodName` and the detail call sends
+`methodName`. Normalising that breaks the call.
+
+Not done, on purpose: parliamentary questions and the MP registry from
+`opendata.sobranie.mk` (the MP dataset should replace the hand-kept entity
+registry), the open data licence in writing from `sobranie@sobranie.mk`, and
+a schedule — it stays a manual script until it has been watched for a few
+weeks.

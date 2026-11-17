@@ -1,0 +1,149 @@
+{
+  "TotalItems": 19,
+  "Items": [
+    {
+      "Id": "08a2b458-f077-4a69-9714-42178870dd7e",
+      "Title": "Извештај на Европската комисија за Република Северна Македонија за 2026 година",
+      "TypeTitle": "Анализи, извештаи, информации и друг материјал",
+      "Status": null,
+      "StatusGroupTitle": "Доставен до пратеници",
+      "RegistrationNumber": "08-6965/1",
+      "RegistrationDate": "/Date(1794579869000)/",
+      "ResponsibleAuthor": "Беким Сали",
+      "Authors": [
+        {
+          "Id": "00000000-0000-0000-0000-000000000000",
+          "FirstName": "Беким Сали",
+          "LastName": ""
+        }
+      ],
+      "ProposerTypeTitle": "Влада на Република Северна Македонија",
+      "ResponsibleCommittee": "Комисија за европски прашања",
+      "EUCompatible": false,
+      "TotalItems": null
+    },
+    {
+      "Id": "7f886741-f102-44c6-82a6-4d2050f04f11",
+      "Title": "Предлог на закон за дополнување на Законот за концесии и јавно приватно партнерство, по скратена постапка",
+      "TypeTitle": "Предлог закон",
+      "Status": null,
+      "StatusGroupTitle": "Второ читање",
+      "RegistrationNumber": "08-6945/1",
+      "RegistrationDate": "/Date(1794567333000)/",
+      "ResponsibleAuthor": "Тони Јаревски",
+      "Authors": [
+        {
+          "Id": "3748f387-eed3-4a53-8863-a99d333d0d24",
+          "FirstName": "Тони",
+          "LastName": "Јаревски"
+        },
+        {
+          "Id": "60cfbf64-4e3c-4f6e-aade-dc7eb55c1ccf",
+          "FirstName": "Калтрина",
+          "LastName": "Беќири"
+        },
+        {
+          "Id": "0b5fa0c7-0394-4696-9793-7ab8b54e2958",
+          "FirstName": "Лидија",
+          "LastName": "Петкоска"
+        }
+      ],
+      "ProposerTypeTitle": "Пратеник",
+      "ResponsibleCommittee": "Комисија за економски прашања, труд и енергетска политика",
+      "EUCompatible": false,
+      "TotalItems": null
+    },
+    {
+      "Id": "34a40dec-139e-4a4e-83cb-062e5bb0934c",
+      "Title": "Предлог на закон за изменување и дополнување на Законот за возила, по скратена постапка",
+      "TypeTitle": "Предлог закон",
+      "Status": null,
+      "StatusGroupTitle": "Второ читање",
+      "RegistrationNumber": "08-6944/1",
+      "RegistrationDate": "/Date(1794567327000)/",
+      "ResponsibleAuthor": "Бојан Стојаноски",
+      "Authors": [
+        {
+          "Id": "34154387-3590-4fc8-9bf2-8e9cf8e2c709",
+          "FirstName": "Бојан",
+          "LastName": "Стојаноски"
+        },
+        {
+          "Id": "c8b8df51-1a19-4ee5-9bf8-aa6ae3ec3c87",
+          "FirstName": "Дафина",
+          "LastName": "Стојаноска"
+        },
+        {
+          "Id": "f07d6fb2-ed31-48d6-863c-0acaacd69a32",
+          "FirstName": "Ели",
+          "LastName": "Панова"
+        },
+        {
+          "Id": "60cfbf64-4e3c-4f6e-aade-dc7eb55c1ccf",
+          "FirstName": "Калтрина",
+          "LastName": "Беќири"
+        },
+        {
+          "Id": "0b5fa0c7-0394-4696-9793-7ab8b54e2958",
+          "FirstName": "Лидија",
+          "LastName": "Петкоска"
+        },
+        {
+          "Id": "8f30dc1e-9fb9-4eda-9441-8a4b18084ac4",
+          "FirstName": "Павле",
+          "LastName": "Арсоски"
+        },
+        {
+          "Id": "be9746c7-9df6-4247-8812-91f8b5235b27",
+          "FirstName": "Петар",
+          "LastName": "Марков"
+        },
+        {
+          "Id": "3748f387-eed3-4a53-8863-a99d333d0d24",
+          "FirstName": "Тони",
+          "LastName": "Јаревски"
+        }
+      ],
+      "ProposerTypeTitle": "Пратеник",
+      "ResponsibleCommittee": "Комисија за економски прашања, труд и енергетска политика",
+      "EUCompatible": false,
+      "TotalItems": null
+    },
+    {
+      "Id": "a41c4d08-7775-4baa-8b16-6ab9e1a70720",
+      "Title": "Предлог на закон за изменување и дополнување на Законот за младинско учество и младински политики",
+      "TypeTitle": "Предлог закон",
+      "Status": null,
+      "StatusGroupTitle": "Прво читање",
+      "RegistrationNumber": "08-6904/1",
+      "RegistrationDate": "/Date(1794406526000)/",
+      "ResponsibleAuthor": "Ѓоко Велковски, министер за социјална политика, демографија и млади",
+      "Authors": [
+        {
+          "Id": "00000000-0000-0000-0000-000000000000",
+          "FirstName": "Ѓоко Велковски, министер за социјална политика, демографија и млади",
+          "LastName": ""
+        }
+      ],
+      "ProposerTypeTitle": "Влада на Република Северна Македонија",
+      "ResponsibleCommittee": "Комисија за социјална политика, демографија и млади",
+      "EUCompatible": false,
+      "TotalItems": null
+    },
+    {
+      "Id": "8bf35f4a-b9e6-48d8-b083-8379d9975bdf",
+      "Title": "Предлог на одлука за избор на членови на Советот за граѓански надзор",
+      "TypeTitle": "Декларација, резолуција, одлука и препорака",
+      "Status": null,
+      "StatusGroupTitle": "Второ читање",
+      "RegistrationNumber": "08-6830/1",
+      "RegistrationDate": "/Date(1793977837000)/",
+      "ResponsibleAuthor": null,
+      "Authors": [],
+      "ProposerTypeTitle": "Работно тело",
+      "ResponsibleCommittee": "",
+      "EUCompatible": false,
+      "TotalItems": null
+    }
+  ]
+}
