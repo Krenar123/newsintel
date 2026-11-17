@@ -887,3 +887,46 @@ professional review:
   one was rewritten after its first version survived mutation — the arithmetic
   it did could not size an `auto` track, so it now rests on the measured width
   with the arithmetic as a sanity floor underneath.
+
+## Free routes to Macedonian law, checked rather than assumed (17 November 2026)
+
+- A journalist told the owner the latest laws are reachable free "by asking
+  ChatGPT". He is right that they are reachable free; the mechanism is not
+  ChatGPT. A model with search reads secondary pages and without search writes
+  from training data, and neither can be asked for an issue number — it will
+  produce one whether or not it has seen it. A fabricated citation is this
+  product's worst failure mode, since it is confidently wrong in the exact
+  format that looks authoritative, inside the feature meant to establish what
+  is confirmed. There is also no feed to ask what changed today.
+- The real source of his free access: on 16 April 2025 ЗНМ and ЈП Службен
+  весник signed a memorandum giving ЗНМ members free access to laws and
+  sub-legal acts through the gazette's mobile app. It is a per-member benefit
+  the journalists' own association negotiated. Not ours to pipe into a
+  commercial product — but a newsroom client who is a ЗНМ member has lawful
+  access of his own, which is the clean version of the arrangement.
+- The paywall is under live legislative challenge. A draft amendment went on
+  ЕНЕР on 23 December 2025; in September 2026 ЦУП published an analysis
+  arguing free access is a constitutional right and asked for the amendment to
+  forbid charging for it, with a Constitutional Court route against Член 14
+  став 1 алинеја 1 as the alternative. Their financial case: the enterprise's
+  revenue grew 10% over 2022–2025 against costs up 22%. Not adopted. It makes
+  a twelve-month subscription a timing question rather than a fixed cost.
+- Two free official sources found that are not the gazette, and the verdict in
+  the backlog changed because of them — build these first, buy the 2,000 MKD
+  single month alongside, commit to a year only after:
+  - **ЕНЕР** (`ener.gov.mk`): draft regulations, consultation deadlines,
+    public comments, impact assessments. Free, no login, no robots.txt. Tells
+    you what is about to become law and when it can still be argued about,
+    which the gazette by definition cannot.
+  - **`opendata.sobranie.mk`**: a CKAN portal with a working API,
+    30 datasets. `pratenici-2024-2028` (current MPs) and
+    `pratenicki-prasanja-2024-2028` (parliamentary questions) are JSON and
+    were both updated on the day they were checked — a live official feed, not
+    an archive. `n36ophn-pe3yjitatn` holds parliamentary election results from
+    1990 as XLSX.
+- That portal also partly answers an open question under idea 3, the
+  municipality-to-party map: national election results are machine-readable
+  and free, though the State Election Commission is still needed for who
+  governs each municipality. The MP dataset is a better answer to a question
+  that had not been asked — where a registry of sitting politicians should
+  come from instead of being maintained by hand.

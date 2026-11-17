@@ -242,14 +242,116 @@ regulation, searchable.
 
 Contact for subscriptions: 02-55-12-425 / 02-55-12-427, +389-2-5512400.
 
+### Free routes, checked on 17 November 2026
+
+A journalist told the owner the latest Macedonian laws can be had without
+paying, "just by asking ChatGPT". He is right that they can be had without
+paying. The reason is not ChatGPT.
+
+**What asking a chatbot actually is.** A model with web search reads whatever
+secondary pages it can reach — news write-ups, a chamber of commerce PDF, a
+law firm's summary — and without search it writes from training data. Neither
+is the gazette. For most of what a journalist does that is fine: he wants to
+know what the law says, he reads it, he checks it himself before filing.
+
+It is not fine as a data source for this product, for a reason that is
+specific rather than squeamish. The whole value of the gazette here is the
+citation — *"published in Службен весник бр. 99 of 11 May 2026"*. A model
+asked for that citation will produce one whether or not it has seen it, and a
+fabricated issue number is the worst failure this product can have: confidently
+wrong, in exactly the format that looks authoritative, inside the feature whose
+job is to tell a reporter what is confirmed. The verification desk exists to
+refuse that kind of claim. It cannot be built on one. There is also no feed —
+nothing to ask "what changed today", which is the actual job.
+
+**Where the journalist's free access really comes from.** On 16 April 2025 the
+Association of Journalists of Macedonia (ЗНМ) and ЈП Службен весник signed a
+memorandum: ЗНМ members get free access to all relevant laws, sub-legal acts
+and legal documents through the gazette's mobile application. That is almost
+certainly what he is using, whether or not he knows it is the mechanism.
+
+This does not transfer to us, and the reason is not legal hair-splitting. It
+is a benefit the journalists' own professional association negotiated for its
+members, granted per person through an app. Feeding it into a commercial
+product with its own paying clients is the thing that gets the memorandum
+withdrawn for everybody. It is a worse version of the per-user subscription
+problem, not a way around it — but it is a strong argument for the opposite
+move: a newsroom client who is already a ЗНМ member has lawful access of his
+own, and the clean arrangement is the one where he brings it.
+
+**The paywall may not survive the year.** This is the finding that actually
+changes the plan.
+
+- On 23 December 2025 a draft amendment to the law on publishing regulations
+  was posted on the ЕНЕР consultation platform. As drafted it only makes the
+  electronic edition mandatory and the print edition optional.
+- In September 2026 the Center for Change Management (ЦУП) published an
+  analysis arguing free access is a constitutional right, and asked for the
+  amendment to go further and state that access to laws, other general
+  regulations and public notices *cannot be charged for*. They also set out a
+  second route: striking Член 14 став 1 алинеја 1 at the Constitutional Court.
+- Their financial case: the enterprise's revenue grew 10% over 2022–2025
+  while its costs grew 22%, so subscription income is not what keeps it alive.
+- A public debate, *"Is the rule of law possible with a commercial official
+  gazette?"*, was held on 10 February 2026.
+
+Not adopted as of today, and campaigns like this fail often. But it means the
+7,000 MKD line is a question of timing rather than a permanent cost, and it is
+an argument for buying the 2,000 MKD single month to learn the format rather
+than committing to a year.
+
+**Two free official sources that are not the gazette.**
+
+*ЕНЕР* (`ener.gov.mk`) — the national register of draft regulations. Free, no
+login, no `robots.txt` at all. It carries proposed regulations, consultation
+deadlines, public comments and regulatory impact assessments. No RSS and no
+documented API, but the same ASP.NET-with-a-JSON-backend shape as the gazette
+site, so the endpoints are findable.
+
+This does a different job and arguably a better one. The gazette tells you
+what became law. ЕНЕР tells you what is *about to*, with the window in which
+it can still be argued about — which is when the lobbying happens and when a
+story is worth writing. It is free, and it is the right first build.
+
+*The Assembly's open data portal* (`opendata.sobranie.mk`) — a CKAN instance
+with a working API. `GET /api/3/action/package_list` returns 30 datasets;
+`package_show?id=<name>` gives each one's resources.
+
+| dataset | what it holds | format | last updated |
+|---|---|---|---|
+| `pratenici-2024-2028` | the current MPs | JSON | 17 Nov 2026 |
+| `pratenicki-prasanja-2024-2028` | parliamentary questions | JSON | 17 Nov 2026 |
+| `plenarni_sednici_2024-2028` | plenary sittings | — | — |
+| `komisiski_sednici_2024-2028` | committee sittings | — | — |
+| `n36ophn-pe3yjitatn` | parliamentary election results, 1990 to date | XLSX | Apr 2025 |
+
+Both JSON sets were updated the day they were checked, which makes this a live
+official feed rather than an archive. MPs are an entity registry we currently
+maintain by hand; parliamentary questions are a story source with a date and a
+named asker attached.
+
 ### Is it worth it
 
-Yes. 7,000 MKD a year is small against what same-day official records do for
-the verification desk, the content carries no copyright, and the one-month
-database option at 2,000 MKD makes a cheap trial possible first.
+Yes, but not first, and not for a year up front.
 
-Build it. Take targeted extractions rather than a bulk mirror, generate our
-own text, and ask the publisher about a proper arrangement in parallel.
+7,000 MKD is small against what same-day official records do for the
+verification desk, and the content carries no copyright. What the free-routes
+check above changes is the order. ЕНЕР and the Assembly's open data portal are
+free, open, already live and carry things the gazette does not — what is about
+to become law, and who asked what in parliament this week. They cost nothing
+to try and nobody's permission.
+
+And the paywall itself is under active legislative challenge, so paying for
+twelve months now may be buying something that becomes free partway through.
+
+So: build the free sources first. Buy the single month at 2,000 MKD to learn
+the issue format while that is happening. Commit to the year only once the
+free work shows what the gazette adds on top of it. Take targeted extractions
+rather than a bulk mirror, generate our own text, and ask the publisher about
+a proper arrangement in parallel.
+
+One route that is closed: a journalist client's own ЗНМ access. It is lawfully
+his and he may use it; it is not ours to build a pipeline on.
 
 ### What is left to ask, without blocking on it
 
@@ -395,6 +497,15 @@ rather than a schema change.
 2. Mayor's party, council majority, or both? They differ, often.
 3. Do we add polling at all, or only hard election results?
 4. Where do the official results come from in machine-readable form?
+   Partly answered on 17 November 2026: the Assembly's open data portal
+   (`opendata.sobranie.mk`, a CKAN instance with a working API) publishes
+   `n36ophn-pe3yjitatn` — parliamentary election results from 1990 to date, as
+   XLSX. That is the national picture, not the municipal one, so the State
+   Election Commission is still the source for who governs each municipality.
+   The same portal carries the current MPs and their parliamentary questions
+   as JSON, both updated daily, which is a better answer to a different
+   question we had not asked: where an entity registry of sitting politicians
+   should come from instead of being maintained by hand.
 
 ---
 
