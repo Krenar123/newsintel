@@ -1,0 +1,78 @@
+{
+  "Title": "Предлог на закон за дополнување на Законот за концесии и јавно приватно партнерство, по скратена постапка",
+  "StatusGroupTitle": "Второ читање",
+  "TypeTitle": "Предлог закон",
+  "ProposerTypeTitle": "Пратеник",
+  "ResponsibleAuthor": "Тони Јаревски",
+  "Institution": "",
+  "ProposerCommittee": null,
+  "ProcedureTypeTitle": "Скратена постапка",
+  "RegistrationNumber": "08-6945/1",
+  "RegistrationDate": "/Date(1794567333000)/",
+  "EUCompatible": false,
+  "ParentTitle": "",
+  "Committees": [
+    {
+      "Id": "d7302cc7-f597-4d3f-a0b1-672b1d06a179",
+      "Name": "Комисија за економски прашања, труд и енергетска политика",
+      "IsLegislative": false,
+      "IsResponsible": true,
+      "Documents": []
+    },
+    {
+      "Id": "bb8e23a1-c959-4818-8e6e-ebe450847fd8",
+      "Name": "Законодавно-правна комисија",
+      "IsLegislative": true,
+      "IsResponsible": false,
+      "Documents": []
+    }
+  ],
+  "Documents": [
+    {
+      "Id": "3626c631-27dc-437a-82a4-d17ba92bdda0",
+      "Title": "Целосен текст на материјалот - Предлог на закон за дополнување на Законот за концесии и јавно приватно партнерство, по скратена постапка",
+      "Url": "https://sp.sobranie.mk/sites/2023/materials/639300420618327918/Documents/639301675904466647.docx",
+      "FileName": null,
+      "DocumentTypeId": 7,
+      "DocumentTypeTitle": "Целосен текст на материјалот",
+      "IsExported": true
+    },
+    {
+      "Id": "ed60da3f-23ce-460f-9e7b-f50cb05f47d3",
+      "Title": "Известување за нов материјал до пратеници - Предлог на закон за дополнување на Законот за концесии и јавно приватно партнерство, по скратена постапка",
+      "Url": "https://sp.sobranie.mk/sites/2023/materials/639300420618327918/Documents/639301748503960628.doc",
+      "FileName": null,
+      "DocumentTypeId": 9,
+      "DocumentTypeTitle": "Известување за нов материјал до пратеници",
+      "IsExported": true
+    }
+  ],
+  "FirstReadingAmendments": [],
+  "SecondReadingAmendments": [],
+  "FirstReadingSittings": [],
+  "SecondReadingSittings": [],
+  "ThirdReadingSittings": [],
+  "Sittings": [],
+  "Authors": [
+    {
+      "Id": "60cfbf64-4e3c-4f6e-aade-dc7eb55c1ccf",
+      "FirstName": "Калтрина",
+      "LastName": "Беќири"
+    },
+    {
+      "Id": "0b5fa0c7-0394-4696-9793-7ab8b54e2958",
+      "FirstName": "Лидија",
+      "LastName": "Петкоска"
+    },
+    {
+      "Id": "3748f387-eed3-4a53-8863-a99d333d0d24",
+      "FirstName": "Тони",
+      "LastName": "Јаревски"
+    }
+  ],
+  "IsWithdrawn": false,
+  "TerminationStatusTitle": null,
+  "TerminationNote": null,
+  "TerminationDate": null,
+  "AmendmentsTotalRows": 0
+}

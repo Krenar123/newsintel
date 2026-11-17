@@ -521,8 +521,14 @@ rather than a schema change.
 
 ## 4. Собрание (Assembly) Ingestion
 
-**Status:** checked on 17 November 2026 and recommended as the first source to
-build. Free, current, machine-readable, no account, no certificate, no fee.
+**Status:** BUILT on 18 November 2026. `src/ingestion/assembly_fetcher.py`,
+`scripts/ingest_assembly.py`, and an `assembly:` block in
+`config/countries/north_macedonia.yaml`. Free, current, machine-readable, no
+account, no certificate, no fee.
+
+Three things the live site taught us that no amount of reading would have,
+all of them silent failures rather than errors — they are written up under
+"What the build found" below and each is pinned by a test.
 
 ### Why it is here
 
@@ -651,6 +657,65 @@ Still worth one email to `sobranie@sobranie.mk` to have it in writing.
    of it, and always publish our own words with a link back.
 6. Treat shortened and urgent procedure as a signal in its own right, and the
    EU-alignment flag as another.
+
+### What the build found
+
+Three things that would each have produced a working-looking ingester
+returning wrong data.
+
+**The register misreads dotted dates.** Its own interface shows dd.MM.yyyy,
+so that is what anyone would send. Asking for materials since `01.11.2026`
+returned 485 items — it had read 11 January. Asking since `12.11.2026`
+returned none, because it read December, which has not happened. Neither
+call failed. ISO `yyyy-MM-dd` is parsed correctly, so the fetcher sends only
+ISO and raises on anything else rather than quietly fetching the wrong year.
+
+**The document host does not exist publicly.** The API hands back URLs on
+`sp.sobranie.mk`, which is NXDOMAIN — an internal SharePoint host. Documents
+have to go through the site's own proxy at
+`/preview?id=…&url=…&method=GetDocumentContent`.
+
+**That proxy converts everything to PDF.** Parliament stores `.doc` and
+`.docx`; what arrives is always PDF, with a real text layer because the files
+were born as Word. So the extension in the API says nothing about what you
+get, and an earlier draft that refused to read anything ending `.doc` would
+have skipped real full texts. Extraction uses `pypdf`, which the project
+already had for the legal corpus — no new dependency.
+
+Also worth knowing: the two calls disagree with each other on casing. The
+list sends `MethodName`, the detail sends `methodName`. Normalising them is
+the obvious tidy-up and it breaks the call, so a test pins both.
+
+### What it does
+
+- Takes the register entry for every material, because it is small and it is
+  the citation worth keeping: title, type, archive number, date, named
+  proposers, status, procedure, committees, EU-alignment flag.
+- Downloads a material's own document only when the material matched a
+  client watchlist, matching across Cyrillic and Latin so a client tracking
+  "Jarevski" matches parliament's "Јаревски".
+- Stores the document text *under* the citation, never instead of it.
+- Keys on the material GUID through `platform`/`external_id`, so a second run
+  recognises what it already holds rather than re-ingesting on an edit.
+- Identifies itself honestly, waits 1.5s between requests by default, and
+  never trains on any of it — which is what `ai-train=no, use=reference`
+  asks and what we wanted anyway.
+
+Dry run by default:
+
+```
+python scripts/ingest_assembly.py --since 2026-11-01 --max-items 50
+python scripts/ingest_assembly.py --apply
+```
+
+### Still to do
+
+- Parliamentary questions and the MP registry from `opendata.sobranie.mk`.
+  The MP dataset should feed the entity registry that is kept by hand today.
+- Ask `sobranie@sobranie.mk` to put the open data licence in writing.
+- A scheduled run. It is a manual script for now, on purpose: it should be
+  watched for a few weeks before it runs unattended.
+
 
 ---
 
