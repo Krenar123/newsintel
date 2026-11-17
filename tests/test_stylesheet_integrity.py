@@ -191,3 +191,57 @@ def test_headlines_in_a_chooser_get_more_than_one_line():
         "A list of headlines to choose between has to show enough of "
         "each one to choose: " + ", ".join(single_line)
     )
+
+
+def test_a_fixed_track_layout_collapses_before_it_stops_fitting():
+    """`.mode-strip` declares 260px + auto + 360px.
+
+    Measured in the running app: the three-column layout still fits at a
+    1101px viewport, with 77px left for the middle track, and overflows
+    its own panel by 15px at 1024px, clipping the cues on its right. The
+    rule that collapses it to one column sat in the 880px block, so
+    everything between 880 and roughly 1040 was broken -- not by much,
+    which is exactly the kind of thing that survives review.
+
+    Grid does not clamp a fixed minimum to the space available: the
+    track keeps its floor and the overflow becomes the container's
+    problem. Nothing in the stylesheet says how wide the `auto` track
+    wants to be, so the number below is the measured one rather than a
+    computed one, and the arithmetic floor is only a sanity check under
+    it.
+    """
+    #: Width at which the strip was observed to stop fitting, rounded up
+    #: from the 1024px overflow and down from the 1101px fit.
+    MEASURED_MINIMUM = 1040
+
+    block = _rule(".mode-strip")
+    tracks = re.search(r"grid-template-columns:\s*([^;]+);", block)
+    assert tracks, ".mode-strip has no column tracks"
+    declared = tracks.group(1)
+
+    floors = [int(value) for value in re.findall(r"(\d+)px", declared)]
+    columns = len(declared.split()) - declared.count(",")
+    gaps = int(re.search(r"gap:\s*(\d+)px", block).group(1))
+    padding = int(re.search(r"padding:\s*\d+px\s+(\d+)px", block).group(1))
+    arithmetic_floor = sum(floors) + gaps * max(columns - 1, 0) + padding * 2
+
+    collapses_at = 0
+    for breakpoint_px, body in re.findall(
+        r"@media \(max-width: (\d+)px\) \{(.*?)\n\}", STYLES, re.S
+    ):
+        if re.search(r"^\s*\.mode-strip\s*\{", body, re.M):
+            collapses_at = max(collapses_at, int(breakpoint_px))
+
+    assert collapses_at, (
+        ".mode-strip never collapses, so its fixed tracks overflow every "
+        "viewport narrower than their sum"
+    )
+    assert collapses_at >= arithmetic_floor, (
+        f"the declared tracks alone need {arithmetic_floor}px but the strip "
+        f"only stacks below {collapses_at}px"
+    )
+    assert collapses_at >= MEASURED_MINIMUM, (
+        f".mode-strip was measured to stop fitting around "
+        f"{MEASURED_MINIMUM}px but only stacks below {collapses_at}px, so "
+        "it overflows its panel between those widths"
+    )

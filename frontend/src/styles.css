@@ -3169,6 +3169,21 @@ strong {
 }
 
 @media (max-width: 1100px) {
+  /* The three tracks declare 260px + auto + 360px, and with the gaps,
+     padding and border that is about 1040px before the middle column has
+     asked for anything. The collapse to one column used to sit in the
+     880px block, so between 880 and 1040 the strip overflowed its own
+     panel by a dozen or so pixels and clipped the right-hand cues. It
+     stacks from the width where it stops fitting instead. */
+  .mode-strip {
+    align-items: flex-start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mode-strip > div:first-child {
+    min-width: 0;
+  }
+
   .login-screen {
     grid-template-columns: 1fr;
   }
@@ -3317,18 +3332,9 @@ strong {
     flex-direction: column;
   }
 
-  .mode-strip {
-    align-items: flex-start;
-    grid-template-columns: 1fr;
-  }
-
   .workspace-loading-strip {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .mode-strip > div:first-child {
-    min-width: 0;
   }
 
   .mode-cues {
@@ -3935,6 +3941,15 @@ strong {
 
 .figure-attack-card {
   box-shadow: none;
+}
+
+/* Who made the claim, under the heading that says what it is about.
+   This used to be the heading itself, which made every card about the
+   critic rather than about the thing being tracked. */
+.figure-risk-attacker {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .figure-risk-claim {

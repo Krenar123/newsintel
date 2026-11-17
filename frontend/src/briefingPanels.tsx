@@ -13,7 +13,6 @@ import { useEffect, useState } from "react";
 import {
   Bell,
   FileText,
-  Folder,
   ShieldCheck,
 } from "lucide-react";
 

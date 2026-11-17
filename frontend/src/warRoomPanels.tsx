@@ -345,7 +345,6 @@ export function WarRoomSchedulerStatus({ schedulerStatusData }: { schedulerStatu
 
 export function WarRoomMorningBrief({
   dailyBriefData,
-  articleTotal,
 }: {
   dailyBriefData?: DailyBrief;
   articleTotal?: number;

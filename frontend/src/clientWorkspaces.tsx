@@ -1270,11 +1270,35 @@ export function PoliticalFigureWorkspace({
                       <Pill>{item.attack_count} sourced reports</Pill>
                       <Pill>{item.source_count} portals</Pill>
                     </div>
-                    <h3>{lead?.attacker || "Critic not confidently identified"}</h3>
-                    <strong className="figure-risk-claim">{lead?.allegation || lead?.quote || attackExplanation(item)}</strong>
+                    {/* The heading used to be the critic's name. Two watchlist
+                        items that share one lead report -- a figure and the
+                        topic he is tangled in, which is the normal case --
+                        then produced two cards headed "Venko Filipce", with
+                        the same claim and the same explanation under each,
+                        and the only thing telling them apart was a grey
+                        "Target:" line below the fold. On screen it read as
+                        the same card printed twice. The heading names the
+                        tracked item, which is what makes the row distinct;
+                        the critic moves to the line that says who said it. */}
+                    <h3>{item.label}</h3>
+                    <p className="figure-risk-attacker">
+                      {lead?.attacker ? `Claimed by ${lead.attacker}` : "Critic not confidently identified"}
+                    </p>
+                    {lead?.allegation || lead?.quote ? (
+                      <strong className="figure-risk-claim">{lead.allegation || lead.quote}</strong>
+                    ) : null}
+                    {/* Without the guard above, a row with no preserved
+                        extract fell back to attackExplanation() here and
+                        printed the identical sentence twice, once bold. */}
                     <p>{attackExplanation(item)}</p>
                     <div className="figure-risk-meta">
-                      <span>Target: {lead?.target || item.label}</span>
+                      {/* Only worth a line when the lead report aims at
+                          something other than the item we track. Repeating
+                          the heading here is how the old "Target:" line
+                          read on most rows. */}
+                      {lead?.target && lead.target !== item.label ? (
+                        <span>Aimed at: {lead.target}</span>
+                      ) : null}
                       <span>Latest: {dateLabel(lead?.published_at || item.latest_at)}</span>
                       <span>{lead?.confidence_label || "unknown"} confidence</span>
                     </div>

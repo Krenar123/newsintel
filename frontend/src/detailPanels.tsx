@@ -23,9 +23,7 @@ import { GRID, SERIES } from "./chartTheme";
 
 import { API_BASE, api } from "./api";
 import type {
-  Entity,
   EntityArticle,
-  EntityDetail,
   StoryCluster,
   User,
 } from "./api";
