@@ -1063,3 +1063,44 @@ A test fails if any code path builds a `/api/` URL.
 
 Verified live into a throwaway database: 914 questions stored on the first
 run, 0 new on the second and third.
+
+## The 112 sitting MPs are in the registry (18 November 2026)
+
+`config/entities/north_macedonia.yaml` goes from 80 entities / 291 aliases to
+**192 entities / 731 aliases**. The original 455 lines are byte-identical —
+verified, not assumed.
+
+Two things had to change before it could be applied.
+
+**The first attempt was rejected by the registry's own validator, correctly.**
+Giving every MP their bare surname as an alias produced collisions: "Џафери"
+became three sitting members, "Спасовски" and "Милевски" two each. An
+ambiguous alias does not fail — it silently files one politician's coverage
+under another's name. `registry_proposals` now withholds a bare surname
+unless it is unique across everything the registry will hold afterwards, and
+proposes the person under their full names instead. Four MPs are affected.
+
+**The ambiguity check had to fold the two alphabets.** The validator keys on a
+casefolded string, so "Милевски" and "Milevski" look like different aliases
+and it raises no objection to giving one to each of two people. The product
+searches across scripts, so that resolves one surname to a different
+politician depending on the alphabet the query was typed in. It was live for
+one case: the curated entry for Горан Милевски carries "Милевски" but not the
+bare Latin form, so "Milevski" looked unclaimed and was offered to Пеце
+Милевски. The key is folded to Latin now.
+
+**The script appends rather than rewrites.** Dumping the parsed registry back
+out is lossless today — the file round-trips byte for byte, which was checked
+— but that is a property of this moment, not of the format. The first person
+to add a comment or reorder an entry by hand would have it silently
+reformatted. `_append_entries` adds text to the end, then re-reads the file
+and restores it if the entity count does not add up.
+
+Spot-checked against real sentences: a new MP matches on full name in either
+script and on a bare surname where that is unambiguous. Bare "Џафери" still
+resolves to Талат Џафери, which was already a curated alias before today —
+not made worse, and left as the curated decision it is.
+
+12 new tests (`tests/test_mp_registry_append.py`, plus seven in
+`tests/test_assembly_open_data.py`), each mutation-verified. 1003 tests and
+the gate pass.

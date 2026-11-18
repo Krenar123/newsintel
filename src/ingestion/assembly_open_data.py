@@ -52,6 +52,7 @@ from src.ingestion.assembly_fetcher import (
     parse_dotnet_date,
 )
 from src.ingestion.rss_fetcher import RawArticle, _certifi_verify
+from src.processing.entity_registry import canonicalize
 from src.search.normalization import cyrillic_to_latin
 
 logger = logging.getLogger(__name__)
@@ -357,3 +358,96 @@ def _title_case(value: str) -> str:
     Latin aliases are written as names.
     """
     return " ".join(part.capitalize() for part in (value or "").split())
+
+
+def _ambiguity_key(value: str) -> str:
+    """One key for a name however it is spelled.
+
+    The registry's own validator keys on a casefolded form, which treats
+    "Милевски" and "Milevski" as different strings and so does not object to
+    the same surname being given to two people in two scripts. The product
+    searches across scripts, though, so that arrangement resolves one surname
+    to a different politician depending on the alphabet the query was typed
+    in. Folding to Latin collapses both onto one identity before deciding
+    whether a surname is free.
+    """
+    folded = cyrillic_to_latin(canonicalize(value))
+    return folded or canonicalize(value)
+
+
+def registry_proposals(
+    members: list[MemberOfParliament], existing_entities: list[dict]
+) -> list[dict]:
+    """Registry entries for MPs the registry does not have.
+
+    The interesting part is what gets left out. A bare surname is the most
+    useful alias a person entry can have -- the press writes "Мицкоски", not
+    the full name -- but it only works while it points at one person. Add 120
+    MPs at once and it stops: "Џафери" becomes three sitting members, and
+    "Спасовски" and "Милевски" two each.
+
+    An ambiguous alias is worse than a missing one, because it silently
+    attributes one politician's coverage to another. So a bare surname is
+    offered only when it is unique across everything the registry will hold
+    afterwards, and otherwise the person is proposed with their full names
+    alone. The registry's own validator rejects the collisions; this is how
+    they stop being produced in the first place.
+    """
+    taken: dict[str, set[str]] = {}
+
+    def claim(value: str, owner: str):
+        key = _ambiguity_key(value)
+        if key:
+            taken.setdefault(key, set()).add(owner)
+
+    for entry in existing_entities:
+        name = str(entry.get("name", "")).strip()
+        if not name:
+            continue
+        claim(name, name)
+        for alias in entry.get("aliases") or []:
+            claim(alias if isinstance(alias, str) else alias.get("value", ""), name)
+
+    # Count the incoming members too, so two new MPs sharing a surname rule
+    # each other out rather than the first one winning by arriving first.
+    for member in members:
+        if member.full_name:
+            claim(member.full_name, member.full_name)
+            claim(member.surname, member.full_name)
+            claim(_title_case(cyrillic_to_latin(member.surname)), member.full_name)
+
+    existing_names = {
+        canonicalize(str(entry.get("name", ""))) for entry in existing_entities
+    }
+    existing_aliases = {
+        canonicalize(alias if isinstance(alias, str) else alias.get("value", ""))
+        for entry in existing_entities
+        for alias in (entry.get("aliases") or [])
+    }
+
+    proposals = []
+    for member in members:
+        if not member.full_name:
+            continue
+        key = canonicalize(member.full_name)
+        if key in existing_names or key in existing_aliases:
+            continue
+
+        aliases = []
+        for candidate in member.registry_aliases():
+            owners = taken.get(_ambiguity_key(candidate), set())
+            if len(owners) > 1:
+                continue  # shared with somebody else; it would point at both
+            aliases.append(candidate)
+
+        proposals.append({
+            "name": member.full_name,
+            "type": "person",
+            "aliases": aliases,
+            "_party": member.party,
+            "_dropped": [
+                candidate for candidate in member.registry_aliases()
+                if candidate not in aliases
+            ],
+        })
+    return proposals
