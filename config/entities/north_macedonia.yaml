@@ -80,11 +80,17 @@ entities:
 - name: Левица
   type: organization
   aliases:
-  - Levica
+  - value: Левица
+    case_sensitive: true
+  - value: Levica
+    case_sensitive: true
 - name: ЗНАМ
   type: organization
   aliases:
-  - ZNAM
+  - value: ЗНАМ
+    requires_party_context: true
+  - value: ZNAM
+    requires_party_context: true
 - name: Алијанса за Албанците
   type: organization
 - name: Собрание на Република Северна Македонија
@@ -332,8 +338,12 @@ entities:
 - name: Движење Беса
   type: organization
   aliases:
-  - Беса
-  - Besa
+  - value: Беса
+    case_sensitive: true
+    requires_party_context: true
+  - value: Besa
+    case_sensitive: true
+    requires_party_context: true
   - BESA
 - name: Демократско движење
   type: organization
@@ -342,7 +352,10 @@ entities:
 - name: ДОМ
   type: organization
   aliases:
-  - DOM
+  - value: ДОМ
+    requires_party_context: true
+  - value: DOM
+    requires_party_context: true
 - name: ЛДП
   type: organization
   aliases:
@@ -351,7 +364,10 @@ entities:
 - name: ГРОМ
   type: organization
   aliases:
-  - GROM
+  - value: ГРОМ
+    requires_party_context: true
+  - value: GROM
+    requires_party_context: true
 - name: Министерство за финансии
   type: organization
   aliases:

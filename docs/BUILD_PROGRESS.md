@@ -1239,3 +1239,43 @@ thing worth knowing is that Bosnia is not in the registry, so "Владата н
 Across all three types the registry now produces **no wrong attributions over
 the whole corpus**. 192 entities, 729 aliases, 221 guarded. Seven mutations
 applied, seven caught. 1052 tests, gate PASS, validator VALID.
+
+## 18 November 2026 — the five parties named after ordinary words
+
+Левица, Беса, ДОМ, ГРОМ and ЗНАМ. No corpus evidence existed for any of them
+— laws do not discuss parties — so this was settled from the languages
+instead, and the five did not take one answer between them.
+
+- **Левица** became case-sensitive. The political left is lower case in
+  running prose; the party is a proper noun. Context cannot help here, since
+  a piece about the European left is political too.
+- **ДОМ, ГРОМ, ЗНАМ** were already case-sensitive, which settles prose and
+  settles nothing in an all-capitals headline, where every word looks like
+  an acronym. They now require the piece to be about party politics.
+- **Беса** carries both. Capitals remove the Albanian word for honour;
+  context removes a woman named Besa in a piece that is not political.
+
+Three things worth keeping:
+
+The party vocabulary leaves out "влада", "министер", "собрание" and
+"политик". A story about a care home called ДОМ can carry all four, and a
+term that does not separate the two readings only makes a guard look
+stronger than it is.
+
+The stems are cut short of the noun. The first list used "коалициј", which
+does not appear in "коалициониот договор" — the sentence most likely to name
+the party — so the party went silent in exactly the coverage it needed.
+Macedonian builds adjectives off these stems as readily as nouns.
+
+It is a requirement, not an exclusion, and that is the point. A requirement
+that misses means a mention not found; an exclusion that misses means a care
+home filed as a political party at confidence 1.0.
+
+A pre-existing test caught a real cost: its one-sentence fixture for ЗНАМ had
+no party vocabulary, so the new guard refused it. The fixture was testing
+casing, and now says so — both of its sentences carry party vocabulary, so
+capitals are the only thing left to separate them.
+
+192 entities, 729 aliases, 229 guarded. Seven mutations applied; one survived
+and exposed a missing case — lowercase "besa" inside a political piece, where
+context passes and only the capital can decide. 1069 tests, gate PASS.

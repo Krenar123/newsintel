@@ -889,18 +889,55 @@ after the name -- so that is what gets read.
 
 Still open, and deliberately not guessed at:
 
-- **Левица, Беса, ДОМ, ГРОМ, ЗНАМ** are party names that are also ordinary
-  words -- "the left", the Albanian "besa", "home", "thunder", "I know".
-  None of them matched anything in the legal corpus, because laws do not
-  discuss parties, so there is no measurement to act on. The acronyms are
-  already case-sensitive, which covers lowercase prose but not an all-caps
-  headline. A news corpus would settle it in an afternoon.
+- ~~**Левица, Беса, ДОМ, ГРОМ, ЗНАМ** are party names that are also ordinary
+  words.~~ Settled on 18 November 2026 without a news corpus, because what
+  separates the readings is a fact about the two languages rather than a
+  frequency. Each of the five needed a different answer: see "Five parties
+  named after ordinary words" below.
 - **Bosnia and Herzegovina is not in the registry**, so "Владата на Босна и
   Херцеговина" now matches nothing rather than matching ours. Silence is the
   right failure, but the country is worth adding.
 - **"Алтернатива" at the start of a sentence** is still ambiguous: the party
   and the noun are both capitalised there. Case sensitivity removed the six
   measured hits, all mid-sentence.
+
+### Five parties named after ordinary words
+
+Левица is "the left", Беса is the Albanian word of honour, ДОМ is "home",
+ГРОМ is "thunder", ЗНАМ is "I know". None matched anything in the legal
+corpus, because laws do not discuss parties, so there was no measurement to
+work from -- only the languages, and they gave different answers for
+different names.
+
+**Capitals settle running prose.** The ordinary word is lower case there, so
+"Левица" is the party and "европската левица" is the political left. That is
+the whole fix for Левица, and the residual is a sentence that happens to
+start with the word.
+
+**Capitals settle nothing in an all-capitals headline**, where every word
+looks like an acronym -- and Macedonian headlines are often set that way. So
+ДОМ, ГРОМ and ЗНАМ additionally require the piece to be about party
+politics. A story about a care home called ДОМ does not mention a coalition
+or an election; a story about the party does.
+
+**Capitals settle nothing at all for a name a person can have.** Besa is a
+common Albanian given name, so "Беса" and "Besa" carry both guards.
+
+The vocabulary behind `requires_party_context` deliberately leaves out
+"влада", "министер", "собрание" and "политик". A story about a care home can
+carry all four -- the minister visited, the Assembly passed the law -- and a
+term that does not separate the two readings only makes the guard look
+stronger than it is. The stems are also cut short of the noun: Macedonian
+builds adjectives off them, and "коалициј" does not appear in "коалициониот
+договор", which is the sentence most likely to name the party.
+
+It is a requirement rather than an exclusion on purpose. A requirement that
+misses turns into a mention not found. An exclusion that misses turns into a
+care home attributed to a political party at confidence 1.0.
+
+Still open: a politician actually named Besa would defeat both guards, and
+"Алтернатива" or "Левица" opening a sentence is still ambiguous. Both want a
+news corpus, which is the thing this project does not yet hold.
 
 ## Not In This File
 

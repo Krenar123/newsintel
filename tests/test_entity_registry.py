@@ -135,11 +135,15 @@ def test_acronym_aliases_are_case_sensitive_to_avoid_common_words():
         Path(__file__).resolve().parents[1] / "config" / "entities" / "north_macedonia.yaml"
     )
 
+    # Both sentences carry party vocabulary, so the only thing left to
+    # separate them is the capitals. ЗНАМ also has to be in a piece about
+    # politics now, and a fixture without that would pass whatever the
+    # casing rule did.
     lower_names = {match.entity.name for match in registry.match(
-        "Јас знам дека тој сад не е институција.", language="mk"
+        "Пратеникот рече: јас знам дека тој сад не е институција.", language="mk"
     )}
     upper_names = {match.entity.name for match in registry.match(
-        "ЗНАМ разговараше со претставници на САД.", language="mk"
+        "Пратеникот ЗНАМ разговараше со претставници на САД.", language="mk"
     )}
 
     assert "ЗНАМ" not in lower_names
