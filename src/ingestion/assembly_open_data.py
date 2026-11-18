@@ -52,7 +52,7 @@ from src.ingestion.assembly_fetcher import (
     parse_dotnet_date,
 )
 from src.ingestion.rss_fetcher import RawArticle, _certifi_verify
-from src.processing.entity_registry import canonicalize
+from src.processing.entity_registry import canonicalize, name_tokens
 from src.search.normalization import cyrillic_to_latin
 
 logger = logging.getLogger(__name__)
@@ -77,6 +77,18 @@ ANSWERED_STATUSES = ("одговорено", "писмен одговор")
 #: `Article.title` is String(500). Questions run long, and a title that is
 #: cut mid-word in the interface is worse than one that says where it stops.
 TITLE_LIMIT = 300
+
+# Surnames that are also ordinary Macedonian words, which cannot be offered as
+# an alias at all. "Села" is a sitting MP's surname and also the plural of
+# "село", village: run over the legal corpus it matched ten times, and all ten
+# meant villages. A guard requiring the full name elsewhere in the piece does
+# not save it, because an article about Зиадин Села may well also be about
+# villages. The list is short because the test that found it is narrow; it
+# grows when a corpus shows another one.
+# Held in the folded form `_ambiguity_key` produces, so that withholding
+# "Села" withholds "Sela" with it rather than letting the transliteration
+# back in through the other alphabet.
+SURNAMES_THAT_ARE_ALSO_WORDS = frozenset({"sela"})
 
 _DOWNLOAD_LINK = re.compile(
     r'href=["\'](?P<url>[^"\']*/download/[^"\']+)["\']', re.IGNORECASE
@@ -375,6 +387,11 @@ def _ambiguity_key(value: str) -> str:
     return folded or canonicalize(value)
 
 
+def alias_surface(alias: str | dict) -> str:
+    """The text of an alias, whether it is bare or carries a guard."""
+    return alias if isinstance(alias, str) else str(alias.get("value", ""))
+
+
 def registry_proposals(
     members: list[MemberOfParliament], existing_entities: list[dict]
 ) -> list[dict]:
@@ -392,6 +409,16 @@ def registry_proposals(
     afterwards, and otherwise the person is proposed with their full names
     alone. The registry's own validator rejects the collisions; this is how
     they stop being produced in the first place.
+
+    Uniqueness inside the registry is not enough on its own. The registry
+    holds 192 names; the country holds everybody else, and the press writes
+    about them. Measured against the legal corpus, 18 of 108 bare surnames
+    generated for sitting MPs already belonged to a different real person --
+    Киро Цеков, not Миле Цеков; Атанас Попов, not Сергеј Попов -- and a law
+    barely names anyone. So a partial name is never offered bare. It is
+    offered guarded: it may fire only in a document that also carries the
+    person's full name, which is how a newsroom writes one anyway, full name
+    on first mention and the surname after it.
     """
     taken: dict[str, set[str]] = {}
 
@@ -433,21 +460,34 @@ def registry_proposals(
         if key in existing_names or key in existing_aliases:
             continue
 
-        aliases = []
+        full_forms = [member.full_name, _title_case(cyrillic_to_latin(member.full_name))]
+        full_token_count = len(name_tokens(member.full_name))
+
+        aliases: list[str | dict] = []
+        dropped: dict[str, str] = {}
         for candidate in member.registry_aliases():
             owners = taken.get(_ambiguity_key(candidate), set())
             if len(owners) > 1:
-                continue  # shared with somebody else; it would point at both
-            aliases.append(candidate)
+                dropped[candidate] = "shared with " + ", ".join(
+                    sorted(owners - {member.full_name})
+                )
+                continue  # it would point at both people
+            if _ambiguity_key(candidate) in SURNAMES_THAT_ARE_ALSO_WORDS:
+                dropped[candidate] = "an ordinary Macedonian word"
+                continue  # no guard makes an ordinary word safe
+            if len(name_tokens(candidate)) < full_token_count:
+                aliases.append({
+                    "value": candidate,
+                    "requires_any_in_document": list(dict.fromkeys(full_forms)),
+                })
+            else:
+                aliases.append(candidate)
 
         proposals.append({
             "name": member.full_name,
             "type": "person",
             "aliases": aliases,
             "_party": member.party,
-            "_dropped": [
-                candidate for candidate in member.registry_aliases()
-                if candidate not in aliases
-            ],
+            "_dropped": dropped,
         })
     return proposals

@@ -38,7 +38,12 @@ def main() -> int:
         "entities": len(registry.entities),
         "aliases": len(aliases),
         "context_guarded_aliases": sum(
-            bool(alias.requires_any or alias.excludes_any) for alias in aliases
+            bool(
+                alias.requires_any
+                or alias.requires_any_in_document
+                or alias.excludes_any
+            )
+            for alias in aliases
         ),
         "review_only_aliases": sum(not alias.publishable for alias in aliases),
         "issues": registry.issues,

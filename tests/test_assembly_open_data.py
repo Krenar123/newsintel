@@ -21,6 +21,7 @@ from sqlalchemy.orm import sessionmaker
 
 from src.ingestion.assembly_open_data import (
     ANSWERED_STATUSES,
+    alias_surface,
     CRAWL_DELAY_SECONDS,
     DISALLOWED_PATH,
     TITLE_LIMIT,
@@ -436,10 +437,26 @@ def _members(*names: str) -> list[MemberOfParliament]:
     return [MemberOfParliament(f"id-{i}", name) for i, name in enumerate(names)]
 
 
-def test_a_unique_surname_is_offered_as_an_alias():
-    """The press writes the surname, so it is the alias worth having."""
+def test_a_unique_surname_is_offered_only_beside_the_full_name():
+    """The press writes the surname, so it is the alias worth having.
+
+    It is not worth having bare. A surname on its own belongs to everyone in
+    the country who has it, so it is offered with a guard: it may fire inside
+    a piece that also names the person in full, and stays silent in one that
+    does not. The full name itself needs no guard.
+    """
     proposals = registry_proposals(_members("Миле Лефков"), [])
-    assert proposals[0]["aliases"] == ["Лефков", "Mile Lefkov", "Lefkov"]
+    assert proposals[0]["aliases"] == [
+        {
+            "value": "Лефков",
+            "requires_any_in_document": ["Миле Лефков", "Mile Lefkov"],
+        },
+        "Mile Lefkov",
+        {
+            "value": "Lefkov",
+            "requires_any_in_document": ["Миле Лефков", "Mile Lefkov"],
+        },
+    ]
 
 
 def test_a_surname_shared_with_an_existing_entry_is_withheld():
@@ -452,7 +469,7 @@ def test_a_surname_shared_with_an_existing_entry_is_withheld():
     existing = [{"name": "Оливер Спасовски", "type": "person", "aliases": ["Спасовски"]}]
     proposals = registry_proposals(_members("Емил Спасовски"), existing)
     assert proposals[0]["aliases"] == ["Emil Spasovski"]
-    assert "Спасовски" in proposals[0]["_dropped"]
+    assert proposals[0]["_dropped"]["Спасовски"] == "shared with Оливер Спасовски"
 
 
 def test_two_incoming_members_sharing_a_surname_rule_each_other_out():
@@ -499,3 +516,51 @@ def test_somebody_held_only_as_an_alias_is_not_proposed_again():
     """A person can be in the registry under another entry's alias list."""
     existing = [{"name": "Talat Xhaferi", "type": "person", "aliases": ["Талат Џафери"]}]
     assert registry_proposals(_members("Талат Џафери"), existing) == []
+
+
+def test_a_hyphenated_surname_is_guarded_in_both_alphabets():
+    """The transliteration loses the hyphen, and nearly lost the guard with it.
+
+    "Адили-Емини" is one whitespace-separated word and "Adili Emini" is two,
+    so a rule counting whitespace calls the Latin form as long as the full
+    name and leaves it bare. It shipped that way on the first attempt. The
+    words are what the matcher splits on, and by that count both are two.
+    """
+    proposals = registry_proposals(_members("Ваљбона Адили-Емини"), [])
+    guarded = {
+        alias_surface(alias)
+        for alias in proposals[0]["aliases"]
+        if isinstance(alias, dict)
+    }
+    assert guarded == {"Адили-Емини", "Adili Emini"}
+
+
+def test_a_surname_that_is_an_ordinary_word_is_refused_outright():
+    """Зиадин Села's surname is the plural of "село", village.
+
+    Ten matches in the legal corpus, all of them villages. A guard asks
+    whether the piece names him, and a piece that does may still be about
+    villages, so the guard is no answer here. He keeps his full names.
+    """
+    proposals = registry_proposals(_members("Зиадин Села"), [])
+    assert proposals[0]["aliases"] == ["Ziadin Sela"]
+    assert proposals[0]["_dropped"]["Села"] == "an ordinary Macedonian word"
+
+
+def test_refusing_an_ordinary_word_refuses_its_transliteration_too():
+    """Otherwise the word walks back in through the other alphabet."""
+    proposals = registry_proposals(_members("Зиадин Села"), [])
+    assert "Sela" not in {
+        alias_surface(alias) for alias in proposals[0]["aliases"]
+    }
+    assert proposals[0]["_dropped"]["Sela"] == "an ordinary Macedonian word"
+
+
+def test_a_guard_names_the_person_in_both_alphabets():
+    """A reader of Albanian-language press writes the Latin form, not the
+    Cyrillic one. A guard listing only the Cyrillic full name would refuse
+    the surname in exactly the coverage where it is most needed.
+    """
+    proposals = registry_proposals(_members("Миле Лефков"), [])
+    guard = proposals[0]["aliases"][0]["requires_any_in_document"]
+    assert guard == ["Миле Лефков", "Mile Lefkov"]

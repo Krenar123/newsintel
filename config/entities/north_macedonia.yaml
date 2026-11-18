@@ -456,201 +456,399 @@ entities:
 - name: Љупчо Николовски
   type: person
   aliases:
-  - Николовски
+  - value: Николовски
+    requires_any_in_document:
+    - Љупчо Николовски
+    - Ljupcho Nikolovski
   - Ljupcho Nikolovski
-  - Nikolovski
+  - value: Nikolovski
+    requires_any_in_document:
+    - Љупчо Николовски
+    - Ljupcho Nikolovski
 - name: Весна Бендевска
   type: person
   aliases:
-  - Бендевска
+  - value: Бендевска
+    requires_any_in_document:
+    - Весна Бендевска
+    - Vesna Bendevska
   - Vesna Bendevska
-  - Bendevska
+  - value: Bendevska
+    requires_any_in_document:
+    - Весна Бендевска
+    - Vesna Bendevska
 - name: Сања Лукаревска
   type: person
   aliases:
-  - Лукаревска
+  - value: Лукаревска
+    requires_any_in_document:
+    - Сања Лукаревска
+    - Sanja Lukarevska
   - Sanja Lukarevska
-  - Lukarevska
+  - value: Lukarevska
+    requires_any_in_document:
+    - Сања Лукаревска
+    - Sanja Lukarevska
 - name: Беким Ќоку
   type: person
   aliases:
-  - Ќоку
+  - value: Ќоку
+    requires_any_in_document:
+    - Беким Ќоку
+    - Bekim Kjoku
   - Bekim Kjoku
-  - Kjoku
+  - value: Kjoku
+    requires_any_in_document:
+    - Беким Ќоку
+    - Bekim Kjoku
 - name: Арбана Пашоли
   type: person
   aliases:
-  - Пашоли
+  - value: Пашоли
+    requires_any_in_document:
+    - Арбана Пашоли
+    - Arbana Pasholi
   - Arbana Pasholi
-  - Pasholi
+  - value: Pasholi
+    requires_any_in_document:
+    - Арбана Пашоли
+    - Arbana Pasholi
 - name: Ваљбона Адили-Емини
   type: person
   aliases:
-  - Адили-Емини
+  - value: Адили-Емини
+    requires_any_in_document:
+    - Ваљбона Адили-Емини
+    - Valjbona Adili Emini
   - Valjbona Adili Emini
-  - Adili Emini
+  - value: Adili Emini
+    requires_any_in_document:
+    - Ваљбона Адили-Емини
+    - Valjbona Adili Emini
 - name: Александар Јамалов
   type: person
   aliases:
-  - Јамалов
+  - value: Јамалов
+    requires_any_in_document:
+    - Александар Јамалов
+    - Aleksandar Jamalov
   - Aleksandar Jamalov
-  - Jamalov
+  - value: Jamalov
+    requires_any_in_document:
+    - Александар Јамалов
+    - Aleksandar Jamalov
 - name: Александра Николовска
   type: person
   aliases:
-  - Николовска
+  - value: Николовска
+    requires_any_in_document:
+    - Александра Николовска
+    - Aleksandra Nikolovska
   - Aleksandra Nikolovska
-  - Nikolovska
+  - value: Nikolovska
+    requires_any_in_document:
+    - Александра Николовска
+    - Aleksandra Nikolovska
 - name: Ели Панова
   type: person
   aliases:
-  - Панова
+  - value: Панова
+    requires_any_in_document:
+    - Ели Панова
+    - Eli Panova
   - Eli Panova
-  - Panova
+  - value: Panova
+    requires_any_in_document:
+    - Ели Панова
+    - Eli Panova
 - name: Садик Сулејмани
   type: person
   aliases:
-  - Сулејмани
+  - value: Сулејмани
+    requires_any_in_document:
+    - Садик Сулејмани
+    - Sadik Sulejmani
   - Sadik Sulejmani
-  - Sulejmani
+  - value: Sulejmani
+    requires_any_in_document:
+    - Садик Сулејмани
+    - Sadik Sulejmani
 - name: Кире Божиновски
   type: person
   aliases:
-  - Божиновски
+  - value: Божиновски
+    requires_any_in_document:
+    - Кире Божиновски
+    - Kire Bozhinovski
   - Kire Bozhinovski
-  - Bozhinovski
+  - value: Bozhinovski
+    requires_any_in_document:
+    - Кире Божиновски
+    - Kire Bozhinovski
 - name: Антонијо Милошоски
   type: person
   aliases:
-  - Милошоски
+  - value: Милошоски
+    requires_any_in_document:
+    - Антонијо Милошоски
+    - Antonijo Miloshoski
   - Antonijo Miloshoski
-  - Miloshoski
+  - value: Miloshoski
+    requires_any_in_document:
+    - Антонијо Милошоски
+    - Antonijo Miloshoski
 - name: Жан Дрвошанов
   type: person
   aliases:
-  - Дрвошанов
+  - value: Дрвошанов
+    requires_any_in_document:
+    - Жан Дрвошанов
+    - Zhan Drvoshanov
   - Zhan Drvoshanov
-  - Drvoshanov
+  - value: Drvoshanov
+    requires_any_in_document:
+    - Жан Дрвошанов
+    - Zhan Drvoshanov
 - name: Никола Мицевски
   type: person
   aliases:
-  - Мицевски
+  - value: Мицевски
+    requires_any_in_document:
+    - Никола Мицевски
+    - Nikola Micevski
   - Nikola Micevski
-  - Micevski
+  - value: Micevski
+    requires_any_in_document:
+    - Никола Мицевски
+    - Nikola Micevski
 - name: Исмаил Јахоски
   type: person
   aliases:
-  - Јахоски
+  - value: Јахоски
+    requires_any_in_document:
+    - Исмаил Јахоски
+    - Ismail Jahoski
   - Ismail Jahoski
-  - Jahoski
+  - value: Jahoski
+    requires_any_in_document:
+    - Исмаил Јахоски
+    - Ismail Jahoski
 - name: Амар Мециновиќ
   type: person
   aliases:
-  - Мециновиќ
+  - value: Мециновиќ
+    requires_any_in_document:
+    - Амар Мециновиќ
+    - Amar Mecinovikj
   - Amar Mecinovikj
-  - Mecinovikj
+  - value: Mecinovikj
+    requires_any_in_document:
+    - Амар Мециновиќ
+    - Amar Mecinovikj
 - name: Весна Ѓорѓиева
   type: person
   aliases:
-  - Ѓорѓиева
+  - value: Ѓорѓиева
+    requires_any_in_document:
+    - Весна Ѓорѓиева
+    - Vesna Gjorgjieva
   - Vesna Gjorgjieva
-  - Gjorgjieva
+  - value: Gjorgjieva
+    requires_any_in_document:
+    - Весна Ѓорѓиева
+    - Vesna Gjorgjieva
 - name: Олга Лозановска
   type: person
   aliases:
-  - Лозановска
+  - value: Лозановска
+    requires_any_in_document:
+    - Олга Лозановска
+    - Olga Lozanovska
   - Olga Lozanovska
-  - Lozanovska
+  - value: Lozanovska
+    requires_any_in_document:
+    - Олга Лозановска
+    - Olga Lozanovska
 - name: Соња Мираковска
   type: person
   aliases:
-  - Мираковска
+  - value: Мираковска
+    requires_any_in_document:
+    - Соња Мираковска
+    - Sonja Mirakovska
   - Sonja Mirakovska
-  - Mirakovska
+  - value: Mirakovska
+    requires_any_in_document:
+    - Соња Мираковска
+    - Sonja Mirakovska
 - name: Славјанка Петровска
   type: person
   aliases:
-  - Петровска
+  - value: Петровска
+    requires_any_in_document:
+    - Славјанка Петровска
+    - Slavjanka Petrovska
   - Slavjanka Petrovska
-  - Petrovska
+  - value: Petrovska
+    requires_any_in_document:
+    - Славјанка Петровска
+    - Slavjanka Petrovska
 - name: Мимоза Муса
   type: person
   aliases:
-  - Муса
+  - value: Муса
+    requires_any_in_document:
+    - Мимоза Муса
+    - Mimoza Musa
   - Mimoza Musa
-  - Musa
+  - value: Musa
+    requires_any_in_document:
+    - Мимоза Муса
+    - Mimoza Musa
 - name: Јован Јаулески
   type: person
   aliases:
-  - Јаулески
+  - value: Јаулески
+    requires_any_in_document:
+    - Јован Јаулески
+    - Jovan Jauleski
   - Jovan Jauleski
-  - Jauleski
+  - value: Jauleski
+    requires_any_in_document:
+    - Јован Јаулески
+    - Jovan Jauleski
 - name: Миле Талевски
   type: person
   aliases:
-  - Талевски
+  - value: Талевски
+    requires_any_in_document:
+    - Миле Талевски
+    - Mile Talevski
   - Mile Talevski
-  - Talevski
+  - value: Talevski
+    requires_any_in_document:
+    - Миле Талевски
+    - Mile Talevski
 - name: Никола Коњановски
   type: person
   aliases:
-  - Коњановски
+  - value: Коњановски
+    requires_any_in_document:
+    - Никола Коњановски
+    - Nikola Konjanovski
   - Nikola Konjanovski
-  - Konjanovski
+  - value: Konjanovski
+    requires_any_in_document:
+    - Никола Коњановски
+    - Nikola Konjanovski
 - name: Драган Ковачки
   type: person
   aliases:
-  - Ковачки
+  - value: Ковачки
+    requires_any_in_document:
+    - Драган Ковачки
+    - Dragan Kovachki
   - Dragan Kovachki
-  - Kovachki
+  - value: Kovachki
+    requires_any_in_document:
+    - Драган Ковачки
+    - Dragan Kovachki
 - name: Рина Ајдари
   type: person
   aliases:
-  - Ајдари
+  - value: Ајдари
+    requires_any_in_document:
+    - Рина Ајдари
+    - Rina Ajdari
   - Rina Ajdari
-  - Ajdari
+  - value: Ajdari
+    requires_any_in_document:
+    - Рина Ајдари
+    - Rina Ajdari
 - name: Марија Петрушевска
   type: person
   aliases:
-  - Петрушевска
+  - value: Петрушевска
+    requires_any_in_document:
+    - Марија Петрушевска
+    - Marija Petrushevska
   - Marija Petrushevska
-  - Petrushevska
+  - value: Petrushevska
+    requires_any_in_document:
+    - Марија Петрушевска
+    - Marija Petrushevska
 - name: Ѓорѓија Сајкоски
   type: person
   aliases:
-  - Сајкоски
+  - value: Сајкоски
+    requires_any_in_document:
+    - Ѓорѓија Сајкоски
+    - Gjorgjija Sajkoski
   - Gjorgjija Sajkoski
-  - Sajkoski
+  - value: Sajkoski
+    requires_any_in_document:
+    - Ѓорѓија Сајкоски
+    - Gjorgjija Sajkoski
 - name: Грација Бакраческа
   type: person
   aliases:
-  - Бакраческа
+  - value: Бакраческа
+    requires_any_in_document:
+    - Грација Бакраческа
+    - Gracija Bakracheska
   - Gracija Bakracheska
-  - Bakracheska
+  - value: Bakracheska
+    requires_any_in_document:
+    - Грација Бакраческа
+    - Gracija Bakracheska
 - name: Жаклина Пешевска
   type: person
   aliases:
-  - Пешевска
+  - value: Пешевска
+    requires_any_in_document:
+    - Жаклина Пешевска
+    - Zhaklina Peshevska
   - Zhaklina Peshevska
-  - Peshevska
+  - value: Peshevska
+    requires_any_in_document:
+    - Жаклина Пешевска
+    - Zhaklina Peshevska
 - name: Митко Трајчулески
   type: person
   aliases:
-  - Трајчулески
+  - value: Трајчулески
+    requires_any_in_document:
+    - Митко Трајчулески
+    - Mitko Trajchuleski
   - Mitko Trajchuleski
-  - Trajchuleski
+  - value: Trajchuleski
+    requires_any_in_document:
+    - Митко Трајчулески
+    - Mitko Trajchuleski
 - name: Бисерка Златеска
   type: person
   aliases:
-  - Златеска
+  - value: Златеска
+    requires_any_in_document:
+    - Бисерка Златеска
+    - Biserka Zlateska
   - Biserka Zlateska
-  - Zlateska
+  - value: Zlateska
+    requires_any_in_document:
+    - Бисерка Златеска
+    - Biserka Zlateska
 - name: Сали Мурати
   type: person
   aliases:
-  - Мурати
+  - value: Мурати
+    requires_any_in_document:
+    - Сали Мурати
+    - Sali Murati
   - Sali Murati
-  - Murati
+  - value: Murati
+    requires_any_in_document:
+    - Сали Мурати
+    - Sali Murati
 - name: Емил Спасовски
   type: person
   aliases:
@@ -658,111 +856,219 @@ entities:
 - name: Илире Даути
   type: person
   aliases:
-  - Даути
+  - value: Даути
+    requires_any_in_document:
+    - Илире Даути
+    - Ilire Dauti
   - Ilire Dauti
-  - Dauti
+  - value: Dauti
+    requires_any_in_document:
+    - Илире Даути
+    - Ilire Dauti
 - name: Катерина Димитровска
   type: person
   aliases:
-  - Димитровска
+  - value: Димитровска
+    requires_any_in_document:
+    - Катерина Димитровска
+    - Katerina Dimitrovska
   - Katerina Dimitrovska
-  - Dimitrovska
+  - value: Dimitrovska
+    requires_any_in_document:
+    - Катерина Димитровска
+    - Katerina Dimitrovska
 - name: Даниела Николова
   type: person
   aliases:
-  - Николова
+  - value: Николова
+    requires_any_in_document:
+    - Даниела Николова
+    - Daniela Nikolova
   - Daniela Nikolova
-  - Nikolova
+  - value: Nikolova
+    requires_any_in_document:
+    - Даниела Николова
+    - Daniela Nikolova
 - name: Рашела Мизрахи
   type: person
   aliases:
-  - Мизрахи
+  - value: Мизрахи
+    requires_any_in_document:
+    - Рашела Мизрахи
+    - Rashela Mizrahi
   - Rashela Mizrahi
-  - Mizrahi
+  - value: Mizrahi
+    requires_any_in_document:
+    - Рашела Мизрахи
+    - Rashela Mizrahi
 - name: Игор Здравковски
   type: person
   aliases:
-  - Здравковски
+  - value: Здравковски
+    requires_any_in_document:
+    - Игор Здравковски
+    - Igor Zdravkovski
   - Igor Zdravkovski
-  - Zdravkovski
+  - value: Zdravkovski
+    requires_any_in_document:
+    - Игор Здравковски
+    - Igor Zdravkovski
 - name: Зоран Коцевски
   type: person
   aliases:
-  - Коцевски
+  - value: Коцевски
+    requires_any_in_document:
+    - Зоран Коцевски
+    - Zoran Kocevski
   - Zoran Kocevski
-  - Kocevski
+  - value: Kocevski
+    requires_any_in_document:
+    - Зоран Коцевски
+    - Zoran Kocevski
 - name: Драган Недељковиќ
   type: person
   aliases:
-  - Недељковиќ
+  - value: Недељковиќ
+    requires_any_in_document:
+    - Драган Недељковиќ
+    - Dragan Nedeljkovikj
   - Dragan Nedeljkovikj
-  - Nedeljkovikj
+  - value: Nedeljkovikj
+    requires_any_in_document:
+    - Драган Недељковиќ
+    - Dragan Nedeljkovikj
 - name: Ангелинка Петкова
   type: person
   aliases:
-  - Петкова
+  - value: Петкова
+    requires_any_in_document:
+    - Ангелинка Петкова
+    - Angelinka Petkova
   - Angelinka Petkova
-  - Petkova
+  - value: Petkova
+    requires_any_in_document:
+    - Ангелинка Петкова
+    - Angelinka Petkova
 - name: Моника Трајанова
   type: person
   aliases:
-  - Трајанова
+  - value: Трајанова
+    requires_any_in_document:
+    - Моника Трајанова
+    - Monika Trajanova
   - Monika Trajanova
-  - Trajanova
+  - value: Trajanova
+    requires_any_in_document:
+    - Моника Трајанова
+    - Monika Trajanova
 - name: Фериде Хаџиу
   type: person
   aliases:
-  - Хаџиу
+  - value: Хаџиу
+    requires_any_in_document:
+    - Фериде Хаџиу
+    - Feride Hadziu
   - Feride Hadziu
-  - Hadziu
+  - value: Hadziu
+    requires_any_in_document:
+    - Фериде Хаџиу
+    - Feride Hadziu
 - name: Лидија Петкоска
   type: person
   aliases:
-  - Петкоска
+  - value: Петкоска
+    requires_any_in_document:
+    - Лидија Петкоска
+    - Lidija Petkoska
   - Lidija Petkoska
-  - Petkoska
+  - value: Petkoska
+    requires_any_in_document:
+    - Лидија Петкоска
+    - Lidija Petkoska
 - name: Миле Цеков
   type: person
   aliases:
-  - Цеков
+  - value: Цеков
+    requires_any_in_document:
+    - Миле Цеков
+    - Mile Cekov
   - Mile Cekov
-  - Cekov
+  - value: Cekov
+    requires_any_in_document:
+    - Миле Цеков
+    - Mile Cekov
 - name: Мартин Стојановски
   type: person
   aliases:
-  - Стојановски
+  - value: Стојановски
+    requires_any_in_document:
+    - Мартин Стојановски
+    - Martin Stojanovski
   - Martin Stojanovski
-  - Stojanovski
+  - value: Stojanovski
+    requires_any_in_document:
+    - Мартин Стојановски
+    - Martin Stojanovski
 - name: Велика Стојкова Серафимовска
   type: person
   aliases:
-  - Серафимовска
+  - value: Серафимовска
+    requires_any_in_document:
+    - Велика Стојкова Серафимовска
+    - Velika Stojkova Serafimovska
   - Velika Stojkova Serafimovska
-  - Serafimovska
+  - value: Serafimovska
+    requires_any_in_document:
+    - Велика Стојкова Серафимовска
+    - Velika Stojkova Serafimovska
 - name: Благој Бочварски
   type: person
   aliases:
-  - Бочварски
+  - value: Бочварски
+    requires_any_in_document:
+    - Благој Бочварски
+    - Blagoj Bochvarski
   - Blagoj Bochvarski
-  - Bochvarski
+  - value: Bochvarski
+    requires_any_in_document:
+    - Благој Бочварски
+    - Blagoj Bochvarski
 - name: Сашо Донев
   type: person
   aliases:
-  - Донев
+  - value: Донев
+    requires_any_in_document:
+    - Сашо Донев
+    - Sasho Donev
   - Sasho Donev
-  - Donev
+  - value: Donev
+    requires_any_in_document:
+    - Сашо Донев
+    - Sasho Donev
 - name: Каролина Насковска
   type: person
   aliases:
-  - Насковска
+  - value: Насковска
+    requires_any_in_document:
+    - Каролина Насковска
+    - Karolina Naskovska
   - Karolina Naskovska
-  - Naskovska
+  - value: Naskovska
+    requires_any_in_document:
+    - Каролина Насковска
+    - Karolina Naskovska
 - name: Фатмир Битиќи
   type: person
   aliases:
-  - Битиќи
+  - value: Битиќи
+    requires_any_in_document:
+    - Фатмир Битиќи
+    - Fatmir Bitikji
   - Fatmir Bitikji
-  - Bitikji
+  - value: Bitikji
+    requires_any_in_document:
+    - Фатмир Битиќи
+    - Fatmir Bitikji
 - name: Муса Џафери
   type: person
   aliases:
@@ -770,45 +1076,87 @@ entities:
 - name: Зеќирја Таири
   type: person
   aliases:
-  - Таири
+  - value: Таири
+    requires_any_in_document:
+    - Зеќирја Таири
+    - Zekjirja Tairi
   - Zekjirja Tairi
-  - Tairi
+  - value: Tairi
+    requires_any_in_document:
+    - Зеќирја Таири
+    - Zekjirja Tairi
 - name: Павле Арсоски
   type: person
   aliases:
-  - Арсоски
+  - value: Арсоски
+    requires_any_in_document:
+    - Павле Арсоски
+    - Pavle Arsoski
   - Pavle Arsoski
-  - Arsoski
+  - value: Arsoski
+    requires_any_in_document:
+    - Павле Арсоски
+    - Pavle Arsoski
 - name: Реџеп Исмаил
   type: person
   aliases:
-  - Исмаил
+  - value: Исмаил
+    requires_any_in_document:
+    - Реџеп Исмаил
+    - Redzep Ismail
   - Redzep Ismail
-  - Ismail
+  - value: Ismail
+    requires_any_in_document:
+    - Реџеп Исмаил
+    - Redzep Ismail
 - name: Аднан Азизи
   type: person
   aliases:
-  - Азизи
+  - value: Азизи
+    requires_any_in_document:
+    - Аднан Азизи
+    - Adnan Azizi
   - Adnan Azizi
-  - Azizi
+  - value: Azizi
+    requires_any_in_document:
+    - Аднан Азизи
+    - Adnan Azizi
 - name: Бојан Стојаноски
   type: person
   aliases:
-  - Стојаноски
+  - value: Стојаноски
+    requires_any_in_document:
+    - Бојан Стојаноски
+    - Bojan Stojanoski
   - Bojan Stojanoski
-  - Stojanoski
+  - value: Stojanoski
+    requires_any_in_document:
+    - Бојан Стојаноски
+    - Bojan Stojanoski
 - name: Садула Дураки
   type: person
   aliases:
-  - Дураки
+  - value: Дураки
+    requires_any_in_document:
+    - Садула Дураки
+    - Sadula Duraki
   - Sadula Duraki
-  - Duraki
+  - value: Duraki
+    requires_any_in_document:
+    - Садула Дураки
+    - Sadula Duraki
 - name: Петар Марков
   type: person
   aliases:
-  - Марков
+  - value: Марков
+    requires_any_in_document:
+    - Петар Марков
+    - Petar Markov
   - Petar Markov
-  - Markov
+  - value: Markov
+    requires_any_in_document:
+    - Петар Марков
+    - Petar Markov
 - name: Пеце Милевски
   type: person
   aliases:
@@ -816,129 +1164,255 @@ entities:
 - name: Горан Мисовски
   type: person
   aliases:
-  - Мисовски
+  - value: Мисовски
+    requires_any_in_document:
+    - Горан Мисовски
+    - Goran Misovski
   - Goran Misovski
-  - Misovski
+  - value: Misovski
+    requires_any_in_document:
+    - Горан Мисовски
+    - Goran Misovski
 - name: Бисера Костадиновска Стојчевска
   type: person
   aliases:
-  - Стојчевска
+  - value: Стојчевска
+    requires_any_in_document:
+    - Бисера Костадиновска Стојчевска
+    - Bisera Kostadinovska Stojchevska
   - Bisera Kostadinovska Stojchevska
-  - Stojchevska
+  - value: Stojchevska
+    requires_any_in_document:
+    - Бисера Костадиновска Стојчевска
+    - Bisera Kostadinovska Stojchevska
 - name: Валентина Марчевска
   type: person
   aliases:
-  - Марчевска
+  - value: Марчевска
+    requires_any_in_document:
+    - Валентина Марчевска
+    - Valentina Marchevska
   - Valentina Marchevska
-  - Marchevska
+  - value: Marchevska
+    requires_any_in_document:
+    - Валентина Марчевска
+    - Valentina Marchevska
 - name: Ријад Шаќири
   type: person
   aliases:
-  - Шаќири
+  - value: Шаќири
+    requires_any_in_document:
+    - Ријад Шаќири
+    - Rijad Shakjiri
   - Rijad Shakjiri
-  - Shakjiri
+  - value: Shakjiri
+    requires_any_in_document:
+    - Ријад Шаќири
+    - Rijad Shakjiri
 - name: Јулија Тушевска
   type: person
   aliases:
-  - Тушевска
+  - value: Тушевска
+    requires_any_in_document:
+    - Јулија Тушевска
+    - Julija Tushevska
   - Julija Tushevska
-  - Tushevska
+  - value: Tushevska
+    requires_any_in_document:
+    - Јулија Тушевска
+    - Julija Tushevska
 - name: Јованка Тренчевска
   type: person
   aliases:
-  - Тренчевска
+  - value: Тренчевска
+    requires_any_in_document:
+    - Јованка Тренчевска
+    - Jovanka Trenchevska
   - Jovanka Trenchevska
-  - Trenchevska
+  - value: Trenchevska
+    requires_any_in_document:
+    - Јованка Тренчевска
+    - Jovanka Trenchevska
 - name: Мито Андонов
   type: person
   aliases:
-  - Андонов
+  - value: Андонов
+    requires_any_in_document:
+    - Мито Андонов
+    - Mito Andonov
   - Mito Andonov
-  - Andonov
+  - value: Andonov
+    requires_any_in_document:
+    - Мито Андонов
+    - Mito Andonov
 - name: Драгана Бојковска
   type: person
   aliases:
-  - Бојковска
+  - value: Бојковска
+    requires_any_in_document:
+    - Драгана Бојковска
+    - Dragana Bojkovska
   - Dragana Bojkovska
-  - Bojkovska
+  - value: Bojkovska
+    requires_any_in_document:
+    - Драгана Бојковска
+    - Dragana Bojkovska
 - name: Тони Јаревски
   type: person
   aliases:
-  - Јаревски
+  - value: Јаревски
+    requires_any_in_document:
+    - Тони Јаревски
+    - Toni Jarevski
   - Toni Jarevski
-  - Jarevski
+  - value: Jarevski
+    requires_any_in_document:
+    - Тони Јаревски
+    - Toni Jarevski
 - name: Дафина Стојаноска
   type: person
   aliases:
-  - Стојаноска
+  - value: Стојаноска
+    requires_any_in_document:
+    - Дафина Стојаноска
+    - Dafina Stojanoska
   - Dafina Stojanoska
-  - Stojanoska
+  - value: Stojanoska
+    requires_any_in_document:
+    - Дафина Стојаноска
+    - Dafina Stojanoska
 - name: Драгана Арсова
   type: person
   aliases:
-  - Арсова
+  - value: Арсова
+    requires_any_in_document:
+    - Драгана Арсова
+    - Dragana Arsova
   - Dragana Arsova
-  - Arsova
+  - value: Arsova
+    requires_any_in_document:
+    - Драгана Арсова
+    - Dragana Arsova
 - name: Бејџан Иљас
   type: person
   aliases:
-  - Иљас
+  - value: Иљас
+    requires_any_in_document:
+    - Бејџан Иљас
+    - Bejdzan Iljas
   - Bejdzan Iljas
-  - Iljas
+  - value: Iljas
+    requires_any_in_document:
+    - Бејџан Иљас
+    - Bejdzan Iljas
 - name: Мендух Таќи
   type: person
   aliases:
-  - Таќи
+  - value: Таќи
+    requires_any_in_document:
+    - Мендух Таќи
+    - Menduh Takji
   - Menduh Takji
-  - Takji
+  - value: Takji
+    requires_any_in_document:
+    - Мендух Таќи
+    - Menduh Takji
 - name: Иванка Василевска
   type: person
   aliases:
-  - Василевска
+  - value: Василевска
+    requires_any_in_document:
+    - Иванка Василевска
+    - Ivanka Vasilevska
   - Ivanka Vasilevska
-  - Vasilevska
+  - value: Vasilevska
+    requires_any_in_document:
+    - Иванка Василевска
+    - Ivanka Vasilevska
 - name: Биљана Кузманоска
   type: person
   aliases:
-  - Кузманоска
+  - value: Кузманоска
+    requires_any_in_document:
+    - Биљана Кузманоска
+    - Biljana Kuzmanoska
   - Biljana Kuzmanoska
-  - Kuzmanoska
+  - value: Kuzmanoska
+    requires_any_in_document:
+    - Биљана Кузманоска
+    - Biljana Kuzmanoska
 - name: Бране Петрушевски
   type: person
   aliases:
-  - Петрушевски
+  - value: Петрушевски
+    requires_any_in_document:
+    - Бране Петрушевски
+    - Brane Petrushevski
   - Brane Petrushevski
-  - Petrushevski
+  - value: Petrushevski
+    requires_any_in_document:
+    - Бране Петрушевски
+    - Brane Petrushevski
 - name: Борче Цветков
   type: person
   aliases:
-  - Цветков
+  - value: Цветков
+    requires_any_in_document:
+    - Борче Цветков
+    - Borche Cvetkov
   - Borche Cvetkov
-  - Cvetkov
+  - value: Cvetkov
+    requires_any_in_document:
+    - Борче Цветков
+    - Borche Cvetkov
 - name: Халил Снопче
   type: person
   aliases:
-  - Снопче
+  - value: Снопче
+    requires_any_in_document:
+    - Халил Снопче
+    - Halil Snopche
   - Halil Snopche
-  - Snopche
+  - value: Snopche
+    requires_any_in_document:
+    - Халил Снопче
+    - Halil Snopche
 - name: Силвана Ангелевска
   type: person
   aliases:
-  - Ангелевска
+  - value: Ангелевска
+    requires_any_in_document:
+    - Силвана Ангелевска
+    - Silvana Angelevska
   - Silvana Angelevska
-  - Angelevska
+  - value: Angelevska
+    requires_any_in_document:
+    - Силвана Ангелевска
+    - Silvana Angelevska
 - name: Елми Азири
   type: person
   aliases:
-  - Азири
+  - value: Азири
+    requires_any_in_document:
+    - Елми Азири
+    - Elmi Aziri
   - Elmi Aziri
-  - Aziri
+  - value: Aziri
+    requires_any_in_document:
+    - Елми Азири
+    - Elmi Aziri
 - name: Љупчо Пренџов
   type: person
   aliases:
-  - Пренџов
+  - value: Пренџов
+    requires_any_in_document:
+    - Љупчо Пренџов
+    - Ljupcho Prendzov
   - Ljupcho Prendzov
-  - Prendzov
+  - value: Prendzov
+    requires_any_in_document:
+    - Љупчо Пренџов
+    - Ljupcho Prendzov
 - name: Мевмед Џафери
   type: person
   aliases:
@@ -946,174 +1420,340 @@ entities:
 - name: Зиадин Села
   type: person
   aliases:
-  - Села
   - Ziadin Sela
-  - Sela
 - name: Скендер Реџепи
   type: person
   aliases:
-  - Реџепи
+  - value: Реџепи
+    requires_any_in_document:
+    - Скендер Реџепи
+    - Skender Redzepi
   - Skender Redzepi
-  - Redzepi
+  - value: Redzepi
+    requires_any_in_document:
+    - Скендер Реџепи
+    - Skender Redzepi
 - name: Емилија Ангелова
   type: person
   aliases:
-  - Ангелова
+  - value: Ангелова
+    requires_any_in_document:
+    - Емилија Ангелова
+    - Emilija Angelova
   - Emilija Angelova
-  - Angelova
+  - value: Angelova
+    requires_any_in_document:
+    - Емилија Ангелова
+    - Emilija Angelova
 - name: Јован Митрески
   type: person
   aliases:
-  - Митрески
+  - value: Митрески
+    requires_any_in_document:
+    - Јован Митрески
+    - Jovan Mitreski
   - Jovan Mitreski
-  - Mitreski
+  - value: Mitreski
+    requires_any_in_document:
+    - Јован Митрески
+    - Jovan Mitreski
 - name: Сашко Јанчев
   type: person
   aliases:
-  - Јанчев
+  - value: Јанчев
+    requires_any_in_document:
+    - Сашко Јанчев
+    - Sashko Janchev
   - Sashko Janchev
-  - Janchev
+  - value: Janchev
+    requires_any_in_document:
+    - Сашко Јанчев
+    - Sashko Janchev
 - name: Јована Мојсоска
   type: person
   aliases:
-  - Мојсоска
+  - value: Мојсоска
+    requires_any_in_document:
+    - Јована Мојсоска
+    - Jovana Mojsoska
   - Jovana Mojsoska
-  - Mojsoska
+  - value: Mojsoska
+    requires_any_in_document:
+    - Јована Мојсоска
+    - Jovana Mojsoska
 - name: Даниела Белимова
   type: person
   aliases:
-  - Белимова
+  - value: Белимова
+    requires_any_in_document:
+    - Даниела Белимова
+    - Daniela Belimova
   - Daniela Belimova
-  - Belimova
+  - value: Belimova
+    requires_any_in_document:
+    - Даниела Белимова
+    - Daniela Belimova
 - name: Александар Велјановски
   type: person
   aliases:
-  - Велјановски
+  - value: Велјановски
+    requires_any_in_document:
+    - Александар Велјановски
+    - Aleksandar Veljanovski
   - Aleksandar Veljanovski
-  - Veljanovski
+  - value: Veljanovski
+    requires_any_in_document:
+    - Александар Велјановски
+    - Aleksandar Veljanovski
 - name: Блерим Беџети
   type: person
   aliases:
-  - Беџети
+  - value: Беџети
+    requires_any_in_document:
+    - Блерим Беџети
+    - Blerim Bedzeti
   - Blerim Bedzeti
-  - Bedzeti
+  - value: Bedzeti
+    requires_any_in_document:
+    - Блерим Беџети
+    - Blerim Bedzeti
 - name: Зоранчо Јованчев
   type: person
   aliases:
-  - Јованчев
+  - value: Јованчев
+    requires_any_in_document:
+    - Зоранчо Јованчев
+    - Zorancho Jovanchev
   - Zorancho Jovanchev
-  - Jovanchev
+  - value: Jovanchev
+    requires_any_in_document:
+    - Зоранчо Јованчев
+    - Zorancho Jovanchev
 - name: Имрлије Салиу-Фетаи
   type: person
   aliases:
-  - Салиу-Фетаи
+  - value: Салиу-Фетаи
+    requires_any_in_document:
+    - Имрлије Салиу-Фетаи
+    - Imrlije Saliu Fetai
   - Imrlije Saliu Fetai
-  - Saliu Fetai
+  - value: Saliu Fetai
+    requires_any_in_document:
+    - Имрлије Салиу-Фетаи
+    - Imrlije Saliu Fetai
 - name: Дијана Тоска
   type: person
   aliases:
-  - Тоска
+  - value: Тоска
+    requires_any_in_document:
+    - Дијана Тоска
+    - Dijana Toska
   - Dijana Toska
-  - Toska
+  - value: Toska
+    requires_any_in_document:
+    - Дијана Тоска
+    - Dijana Toska
 - name: Сергеј Попов
   type: person
   aliases:
-  - Попов
+  - value: Попов
+    requires_any_in_document:
+    - Сергеј Попов
+    - Sergej Popov
   - Sergej Popov
-  - Popov
+  - value: Popov
+    requires_any_in_document:
+    - Сергеј Попов
+    - Sergej Popov
 - name: Калтрина Беќири
   type: person
   aliases:
-  - Беќири
+  - value: Беќири
+    requires_any_in_document:
+    - Калтрина Беќири
+    - Kaltrina Bekjiri
   - Kaltrina Bekjiri
-  - Bekjiri
+  - value: Bekjiri
+    requires_any_in_document:
+    - Калтрина Беќири
+    - Kaltrina Bekjiri
 - name: Даниела Христова
   type: person
   aliases:
-  - Христова
+  - value: Христова
+    requires_any_in_document:
+    - Даниела Христова
+    - Daniela Hristova
   - Daniela Hristova
-  - Hristova
+  - value: Hristova
+    requires_any_in_document:
+    - Даниела Христова
+    - Daniela Hristova
 - name: Душко Иванов
   type: person
   aliases:
-  - Иванов
+  - value: Иванов
+    requires_any_in_document:
+    - Душко Иванов
+    - Dushko Ivanov
   - Dushko Ivanov
-  - Ivanov
+  - value: Ivanov
+    requires_any_in_document:
+    - Душко Иванов
+    - Dushko Ivanov
 - name: Саранда Имери-Стафаи
   type: person
   aliases:
-  - Имери-Стафаи
+  - value: Имери-Стафаи
+    requires_any_in_document:
+    - Саранда Имери-Стафаи
+    - Saranda Imeri Stafai
   - Saranda Imeri Stafai
-  - Imeri Stafai
+  - value: Imeri Stafai
+    requires_any_in_document:
+    - Саранда Имери-Стафаи
+    - Saranda Imeri Stafai
 - name: Мерита Колчи Коџаџику
   type: person
   aliases:
-  - Коџаџику
+  - value: Коџаџику
+    requires_any_in_document:
+    - Мерита Колчи Коџаџику
+    - Merita Kolchi Kodzadziku
   - Merita Kolchi Kodzadziku
-  - Kodzadziku
+  - value: Kodzadziku
+    requires_any_in_document:
+    - Мерита Колчи Коџаџику
+    - Merita Kolchi Kodzadziku
 - name: Илир Демири
   type: person
   aliases:
-  - Демири
+  - value: Демири
+    requires_any_in_document:
+    - Илир Демири
+    - Ilir Demiri
   - Ilir Demiri
-  - Demiri
+  - value: Demiri
+    requires_any_in_document:
+    - Илир Демири
+    - Ilir Demiri
 - name: Петар Ристески
   type: person
   aliases:
-  - Ристески
+  - value: Ристески
+    requires_any_in_document:
+    - Петар Ристески
+    - Petar Risteski
   - Petar Risteski
-  - Risteski
+  - value: Risteski
+    requires_any_in_document:
+    - Петар Ристески
+    - Petar Risteski
 - name: Борислав Крмов
   type: person
   aliases:
-  - Крмов
+  - value: Крмов
+    requires_any_in_document:
+    - Борислав Крмов
+    - Borislav Krmov
   - Borislav Krmov
-  - Krmov
+  - value: Krmov
+    requires_any_in_document:
+    - Борислав Крмов
+    - Borislav Krmov
 - name: Даниел Стојчевски
   type: person
   aliases:
-  - Стојчевски
+  - value: Стојчевски
+    requires_any_in_document:
+    - Даниел Стојчевски
+    - Daniel Stojchevski
   - Daniel Stojchevski
-  - Stojchevski
+  - value: Stojchevski
+    requires_any_in_document:
+    - Даниел Стојчевски
+    - Daniel Stojchevski
 - name: Бобан Карапејовски
   type: person
   aliases:
-  - Карапејовски
+  - value: Карапејовски
+    requires_any_in_document:
+    - Бобан Карапејовски
+    - Boban Karapejovski
   - Boban Karapejovski
-  - Karapejovski
+  - value: Karapejovski
+    requires_any_in_document:
+    - Бобан Карапејовски
+    - Boban Karapejovski
 - name: Малиша Станковиќ
   type: person
   aliases:
-  - Станковиќ
+  - value: Станковиќ
+    requires_any_in_document:
+    - Малиша Станковиќ
+    - Malisha Stankovikj
   - Malisha Stankovikj
-  - Stankovikj
+  - value: Stankovikj
+    requires_any_in_document:
+    - Малиша Станковиќ
+    - Malisha Stankovikj
 - name: Благица Ласовска
   type: person
   aliases:
-  - Ласовска
+  - value: Ласовска
+    requires_any_in_document:
+    - Благица Ласовска
+    - Blagica Lasovska
   - Blagica Lasovska
-  - Lasovska
+  - value: Lasovska
+    requires_any_in_document:
+    - Благица Ласовска
+    - Blagica Lasovska
 - name: Златко Пенков
   type: person
   aliases:
-  - Пенков
+  - value: Пенков
+    requires_any_in_document:
+    - Златко Пенков
+    - Zlatko Penkov
   - Zlatko Penkov
-  - Penkov
+  - value: Penkov
+    requires_any_in_document:
+    - Златко Пенков
+    - Zlatko Penkov
 - name: Дијана Илиевска
   type: person
   aliases:
-  - Илиевска
+  - value: Илиевска
+    requires_any_in_document:
+    - Дијана Илиевска
+    - Dijana Ilievska
   - Dijana Ilievska
-  - Ilievska
+  - value: Ilievska
+    requires_any_in_document:
+    - Дијана Илиевска
+    - Dijana Ilievska
 - name: Илир Хасани
   type: person
   aliases:
-  - Хасани
+  - value: Хасани
+    requires_any_in_document:
+    - Илир Хасани
+    - Ilir Hasani
   - Ilir Hasani
-  - Hasani
+  - value: Hasani
+    requires_any_in_document:
+    - Илир Хасани
+    - Ilir Hasani
 - name: Миле Лефков
   type: person
   aliases:
-  - Лефков
+  - value: Лефков
+    requires_any_in_document:
+    - Миле Лефков
+    - Mile Lefkov
   - Mile Lefkov
-  - Lefkov
+  - value: Lefkov
+    requires_any_in_document:
+    - Миле Лефков
+    - Mile Lefkov

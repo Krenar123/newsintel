@@ -24,7 +24,11 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import yaml
 
 from config import settings
-from src.ingestion.assembly_open_data import AssemblyOpenDataFetcher, registry_proposals
+from src.ingestion.assembly_open_data import (
+    AssemblyOpenDataFetcher,
+    alias_surface,
+    registry_proposals,
+)
 from src.logging_config import configure_logging
 
 REGISTRY_PATH = Path("config/entities/north_macedonia.yaml")
@@ -72,18 +76,22 @@ def main() -> int:
     print(f"{len(proposals)} sitting MPs are not in the registry:\n")
     for proposal in proposals:
         print(f"  {proposal['name']}  ({proposal['_party'][:46]})")
-        print(f"    aliases: {', '.join(proposal['aliases']) or '(full name only)'}")
-        if proposal["_dropped"]:
-            print(
-                f"    not offered, shared with someone else: "
-                f"{', '.join(proposal['_dropped'])}"
-            )
+        shown = [
+            alias_surface(alias)
+            + (" [only beside the full name]" if isinstance(alias, dict) else "")
+            for alias in proposal["aliases"]
+        ]
+        print(f"    aliases: {', '.join(shown) or '(full name only)'}")
+        for candidate, reason in proposal["_dropped"].items():
+            print(f"    not offered -- {candidate}: {reason}")
 
     if shared:
         print(
-            f"\n{len(shared)} of them share a surname with another person in "
-            "the registry, so the bare surname is left out: it would point at "
-            "both and attribute one politician's coverage to the other."
+            f"\n{len(shared)} of them lose an alias entirely. The rest keep "
+            "their surname only as a guarded alias: it matches inside a piece "
+            "that also names them in full, and stays silent in one that does "
+            "not, because a bare surname on its own belongs to whoever in the "
+            "country happens to have it."
         )
 
     if not args.apply:
