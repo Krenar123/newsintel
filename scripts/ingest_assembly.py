@@ -26,6 +26,7 @@ import yaml
 from config import settings
 from src.clock import utc_now
 from src.ingestion.assembly_fetcher import AssemblyFetcher, matching_terms
+from src.ingestion.assembly_open_data import AssemblyOpenDataFetcher
 from src.logging_config import configure_logging
 from src.models.database import (
     Client,
@@ -64,6 +65,31 @@ def watchlist_terms(session) -> list[str]:
     return terms
 
 
+def _question_articles(country_config: dict, args) -> list:
+    """Parliamentary questions, as records we can stand behind.
+
+    The dataset is published whole rather than by date, so this takes the
+    file and lets deduplication by question id do the rest -- there is no
+    incremental endpoint to ask for only the new ones.
+    """
+    with AssemblyOpenDataFetcher.from_config(country_config) as portal:
+        questions = portal.fetch_questions()
+        dated = sum(1 for question in questions if question.sitting_date)
+        answered = sum(1 for question in questions if question.was_answered)
+        print(
+            f"\nParliamentary questions: {len(questions)} "
+            f"({dated} carry a sitting date, {answered} are marked answered)"
+        )
+        print(
+            "  The dataset's ShortAnswer field holds no answers, so no answer "
+            "text is stored. See src/ingestion/assembly_open_data.py."
+        )
+        for question in questions[:5]:
+            date = f"{question.sitting_date:%Y-%m-%d}" if question.sitting_date else "no date"
+            print(f"  {date}  {question.from_mp[:22]:<22} -> {question.addressee[:46]}")
+        return [portal.to_raw_article(question) for question in questions]
+
+
 def main() -> int:
     configure_logging(settings.log_level)
     if hasattr(sys.stdout, "reconfigure"):
@@ -89,6 +115,14 @@ def main() -> int:
         help="Skip downloading documents even for materials that matched.",
     )
     parser.add_argument("--country", default=settings.default_country)
+    parser.add_argument(
+        "--questions", action="store_true",
+        help="Also ingest parliamentary questions from the open data portal.",
+    )
+    parser.add_argument(
+        "--questions-only", action="store_true",
+        help="Skip the materials register and take only the questions.",
+    )
     args = parser.parse_args()
 
     config_path = settings.base_dir / "config" / "countries" / f"{COUNTRY_FILES.get(args.country, args.country)}.yaml"
@@ -112,9 +146,13 @@ def main() -> int:
         print(f"{'APPLY' if args.apply else 'DRY RUN'}: materials since {since}")
         print(f"Watchlist terms in play: {len(terms)}")
 
+        raw_articles = []
         with AssemblyFetcher.from_config(country_config, delay_seconds=args.delay) as fetcher:
-            materials = fetcher.fetch_materials(since=since, max_items=args.max_items)
-            print(f"Register returned {len(materials)} materials\n")
+            if args.questions_only:
+                materials = []
+            else:
+                materials = fetcher.fetch_materials(since=since, max_items=args.max_items)
+                print(f"Register returned {len(materials)} materials\n")
 
             matched_count = 0
             for material in materials:
@@ -146,24 +184,28 @@ def main() -> int:
 
             print(f"\n{matched_count} of {len(materials)} matched a watchlist term")
 
-            if not args.apply:
-                print("\nDry run. Nothing written. Re-run with --apply to store.")
-                return 0
-
-            pipeline = ProcessingPipeline(
-                session=session,
-                enable_ai=settings.enable_ai_summaries,
-                api_key=settings.anthropic_api_key,
-                model_path=settings.models_dir,
-                languages=["mk", "sq", "en"],
-            )
             raw_articles = [fetcher.to_raw_article(material) for material in materials]
-            stats = pipeline.ingest_articles(raw_articles)
-            session.commit()
-            print(
-                f"\nStored: {stats['new']} new, {stats['duplicate']} already held, "
-                f"{stats['error']} errors"
-            )
+
+        if args.questions or args.questions_only:
+            raw_articles.extend(_question_articles(country_config, args))
+
+        if not args.apply:
+            print("\nDry run. Nothing written. Re-run with --apply to store.")
+            return 0
+
+        pipeline = ProcessingPipeline(
+            session=session,
+            enable_ai=settings.enable_ai_summaries,
+            api_key=settings.anthropic_api_key,
+            model_path=settings.models_dir,
+            languages=["mk", "sq", "en"],
+        )
+        stats = pipeline.ingest_articles(raw_articles)
+        session.commit()
+        print(
+            f"\nStored: {stats['new']} new, {stats['duplicate']} already held, "
+            f"{stats['error']} errors"
+        )
         return 0
     finally:
         session.close()

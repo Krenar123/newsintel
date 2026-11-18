@@ -708,13 +708,71 @@ python scripts/ingest_assembly.py --since 2026-11-01 --max-items 50
 python scripts/ingest_assembly.py --apply
 ```
 
+### The open data portal, built 18 November 2026
+
+`src/ingestion/assembly_open_data.py`, plus `--questions` on the ingest script
+and `scripts/propose_mp_registry.py`.
+
+**915 parliamentary questions**, each with the MP who asked, the minister or
+institution it was put to, the status, and a sitting date for 626 of them.
+Ingested whole and deduplicated on the question id, because the dataset is
+published as a file rather than by date — there is no incremental endpoint.
+
+**120 sitting MPs** with party and constituency, offered as proposed entity
+registry entries. 112 of them are not in the registry today.
+
+#### The field that holds no answers
+
+The questions dataset has a `ShortAnswer` column. It contains no answers. Of
+the 796 questions marked answered, **784 hold a copy of the question text**
+and the other 12 hold the string "Одговор на пратеничко прашање", which is a
+document title. Not one is a reply.
+
+Storing it would have had this product attribute an MP's own question to the
+minister as that minister's answer — a fabricated quote, in the feature whose
+whole job is attribution. The field is never read. What we record instead is
+the status, which is reliable, plus a line saying the answer's text is not
+published in this dataset.
+
+#### Two silent failures the live run exposed
+
+Both looked like success.
+
+**An id in a URL fragment deduplicates to nothing.** `normalize_url` strips
+fragments before the duplicate check, so every question collapsed onto one
+URL. A first run of 915 reported "1 new, 914 already held". The id lives in a
+query parameter now.
+
+**The fuzzy title check discarded real records.** Parliament puts the same
+question to three different ministers — three distinct acts with three
+distinct ids. The pipeline's same-source fuzzy title heuristic treated two of
+them as repeats, and since it compares against a window of recent articles,
+*which* two changed between runs: run one stored 459, run two stored 161
+more, and it never settled. Fixed in `src/processing/pipeline.py`: a record
+carrying its source's own id has exact identity, so the heuristic is skipped
+for it. Feeds without ids — RSS, scraped pages — still get it, which is what
+it was written for. Both halves are pinned by tests.
+
+The question title was part of that: it used to be "Пратеничко прашање од
+{MP} до {addressee}", identical for every question one MP put to one
+minister. It is the question text now, which is also what a reader wants.
+
+#### On personal data
+
+The MP dataset also carries each member's date of birth and personal email.
+Neither bears on what a politician does in office, so neither is read. Name,
+party and constituency are the public facts about a public role.
+
 ### Still to do
 
-- Parliamentary questions and the MP registry from `opendata.sobranie.mk`.
-  The MP dataset should feed the entity registry that is kept by hand today.
-- Ask `sobranie@sobranie.mk` to put the open data licence in writing.
-- A scheduled run. It is a manual script for now, on purpose: it should be
-  watched for a few weeks before it runs unattended.
+- Decide whether to apply the MP registry proposal. The script only ever adds
+  people, never edits or removes a curated entry, and it is dry-run by
+  default — but 112 new entities is a judgement call, and the generated Latin
+  aliases cannot know that a name is also spelled another way in the press.
+- Ask `sobranie@sobranie.mk` to put the open data licence in writing. The
+  datasets declare none.
+- A scheduled run. Both are manual scripts on purpose: they should be watched
+  for a few weeks before they run unattended.
 
 
 ---
