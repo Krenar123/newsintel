@@ -16,7 +16,49 @@ import yaml
 
 
 ENTITY_TYPES = {"person", "organization", "location"}
+
+# The states a Macedonian newsroom writes about, in the form an institution
+# of theirs is named in: "Владата на Србија", "Собранието на Косово". An
+# unqualified "Владата" means this country's government; qualified, it means
+# whoever the sentence says. Measured over the legal corpus, 33 mentions of a
+# foreign government were being filed as the Macedonian one, and laws hardly
+# discuss the neighbours at all.
+#
+# Kept here rather than spelled out in the registry so the list has one
+# home. `foreign_institution_exclusions()` turns it into alias terms.
+FOREIGN_STATES = (
+    "Србија", "Косово", "Албанија", "Бугарија", "Грција", "Црна Гора",
+    "Турција", "Хрватска", "Словенија", "Босна и Херцеговина", "Романија",
+    "Унгарија", "Италија", "Германија", "Франција", "Русија", "Украина",
+    "Австрија", "Швајцарија", "Велика Британија", "Кина", "САД",
+)
+
+# The longer form that turns up beside the short one in formal writing.
+# "Владата на Република Србија" is idiomatic; "на Републиката Србија" is not.
+_FORMAL_PREFIX = "Република"
+
+
+def foreign_institution_exclusions() -> list[str]:
+    """Phrases that, immediately after an institution, hand it to another state.
+
+    Checked against what directly follows the alias, not against the sentence
+    around it. A sentence can name two governments at once -- "Договор меѓу
+    Владата на Република Македонија и Владата на Романија" -- and a
+    sentence-scoped rule throws away the Macedonian one along with the
+    Romanian. Measured over the legal corpus, which is thick with bilateral
+    treaties, that cost 323 correct matches to remove 33 wrong ones. What
+    directly follows the words is unambiguous.
+    """
+    terms = []
+    for state in FOREIGN_STATES:
+        terms.append(f"на {state}")
+        terms.append(f"на {_FORMAL_PREFIX} {state}")
+    return terms
 _WORD_RE = re.compile(r"[^\W_]+", re.UNICODE)
+
+# How much text after a match is read to see who the institution belongs to.
+# Long enough for "на Босна и Херцеговина" with room to spare.
+_FOLLOWING_WINDOW = 64
 
 def canonicalize(value: str) -> str:
     """Return a stable identity key while preserving non-Latin scripts."""
@@ -63,6 +105,7 @@ class AliasRule:
     requires_any: tuple[str, ...] = ()
     requires_any_in_document: tuple[str, ...] = ()
     excludes_any: tuple[str, ...] = ()
+    excludes_following: tuple[str, ...] = ()
     excludes_any_in_document: tuple[str, ...] = ()
     publishable: bool = True
     case_sensitive: bool = False
@@ -90,6 +133,15 @@ class AliasRule:
                 str(item) for item in data.get("excludes_any_in_document", []) if item
             ),
             excludes_any=tuple(str(item).casefold() for item in data.get("excludes_any", []) if item),
+            excludes_following=tuple(
+                canonicalize(item)
+                for item in [
+                    *data.get("excludes_following", []),
+                    *(foreign_institution_exclusions()
+                      if data.get("excludes_foreign_states") else []),
+                ]
+                if item
+            ),
             publishable=bool(data.get("publishable", True)),
             case_sensitive=bool(data.get("case_sensitive", _looks_like_acronym(value))),
         )
@@ -97,6 +149,16 @@ class AliasRule:
     @property
     def key(self) -> str:
         return _search_form(self.value)
+
+    def blocked_by_what_follows(self, following: str) -> bool:
+        """Whether the words right after the alias hand it to somebody else.
+
+        `following` is the canonicalized remainder of the text from the end
+        of the match. "Владата" followed by "на Романија" is Romania's
+        government; followed by "на Република Северна Македонија", or by
+        anything else at all, it is ours.
+        """
+        return any(following.startswith(term) for term in self.excludes_following)
 
     def allows(self, context: str, language: str, *, document: str = "") -> bool:
         """Decide whether this alias may fire on one span.
@@ -188,8 +250,14 @@ class EntityRegistry:
                 raise ValueError(f"Entity row {row_number} has no name")
             if entity_type not in ENTITY_TYPES:
                 raise ValueError(f"Entity {name!r} has invalid type {entity_type!r}")
-            aliases = [AliasRule.from_config(name)]
-            aliases.extend(AliasRule.from_config(raw) for raw in item.get("aliases", []) or [])
+            # An entity's own name is always an alias. It is added last so
+            # that an entry spelling the name out in the alias list -- the
+            # only way to give it a rule, since a name is a bare string --
+            # wins rather than being discarded as a duplicate. "Алтернатива"
+            # is a party and an ordinary noun, and needs to be case
+            # sensitive; before this it silently could not be.
+            aliases = [AliasRule.from_config(raw) for raw in item.get("aliases", []) or []]
+            aliases.append(AliasRule.from_config(name))
             unique: dict[str, AliasRule] = {}
             for alias in aliases:
                 unique.setdefault(alias.key, alias)
@@ -254,6 +322,10 @@ class EntityRegistry:
                         continue
                 start = word_matches[token_index].start()
                 end = word_matches[end_index - 1].end()
+                if alias.excludes_following and alias.blocked_by_what_follows(
+                    canonicalize(text[end:end + _FOLLOWING_WINDOW])
+                ):
+                    continue
                 context = self.context_for_span(text, start, end)
                 if alias.allows(context, language, document=document):
                     found_match = RegistryMatch(

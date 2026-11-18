@@ -1187,3 +1187,55 @@ match the mechanical transliteration — "Xhaferi" transliterates to "Dzaferi",
 so it was never examined, nor were "Mexhiti", "Filipce", "Sekerinska" and
 "Mickovski". Counting words rather than comparing them closed it, and brought
 four more aliases under the pin.
+
+## 18 November 2026 — institutions and places, audited the same way
+
+The surname audit was repeated over the 31 organizations and 27 locations.
+The question transferred; the answer did not, so neither did the rule.
+
+A person's bare surname is fixed by requiring their full name nearby, because
+that is how the mention got into the piece — full name first, surname after.
+An institution has no such habit. Macedonian press writes "Владата" from the
+first word to the last and never writes "Влада на Република Северна
+Македонија" at all, so the same guard would have deleted the government from
+its own coverage. What makes an institution ambiguous is not who else is
+called that. It is **which country's it is**, and the text says so in the
+words immediately after.
+
+**Four organization aliases were wrong.** Over the legal corpus:
+
+| alias | fired | what it actually was |
+|---|---|---|
+| Владата | 146 | a foreign government in a bilateral treaty |
+| Алтернатива | 6 | the ordinary noun, "alternative" |
+| Вреди | 5 | the verb "вреди", is worth |
+| МНР | 4 | "максимално ниво на резидуи" in pesticide law |
+
+- **Владата / Собранието** gained `excludes_foreign_states`. The first
+  attempt excluded at sentence scope and was measurably worse than the
+  disease: bilateral-treaty text names both governments in one sentence, so
+  it threw ours away along with theirs — 323 correct matches lost to remove
+  33 wrong ones. Reading the words *immediately following* the alias costs
+  nothing: 146 foreign governments refused, not one Macedonian match lost.
+  The list of states lives in code, not spelled out on each alias.
+- **ВРЕДИ** is a coalition brand written in caps, and all caps makes an alias
+  case-sensitive automatically. Spelled "Вреди" it was the verb. Rewriting it
+  the way the press writes it keeps the name and drops the verb; deleting the
+  alias would have cost the coalition its most common name.
+- **Алтернатива** became case-sensitive, which needed a fix underneath: an
+  entity's name is a bare string and can carry no rule, and writing it out in
+  the alias list to give it one was silently discarded as a duplicate. The
+  name is now added last, so an explicit entry overrules it.
+- **МНР** excludes pesticide vocabulary at document scope. At sentence scope
+  it still missed two, because the ambiguity is domain-wide rather than local
+  — a law about residue levels says so somewhere, not in every sentence.
+
+**Locations: nothing found.** No alias collides with a street name, a region
+or an ordinary word; "Македонија" never appears as anything but the country;
+the municipality matches are all genuinely those municipalities. The one
+thing worth knowing is that Bosnia is not in the registry, so "Владата на
+Босна и Херцеговина" now matches nothing at all rather than matching ours.
+
+Across all three types the registry now produces **no wrong attributions over
+the whole corpus**. 192 entities, 729 aliases, 221 guarded. Seven mutations
+applied, seven caught. 1052 tests, gate PASS, validator VALID.
