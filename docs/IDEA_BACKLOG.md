@@ -1026,6 +1026,82 @@ defamation matter, cannot have collection that opposing counsel can
 characterise as unauthorised access. The robots.txt reasoning already written
 down for the gazette applies here with more force, not less.
 
+### Asked again on 18 November 2026: is there a way round the paperwork
+
+Short answer: not through Facebook. But the thing actually wanted — knowing
+what the public is saying about a client — has a route with no gatekeeping
+at all, and it is not built yet.
+
+**Scraping with a logged-in account.** No. Not mainly for the legal reason:
+accounts used this way get banned, so the collection stops working at the
+worst time, and a monitoring product whose evidence trail vanishes when an
+account dies is not a product. The legal reason stands behind it.
+
+**Scraping logged out** is a better question than it looks. In
+*Meta v. Bright Data* (N.D. Cal., January 2024) Judge Chen held that Meta's
+terms do not reach logged-off scraping of public data, because the terms
+bind people who are logged in, and struck down the clause that tried to
+extend the ban past logout. Meta dropped the rest of the case the following
+month. But: it is one district court on a contract question, not appellate
+precedent and not a CFAA ruling; Meta can rewrite the terms; and in practice
+Facebook throws a login wall at logged-out sessions, so the yield is partial
+and unstable.
+
+The part that settles it for this project is its own rule. Facebook's
+robots.txt opens:
+
+> Collection of data on Facebook through automated means is prohibited
+> unless you have express written permission from Facebook
+
+This project already decided, while researching the gazette, that a
+robots.txt reservation is respected rather than argued with. That rule was
+not adopted because it is legally compulsory everywhere; it was adopted
+because this product cites its sources and may end up supporting a
+defamation claim. Scraping Facebook would mean keeping the rule where it
+costs nothing and dropping it where it costs something.
+
+**Buying the data from someone else.** Two different things sold under one
+name. Resellers who scrape and sell have the same problem one step removed —
+the data still came from automated collection Meta prohibits, and the
+invoice does not change that. Licensed enterprise listening platforms are
+real, Brandwatch being the one clearly described as licensed, but it is
+enterprise pricing, and no vendor in this search would confirm in writing
+that its Facebook coverage includes comments from Macedonian pages. That is
+the question to put to any of them before a demo: *do you return comment
+text, comment authors and replies for a Macedonian public Page, and under
+what licence.*
+
+**A caveat that may weaken even the client-owned route.** One vendor guide
+reports that without the Business Asset User Profile Access feature — itself
+App Review plus Business Verification — the author fields on comments come
+back empty for people who are not admins of the Page. If that is right, a
+Page owner's own comments arrive as text with no commenter attached, which
+is most of the value gone for an attack-attribution product. Verify this
+against Meta's own docs before counting on Route 1.
+
+### The route with nothing to apply for: YouTube
+
+Not in the repo. `src/ingestion/` has RSS, the generic scraper, the Assembly
+fetchers and the Facebook post fetcher, and nothing else.
+
+YouTube's Data API returns comments **and their replies** on any public video
+through `commentThreads.list`, with **an API key and nothing else** — no
+OAuth, no app review, no business verification, no legal entity, no privacy
+policy, no annual checkup. One quota unit per call, 100 comments per page,
+10,000 units a day free.
+
+Macedonian broadcast is concentrated in a handful of outlets — Sitel, Kanal 5,
+Telma, Alsat-M, TV21 — and they run YouTube channels. TV21's is the only one
+this search put a number on, around 64K subscribers on a third-party tracker.
+That is the thing to check first: pull the comment counts on a week of
+uploads from the main outlets and see whether the volume justifies the build.
+It is an afternoon's work and needs nobody's permission.
+
+Also unbuilt and worth a look for the same reason: Telegram channels, and
+whatever comment systems the portals run on their own sites, where the
+project's existing RSS and scraper work already applies and robots.txt can be
+honoured properly.
+
 ### If it gets built
 
 1. A comment model with the platform's own id as the identity key, the same
