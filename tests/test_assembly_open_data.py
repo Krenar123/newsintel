@@ -425,3 +425,77 @@ def test_the_fetcher_takes_its_settings_from_country_config():
         assert fetcher.questions_dataset == "questions"
     finally:
         fetcher.close()
+
+
+# ------------------------------------------- an alias that points at two people
+
+from src.ingestion.assembly_open_data import registry_proposals  # noqa: E402
+
+
+def _members(*names: str) -> list[MemberOfParliament]:
+    return [MemberOfParliament(f"id-{i}", name) for i, name in enumerate(names)]
+
+
+def test_a_unique_surname_is_offered_as_an_alias():
+    """The press writes the surname, so it is the alias worth having."""
+    proposals = registry_proposals(_members("Миле Лефков"), [])
+    assert proposals[0]["aliases"] == ["Лефков", "Mile Lefkov", "Lefkov"]
+
+
+def test_a_surname_shared_with_an_existing_entry_is_withheld():
+    """An ambiguous alias is worse than a missing one.
+
+    It does not fail; it silently files one politician's coverage under
+    another's name. The registry's validator rejects these outright, which
+    is how the first run of 112 MPs was caught.
+    """
+    existing = [{"name": "Оливер Спасовски", "type": "person", "aliases": ["Спасовски"]}]
+    proposals = registry_proposals(_members("Емил Спасовски"), existing)
+    assert proposals[0]["aliases"] == ["Emil Spasovski"]
+    assert "Спасовски" in proposals[0]["_dropped"]
+
+
+def test_two_incoming_members_sharing_a_surname_rule_each_other_out():
+    """Neither wins by being first in the file."""
+    proposals = registry_proposals(_members("Муса Џафери", "Мевмед Џафери"), [])
+    for proposal in proposals:
+        assert "Џафери" not in proposal["aliases"]
+        assert proposal["aliases"] == [f"{_latin(proposal['name'])}"]
+
+
+def _latin(name: str) -> str:
+    from src.ingestion.assembly_open_data import _title_case
+    from src.search.normalization import cyrillic_to_latin
+
+    return _title_case(cyrillic_to_latin(name))
+
+
+def test_the_ambiguity_check_folds_the_two_alphabets():
+    """`Милевски` and `Milevski` are one surname, not two.
+
+    The registry's own validator keys on a casefolded string, so it sees
+    them as different and does not object to giving one to each of two
+    people. The product searches across scripts, so that arrangement
+    resolves the same surname to a different politician depending on which
+    alphabet the query was typed in. This was live for one MP before it was
+    caught: the curated entry for Горан Милевски carries "Милевски" but not
+    the bare Latin form, so "Milevski" looked unclaimed.
+    """
+    existing = [{
+        "name": "Горан Милевски", "type": "person",
+        "aliases": ["Милевски", "Goran Milevski"],
+    }]
+    proposals = registry_proposals(_members("Пеце Милевски"), existing)
+    assert proposals[0]["aliases"] == ["Pece Milevski"]
+    assert set(proposals[0]["_dropped"]) == {"Милевски", "Milevski"}
+
+
+def test_somebody_already_in_the_registry_is_not_proposed_again():
+    existing = [{"name": "Христијан Мицкоски", "type": "person", "aliases": ["Мицкоски"]}]
+    assert registry_proposals(_members("Христијан Мицкоски"), existing) == []
+
+
+def test_somebody_held_only_as_an_alias_is_not_proposed_again():
+    """A person can be in the registry under another entry's alias list."""
+    existing = [{"name": "Talat Xhaferi", "type": "person", "aliases": ["Талат Џафери"]}]
+    assert registry_proposals(_members("Талат Џафери"), existing) == []

@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import yaml
 
 from config import settings
-from src.ingestion.assembly_open_data import AssemblyOpenDataFetcher
+from src.ingestion.assembly_open_data import AssemblyOpenDataFetcher, registry_proposals
 from src.logging_config import configure_logging
 
 REGISTRY_PATH = Path("config/entities/north_macedonia.yaml")
@@ -55,16 +55,6 @@ def main() -> int:
 
     registry = yaml.safe_load(args.registry.read_text(encoding="utf-8"))
     entities = registry.get("entities") or []
-    known = {
-        str(entry.get("name", "")).strip()
-        for entry in entities
-        if entry.get("name")
-    }
-    known_aliases = {
-        str(alias).strip()
-        for entry in entities
-        for alias in (entry.get("aliases") or [])
-    }
 
     with AssemblyOpenDataFetcher.from_config(country_config) as portal:
         members = portal.fetch_members()
@@ -72,29 +62,29 @@ def main() -> int:
     print(f"Sitting MPs: {len(members)}")
     print(f"Registry entities: {len(entities)}\n")
 
-    proposals = []
-    for member in members:
-        if not member.full_name:
-            continue
-        if member.full_name in known or member.full_name in known_aliases:
-            continue
-        proposals.append({
-            "name": member.full_name,
-            "type": "person",
-            "aliases": member.registry_aliases(),
-            # Not a registry field the matcher reads; it is here so a human
-            # reviewing the diff can see who they are being asked to add.
-            "_party": member.party,
-        })
+    proposals = registry_proposals(members, entities)
 
     if not proposals:
         print("Nothing to add. Every sitting MP is already in the registry.")
         return 0
 
+    shared = [p for p in proposals if p["_dropped"]]
     print(f"{len(proposals)} sitting MPs are not in the registry:\n")
     for proposal in proposals:
         print(f"  {proposal['name']}  ({proposal['_party'][:46]})")
-        print(f"    aliases: {', '.join(proposal['aliases'])}")
+        print(f"    aliases: {', '.join(proposal['aliases']) or '(full name only)'}")
+        if proposal["_dropped"]:
+            print(
+                f"    not offered, shared with someone else: "
+                f"{', '.join(proposal['_dropped'])}"
+            )
+
+    if shared:
+        print(
+            f"\n{len(shared)} of them share a surname with another person in "
+            "the registry, so the bare surname is left out: it would point at "
+            "both and attribute one politician's coverage to the other."
+        )
 
     if not args.apply:
         print("\nDry run. Nothing written. Re-run with --apply to append them.")
@@ -104,14 +94,48 @@ def main() -> int:
 
     for proposal in proposals:
         proposal.pop("_party", None)
-    registry["entities"] = entities + proposals
-    args.registry.write_text(
-        yaml.safe_dump(registry, allow_unicode=True, sort_keys=False, width=100),
-        encoding="utf-8",
-    )
-    print(f"\nAppended {len(proposals)} people to {args.registry}")
-    print("Now run: python scripts/validate_entity_registry.py")
+        proposal.pop("_dropped", None)
+
+    appended = _append_entries(args.registry, proposals, expected_before=len(entities))
+    print(f"\nAppended {appended} people to {args.registry}")
+    print("Existing entries were not rewritten. Now run:")
+    print("  python scripts/validate_entity_registry.py")
     return 0
+
+
+def _append_entries(path: Path, proposals: list[dict], expected_before: int) -> int:
+    """Add entries to the end of the registry without rewriting it.
+
+    Dumping the parsed registry back out would be lossless today -- the file
+    was generated that way and round-trips byte for byte. It will not stay
+    that way: the first person to hand-edit it, add a comment or reorder
+    something would have that work silently reformatted by the next run of
+    this script. Appending text leaves every existing byte alone, and the
+    diff then shows only the people being added.
+    """
+    original = path.read_text(encoding="utf-8")
+    if not original.endswith("\n"):
+        original += "\n"
+
+    block = yaml.safe_dump(
+        proposals, allow_unicode=True, sort_keys=False, width=100
+    )
+    path.write_text(original + block, encoding="utf-8")
+
+    # Re-read rather than trust the concatenation: a list appended to the
+    # wrong indentation level still parses, just into the wrong shape.
+    reloaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+    entities = reloaded.get("entities") or []
+    if len(entities) != expected_before + len(proposals):
+        path.write_text(original, encoding="utf-8")
+        raise SystemExit(
+            f"Appending produced {len(entities)} entities, expected "
+            f"{expected_before + len(proposals)}. The file has been restored."
+        )
+    if reloaded.get("country_code") != yaml.safe_load(original).get("country_code"):
+        path.write_text(original, encoding="utf-8")
+        raise SystemExit("Appending changed the country code. The file has been restored.")
+    return len(proposals)
 
 
 if __name__ == "__main__":

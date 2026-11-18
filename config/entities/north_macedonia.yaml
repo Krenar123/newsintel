@@ -453,3 +453,667 @@ entities:
   - Open Balkan
   - Ballkani i Hapur
   - Ballkanin e Hapur
+- name: Љупчо Николовски
+  type: person
+  aliases:
+  - Николовски
+  - Ljupcho Nikolovski
+  - Nikolovski
+- name: Весна Бендевска
+  type: person
+  aliases:
+  - Бендевска
+  - Vesna Bendevska
+  - Bendevska
+- name: Сања Лукаревска
+  type: person
+  aliases:
+  - Лукаревска
+  - Sanja Lukarevska
+  - Lukarevska
+- name: Беким Ќоку
+  type: person
+  aliases:
+  - Ќоку
+  - Bekim Kjoku
+  - Kjoku
+- name: Арбана Пашоли
+  type: person
+  aliases:
+  - Пашоли
+  - Arbana Pasholi
+  - Pasholi
+- name: Ваљбона Адили-Емини
+  type: person
+  aliases:
+  - Адили-Емини
+  - Valjbona Adili Emini
+  - Adili Emini
+- name: Александар Јамалов
+  type: person
+  aliases:
+  - Јамалов
+  - Aleksandar Jamalov
+  - Jamalov
+- name: Александра Николовска
+  type: person
+  aliases:
+  - Николовска
+  - Aleksandra Nikolovska
+  - Nikolovska
+- name: Ели Панова
+  type: person
+  aliases:
+  - Панова
+  - Eli Panova
+  - Panova
+- name: Садик Сулејмани
+  type: person
+  aliases:
+  - Сулејмани
+  - Sadik Sulejmani
+  - Sulejmani
+- name: Кире Божиновски
+  type: person
+  aliases:
+  - Божиновски
+  - Kire Bozhinovski
+  - Bozhinovski
+- name: Антонијо Милошоски
+  type: person
+  aliases:
+  - Милошоски
+  - Antonijo Miloshoski
+  - Miloshoski
+- name: Жан Дрвошанов
+  type: person
+  aliases:
+  - Дрвошанов
+  - Zhan Drvoshanov
+  - Drvoshanov
+- name: Никола Мицевски
+  type: person
+  aliases:
+  - Мицевски
+  - Nikola Micevski
+  - Micevski
+- name: Исмаил Јахоски
+  type: person
+  aliases:
+  - Јахоски
+  - Ismail Jahoski
+  - Jahoski
+- name: Амар Мециновиќ
+  type: person
+  aliases:
+  - Мециновиќ
+  - Amar Mecinovikj
+  - Mecinovikj
+- name: Весна Ѓорѓиева
+  type: person
+  aliases:
+  - Ѓорѓиева
+  - Vesna Gjorgjieva
+  - Gjorgjieva
+- name: Олга Лозановска
+  type: person
+  aliases:
+  - Лозановска
+  - Olga Lozanovska
+  - Lozanovska
+- name: Соња Мираковска
+  type: person
+  aliases:
+  - Мираковска
+  - Sonja Mirakovska
+  - Mirakovska
+- name: Славјанка Петровска
+  type: person
+  aliases:
+  - Петровска
+  - Slavjanka Petrovska
+  - Petrovska
+- name: Мимоза Муса
+  type: person
+  aliases:
+  - Муса
+  - Mimoza Musa
+  - Musa
+- name: Јован Јаулески
+  type: person
+  aliases:
+  - Јаулески
+  - Jovan Jauleski
+  - Jauleski
+- name: Миле Талевски
+  type: person
+  aliases:
+  - Талевски
+  - Mile Talevski
+  - Talevski
+- name: Никола Коњановски
+  type: person
+  aliases:
+  - Коњановски
+  - Nikola Konjanovski
+  - Konjanovski
+- name: Драган Ковачки
+  type: person
+  aliases:
+  - Ковачки
+  - Dragan Kovachki
+  - Kovachki
+- name: Рина Ајдари
+  type: person
+  aliases:
+  - Ајдари
+  - Rina Ajdari
+  - Ajdari
+- name: Марија Петрушевска
+  type: person
+  aliases:
+  - Петрушевска
+  - Marija Petrushevska
+  - Petrushevska
+- name: Ѓорѓија Сајкоски
+  type: person
+  aliases:
+  - Сајкоски
+  - Gjorgjija Sajkoski
+  - Sajkoski
+- name: Грација Бакраческа
+  type: person
+  aliases:
+  - Бакраческа
+  - Gracija Bakracheska
+  - Bakracheska
+- name: Жаклина Пешевска
+  type: person
+  aliases:
+  - Пешевска
+  - Zhaklina Peshevska
+  - Peshevska
+- name: Митко Трајчулески
+  type: person
+  aliases:
+  - Трајчулески
+  - Mitko Trajchuleski
+  - Trajchuleski
+- name: Бисерка Златеска
+  type: person
+  aliases:
+  - Златеска
+  - Biserka Zlateska
+  - Zlateska
+- name: Сали Мурати
+  type: person
+  aliases:
+  - Мурати
+  - Sali Murati
+  - Murati
+- name: Емил Спасовски
+  type: person
+  aliases:
+  - Emil Spasovski
+- name: Илире Даути
+  type: person
+  aliases:
+  - Даути
+  - Ilire Dauti
+  - Dauti
+- name: Катерина Димитровска
+  type: person
+  aliases:
+  - Димитровска
+  - Katerina Dimitrovska
+  - Dimitrovska
+- name: Даниела Николова
+  type: person
+  aliases:
+  - Николова
+  - Daniela Nikolova
+  - Nikolova
+- name: Рашела Мизрахи
+  type: person
+  aliases:
+  - Мизрахи
+  - Rashela Mizrahi
+  - Mizrahi
+- name: Игор Здравковски
+  type: person
+  aliases:
+  - Здравковски
+  - Igor Zdravkovski
+  - Zdravkovski
+- name: Зоран Коцевски
+  type: person
+  aliases:
+  - Коцевски
+  - Zoran Kocevski
+  - Kocevski
+- name: Драган Недељковиќ
+  type: person
+  aliases:
+  - Недељковиќ
+  - Dragan Nedeljkovikj
+  - Nedeljkovikj
+- name: Ангелинка Петкова
+  type: person
+  aliases:
+  - Петкова
+  - Angelinka Petkova
+  - Petkova
+- name: Моника Трајанова
+  type: person
+  aliases:
+  - Трајанова
+  - Monika Trajanova
+  - Trajanova
+- name: Фериде Хаџиу
+  type: person
+  aliases:
+  - Хаџиу
+  - Feride Hadziu
+  - Hadziu
+- name: Лидија Петкоска
+  type: person
+  aliases:
+  - Петкоска
+  - Lidija Petkoska
+  - Petkoska
+- name: Миле Цеков
+  type: person
+  aliases:
+  - Цеков
+  - Mile Cekov
+  - Cekov
+- name: Мартин Стојановски
+  type: person
+  aliases:
+  - Стојановски
+  - Martin Stojanovski
+  - Stojanovski
+- name: Велика Стојкова Серафимовска
+  type: person
+  aliases:
+  - Серафимовска
+  - Velika Stojkova Serafimovska
+  - Serafimovska
+- name: Благој Бочварски
+  type: person
+  aliases:
+  - Бочварски
+  - Blagoj Bochvarski
+  - Bochvarski
+- name: Сашо Донев
+  type: person
+  aliases:
+  - Донев
+  - Sasho Donev
+  - Donev
+- name: Каролина Насковска
+  type: person
+  aliases:
+  - Насковска
+  - Karolina Naskovska
+  - Naskovska
+- name: Фатмир Битиќи
+  type: person
+  aliases:
+  - Битиќи
+  - Fatmir Bitikji
+  - Bitikji
+- name: Муса Џафери
+  type: person
+  aliases:
+  - Musa Dzaferi
+- name: Зеќирја Таири
+  type: person
+  aliases:
+  - Таири
+  - Zekjirja Tairi
+  - Tairi
+- name: Павле Арсоски
+  type: person
+  aliases:
+  - Арсоски
+  - Pavle Arsoski
+  - Arsoski
+- name: Реџеп Исмаил
+  type: person
+  aliases:
+  - Исмаил
+  - Redzep Ismail
+  - Ismail
+- name: Аднан Азизи
+  type: person
+  aliases:
+  - Азизи
+  - Adnan Azizi
+  - Azizi
+- name: Бојан Стојаноски
+  type: person
+  aliases:
+  - Стојаноски
+  - Bojan Stojanoski
+  - Stojanoski
+- name: Садула Дураки
+  type: person
+  aliases:
+  - Дураки
+  - Sadula Duraki
+  - Duraki
+- name: Петар Марков
+  type: person
+  aliases:
+  - Марков
+  - Petar Markov
+  - Markov
+- name: Пеце Милевски
+  type: person
+  aliases:
+  - Pece Milevski
+- name: Горан Мисовски
+  type: person
+  aliases:
+  - Мисовски
+  - Goran Misovski
+  - Misovski
+- name: Бисера Костадиновска Стојчевска
+  type: person
+  aliases:
+  - Стојчевска
+  - Bisera Kostadinovska Stojchevska
+  - Stojchevska
+- name: Валентина Марчевска
+  type: person
+  aliases:
+  - Марчевска
+  - Valentina Marchevska
+  - Marchevska
+- name: Ријад Шаќири
+  type: person
+  aliases:
+  - Шаќири
+  - Rijad Shakjiri
+  - Shakjiri
+- name: Јулија Тушевска
+  type: person
+  aliases:
+  - Тушевска
+  - Julija Tushevska
+  - Tushevska
+- name: Јованка Тренчевска
+  type: person
+  aliases:
+  - Тренчевска
+  - Jovanka Trenchevska
+  - Trenchevska
+- name: Мито Андонов
+  type: person
+  aliases:
+  - Андонов
+  - Mito Andonov
+  - Andonov
+- name: Драгана Бојковска
+  type: person
+  aliases:
+  - Бојковска
+  - Dragana Bojkovska
+  - Bojkovska
+- name: Тони Јаревски
+  type: person
+  aliases:
+  - Јаревски
+  - Toni Jarevski
+  - Jarevski
+- name: Дафина Стојаноска
+  type: person
+  aliases:
+  - Стојаноска
+  - Dafina Stojanoska
+  - Stojanoska
+- name: Драгана Арсова
+  type: person
+  aliases:
+  - Арсова
+  - Dragana Arsova
+  - Arsova
+- name: Бејџан Иљас
+  type: person
+  aliases:
+  - Иљас
+  - Bejdzan Iljas
+  - Iljas
+- name: Мендух Таќи
+  type: person
+  aliases:
+  - Таќи
+  - Menduh Takji
+  - Takji
+- name: Иванка Василевска
+  type: person
+  aliases:
+  - Василевска
+  - Ivanka Vasilevska
+  - Vasilevska
+- name: Биљана Кузманоска
+  type: person
+  aliases:
+  - Кузманоска
+  - Biljana Kuzmanoska
+  - Kuzmanoska
+- name: Бране Петрушевски
+  type: person
+  aliases:
+  - Петрушевски
+  - Brane Petrushevski
+  - Petrushevski
+- name: Борче Цветков
+  type: person
+  aliases:
+  - Цветков
+  - Borche Cvetkov
+  - Cvetkov
+- name: Халил Снопче
+  type: person
+  aliases:
+  - Снопче
+  - Halil Snopche
+  - Snopche
+- name: Силвана Ангелевска
+  type: person
+  aliases:
+  - Ангелевска
+  - Silvana Angelevska
+  - Angelevska
+- name: Елми Азири
+  type: person
+  aliases:
+  - Азири
+  - Elmi Aziri
+  - Aziri
+- name: Љупчо Пренџов
+  type: person
+  aliases:
+  - Пренџов
+  - Ljupcho Prendzov
+  - Prendzov
+- name: Мевмед Џафери
+  type: person
+  aliases:
+  - Mevmed Dzaferi
+- name: Зиадин Села
+  type: person
+  aliases:
+  - Села
+  - Ziadin Sela
+  - Sela
+- name: Скендер Реџепи
+  type: person
+  aliases:
+  - Реџепи
+  - Skender Redzepi
+  - Redzepi
+- name: Емилија Ангелова
+  type: person
+  aliases:
+  - Ангелова
+  - Emilija Angelova
+  - Angelova
+- name: Јован Митрески
+  type: person
+  aliases:
+  - Митрески
+  - Jovan Mitreski
+  - Mitreski
+- name: Сашко Јанчев
+  type: person
+  aliases:
+  - Јанчев
+  - Sashko Janchev
+  - Janchev
+- name: Јована Мојсоска
+  type: person
+  aliases:
+  - Мојсоска
+  - Jovana Mojsoska
+  - Mojsoska
+- name: Даниела Белимова
+  type: person
+  aliases:
+  - Белимова
+  - Daniela Belimova
+  - Belimova
+- name: Александар Велјановски
+  type: person
+  aliases:
+  - Велјановски
+  - Aleksandar Veljanovski
+  - Veljanovski
+- name: Блерим Беџети
+  type: person
+  aliases:
+  - Беџети
+  - Blerim Bedzeti
+  - Bedzeti
+- name: Зоранчо Јованчев
+  type: person
+  aliases:
+  - Јованчев
+  - Zorancho Jovanchev
+  - Jovanchev
+- name: Имрлије Салиу-Фетаи
+  type: person
+  aliases:
+  - Салиу-Фетаи
+  - Imrlije Saliu Fetai
+  - Saliu Fetai
+- name: Дијана Тоска
+  type: person
+  aliases:
+  - Тоска
+  - Dijana Toska
+  - Toska
+- name: Сергеј Попов
+  type: person
+  aliases:
+  - Попов
+  - Sergej Popov
+  - Popov
+- name: Калтрина Беќири
+  type: person
+  aliases:
+  - Беќири
+  - Kaltrina Bekjiri
+  - Bekjiri
+- name: Даниела Христова
+  type: person
+  aliases:
+  - Христова
+  - Daniela Hristova
+  - Hristova
+- name: Душко Иванов
+  type: person
+  aliases:
+  - Иванов
+  - Dushko Ivanov
+  - Ivanov
+- name: Саранда Имери-Стафаи
+  type: person
+  aliases:
+  - Имери-Стафаи
+  - Saranda Imeri Stafai
+  - Imeri Stafai
+- name: Мерита Колчи Коџаџику
+  type: person
+  aliases:
+  - Коџаџику
+  - Merita Kolchi Kodzadziku
+  - Kodzadziku
+- name: Илир Демири
+  type: person
+  aliases:
+  - Демири
+  - Ilir Demiri
+  - Demiri
+- name: Петар Ристески
+  type: person
+  aliases:
+  - Ристески
+  - Petar Risteski
+  - Risteski
+- name: Борислав Крмов
+  type: person
+  aliases:
+  - Крмов
+  - Borislav Krmov
+  - Krmov
+- name: Даниел Стојчевски
+  type: person
+  aliases:
+  - Стојчевски
+  - Daniel Stojchevski
+  - Stojchevski
+- name: Бобан Карапејовски
+  type: person
+  aliases:
+  - Карапејовски
+  - Boban Karapejovski
+  - Karapejovski
+- name: Малиша Станковиќ
+  type: person
+  aliases:
+  - Станковиќ
+  - Malisha Stankovikj
+  - Stankovikj
+- name: Благица Ласовска
+  type: person
+  aliases:
+  - Ласовска
+  - Blagica Lasovska
+  - Lasovska
+- name: Златко Пенков
+  type: person
+  aliases:
+  - Пенков
+  - Zlatko Penkov
+  - Penkov
+- name: Дијана Илиевска
+  type: person
+  aliases:
+  - Илиевска
+  - Dijana Ilievska
+  - Ilievska
+- name: Илир Хасани
+  type: person
+  aliases:
+  - Хасани
+  - Ilir Hasani
+  - Hasani
+- name: Миле Лефков
+  type: person
+  aliases:
+  - Лефков
+  - Mile Lefkov
+  - Lefkov

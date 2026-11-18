@@ -765,10 +765,12 @@ party and constituency are the public facts about a public role.
 
 ### Still to do
 
-- Decide whether to apply the MP registry proposal. The script only ever adds
-  people, never edits or removes a curated entry, and it is dry-run by
-  default — but 112 new entities is a judgement call, and the generated Latin
-  aliases cannot know that a name is also spelled another way in the press.
+- ~~Decide whether to apply the MP registry proposal.~~ Applied on 18
+  November 2026: 80 entities became 192, 291 aliases became 731, and the
+  curated 455 lines are byte-identical. Four MPs are held without a bare
+  surname because they share one with somebody already in the registry. The
+  generated Latin aliases still cannot know that a name is also spelled
+  another way in the press, so press variants remain a hand-curation job.
 - Ask `sobranie@sobranie.mk` to put the open data licence in writing. The
   datasets declare none.
 - A scheduled run. Both are manual scripts on purpose: they should be watched
