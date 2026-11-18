@@ -939,6 +939,107 @@ Still open: a politician actually named Besa would defeat both guards, and
 "Алтернатива" or "Левица" opening a sentence is still ambiguous. Both want a
 news corpus, which is the thing this project does not yet hold.
 
+## 5. Facebook: Posts, Comments And Replies
+
+Researched 18 November 2026. Not started. The short version: **comments on
+your client's own Page are fully available and worth building; comments on
+somebody else's portal are not what they look like.**
+
+### What is already here
+
+`src/ingestion/facebook_fetcher.py`, 218 lines, is wired into `scripts/ingest.py`
+and has an admin screen (`frontend/src/adminFacebook.tsx`) and a table
+(`facebook_page_monitors`). It reads **Page posts only** — no comments
+anywhere in it — one page of results with no pagination and no `since`, so a
+run re-reads the same recent posts rather than catching up. It has no tests.
+`FACEBOOK_ACCESS_TOKEN` is blank and is listed in `docs/OWNER_ACTIONS.md`, so
+nothing has ever run against the live API.
+
+There is also **no comment storage**. A comment is not a `RawArticle` — it
+has a parent, an author who is a member of the public, and no URL of its own
+— so this needs its own model whatever route is taken.
+
+### Route 1 — Pages the client owns or manages. Recommended.
+
+The client authorises the app once through Facebook Login. That grants
+`pages_show_list`, `pages_read_engagement` and `pages_read_user_content`,
+which return posts, comments, **comment IDs**, and therefore replies, since a
+reply is fetched from `/{comment-id}/comments`.
+
+This is the honest fit for what this product does. The question it answers —
+*who is attacking my client, and what did they say* — is mostly asked of the
+client's own page, and the client can grant that access because it is theirs
+to grant. No scraping, no grey area, and the client can revoke it.
+
+Cost: a Meta app, Business Verification (a registered legal entity and
+documents, so an owner action), and App Review for Advanced Access if the app
+is to work for more than its own test users.
+
+### Route 2 — Other people's public Pages. Crippled, and worth knowing why.
+
+Reading a portal's Page that you do not manage needs **Page Public Content
+Access**, which goes through App Review plus Business Verification. Approval
+is discretionary and the stated purpose has to be analysing or displaying
+public posts and engagement.
+
+The part that matters and is easy to miss: **apps using PPCA do not receive
+the `id` field on comments.** Meta applied that to all API versions on
+7 September 2021, and getting comment IDs requires the MODERATE task on the
+Page being queried — which means being its admin, which is Route 1.
+
+Without comment IDs:
+
+- **no replies.** A reply thread is read from the comment's own ID. There is
+  no ID, so there is no thread.
+- **no stable deduplication.** Every run re-reads the same comments as new
+  text with nothing to match them on. This project has already been bitten by
+  exactly that with parliamentary questions, where a missing stable id made
+  runs store 459 records, then 161 more, and never settle.
+- **no link to a comment.** Nothing to cite, and citing the source is this
+  product's whole posture.
+
+So Route 2 yields portal posts, plus comment text with no structure. Posts
+are genuinely useful; the comments are much less than they sound.
+
+### Route 3 — Meta Content Library. Does not apply.
+
+Research access, reviewed by an independent body, for academic and non-profit
+researchers. The published eligibility excludes commercial enterprises. This
+is a commercial product, so it does not qualify, and applying as something it
+is not would be the wrong kind of shortcut.
+
+### Route 4 — DSA Article 40. Does not apply, twice over.
+
+Vetted researcher access under Delegated Regulation (EU) 2025/2050, in force
+29 October 2025. Applications go to a national Digital Services Coordinator
+and must show **independence from commercial interests**. Same disqualifier
+as Route 3, and North Macedonia is not an EU member state, so there is no
+coordinator to apply to. Worth tracking only if a university partner ever
+wants to do the research half of this.
+
+### Route 5 — Scraping, or a third-party scraping API. No.
+
+It breaks Meta's terms whoever runs it, including when a paid service runs it
+on your behalf. It also contradicts the product: a monitoring tool whose
+output is meant to be citable, and which may end up as evidence in a
+defamation matter, cannot have collection that opposing counsel can
+characterise as unauthorised access. The robots.txt reasoning already written
+down for the gazette applies here with more force, not less.
+
+### If it gets built
+
+1. A comment model with the platform's own id as the identity key, the same
+   `platform` + `external_id` contract the Assembly ingester uses.
+2. Route 1 only, behind a per-client authorisation the client can revoke.
+3. Comments feed the existing attack path (`client_incidents`,
+   `attack_reviews`), which is where they are actually wanted.
+4. Fix the existing post fetcher while in there: pagination and a `since`
+   window, and tests, which it has none of.
+
+Owner actions either way: a Meta developer app, Business Verification with a
+registered entity, and the access token. None of these are the assistant's to
+do.
+
 ## Not In This File
 
 Work already identified and owner-gated lives in `docs/OWNER_ACTIONS.md`:
