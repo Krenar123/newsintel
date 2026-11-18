@@ -399,6 +399,18 @@ class ProcessingPipeline:
             )
             if existing:
                 return existing
+            # A record that carries its source's own id has exact identity,
+            # so the fuzzy title heuristic below can only produce false
+            # positives on it. It did: parliament puts the same question to
+            # three different ministers -- three distinct parliamentary acts
+            # with three distinct ids -- and the heuristic threw two of them
+            # away. Worse, it compares against a window of recent articles,
+            # so which ones it threw away changed between runs and a second
+            # run of the same data kept storing a few more.
+            #
+            # Feeds without an id (RSS, scraped pages) are untouched by this
+            # and still get the heuristic, which is what it was written for.
+            return None
 
         source = (
             self.session.query(Source)

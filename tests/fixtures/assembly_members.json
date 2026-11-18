@@ -1,0 +1,62 @@
+[
+  {
+    "UserId": "61180a64-9e4f-4758-a507-002678b0d1f2",
+    "FullName": "Љупчо Николовски",
+    "PoliticalPartyTitle": "Социјалдемократски сојуз на Македонија",
+    "Constituency": "3",
+    "DateOfBirth": "20.08.1983",
+    "Gender": "Машки",
+    "Email": "L.Nikolovski@sobranie.mk",
+    "Structure": "2024 - 2028"
+  },
+  {
+    "UserId": "73a1ff48-92d0-43a7-8983-00f2e42015b1",
+    "FullName": "Весна Бендевска",
+    "PoliticalPartyTitle": "Движење ЗНАМ",
+    "Constituency": "5",
+    "DateOfBirth": "12.01.1963",
+    "Gender": "Женски",
+    "Email": "v.bendevska@sobranie.mk",
+    "Structure": "2024 - 2028"
+  },
+  {
+    "UserId": "c631da70-88de-459f-b178-011a436c55a0",
+    "FullName": "Сања Лукаревска",
+    "PoliticalPartyTitle": "Социјалдемократски сојуз на Македонија",
+    "Constituency": "3",
+    "DateOfBirth": "10.07.1982",
+    "Gender": "Женски",
+    "Email": "S.Lukarevska@sobranie.mk",
+    "Structure": "2024 - 2028"
+  },
+  {
+    "UserId": "a36bcb3c-9e41-4f19-931a-01db0d31a877",
+    "FullName": "Беким Ќоку",
+    "PoliticalPartyTitle": "Движење БЕСА",
+    "Constituency": "6",
+    "DateOfBirth": "15.02.1972",
+    "Gender": "",
+    "Email": "b.qoku@sobranie.mk",
+    "Structure": "2024 - 2028"
+  },
+  {
+    "UserId": "b4fe592a-b83e-492b-b791-08876efd46da",
+    "FullName": "Арбана Пашоли",
+    "PoliticalPartyTitle": "Демократска унија за интеграција",
+    "Constituency": "5",
+    "DateOfBirth": "18.04.1981",
+    "Gender": "Женски",
+    "Email": "A.Pasholi@sobranie.mk",
+    "Structure": "2024 - 2028"
+  },
+  {
+    "UserId": "14501065-8c0d-417f-b84a-08f2bc0cf935",
+    "FullName": "Ваљбона Адили-Емини",
+    "PoliticalPartyTitle": "Движење БЕСА",
+    "Constituency": "5",
+    "DateOfBirth": "25.12.1977",
+    "Gender": "Женски",
+    "Email": "V.Adili-Emini@sobranie.mk",
+    "Structure": "2024 - 2028"
+  }
+]

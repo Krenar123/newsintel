@@ -1013,3 +1013,53 @@ Not done, on purpose: parliamentary questions and the MP registry from
 registry), the open data licence in writing from `sobranie@sobranie.mk`, and
 a schedule — it stays a manual script until it has been watched for a few
 weeks.
+
+## Parliamentary questions and the MP registry (18 November 2026)
+
+`src/ingestion/assembly_open_data.py`, `--questions` on
+`scripts/ingest_assembly.py`, `scripts/propose_mp_registry.py`, an
+`assembly.open_data` config block, and `tests/test_assembly_open_data.py`
+(22 tests on recorded fixtures, no network).
+
+915 parliamentary questions with the MP who asked and the minister it was put
+to; 120 sitting MPs with party and constituency, offered as proposed entity
+registry entries. The registry itself is untouched — 112 of the 120 are
+missing from it, and adding them is a judgement call, so the script is
+dry-run by default and only ever adds, never edits or removes a curated entry.
+
+**`ShortAnswer` contains no answers.** Of 796 questions marked answered, 784
+hold a copy of the question text and the other 12 hold "Одговор на пратеничко
+прашање", a document title. Storing it would attribute an MP's own question to
+the minister as their reply. The field is never read; the status is recorded
+instead, with a line saying the answer text is not published here.
+
+**Two silent failures the live run exposed**, both of which looked like
+success:
+
+- An id carried in a URL fragment deduplicates to nothing. `normalize_url`
+  strips fragments, so all 915 questions collapsed onto one URL and the first
+  run reported "1 new, 914 already held". The id is a query parameter now.
+- The pipeline's same-source fuzzy title check discarded real records.
+  Parliament puts one question to three ministers — three distinct acts with
+  three distinct ids — and the heuristic threw two away. Because it compares
+  against a window of recent articles, which two changed between runs: 459
+  stored, then 161 more, never settling. **Changed in
+  `src/processing/pipeline.py`:** a record carrying its source's own id has
+  exact identity, so the heuristic is skipped for it. Id-less feeds (RSS,
+  scraped pages) still get it. Both halves are pinned by tests.
+
+Related: the question title was "Пратеничко прашање од {MP} до {addressee}",
+identical for every question one MP put to one minister, which is what the
+fuzzy check kept colliding on. It is the question text now — also what a
+reader actually wants to see in a list.
+
+Personal data: the MP dataset carries date of birth and personal email.
+Neither is read. Name, party and constituency are the public facts about a
+public role.
+
+Robots: the portal disallows `/api/` with a ten-second crawl delay, so
+dataset discovery reads the dataset's own HTML page for the download link.
+A test fails if any code path builds a `/api/` URL.
+
+Verified live into a throwaway database: 914 questions stored on the first
+run, 0 new on the second and third.

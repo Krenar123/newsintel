@@ -1019,6 +1019,23 @@ assembly:
   delay_seconds: 1.5
   lookback_days: 7
 
+  # The Assembly's CKAN open data portal. Sitting MPs, and parliamentary
+  # questions with the MP who asked and the minister it was put to.
+  #
+  # Its robots.txt disallows /api/ and asks for ten seconds between
+  # requests, so the fetcher reads each dataset's own page for the
+  # download link instead of calling the API. Do not lower the delay.
+  #
+  # The questions dataset has a ShortAnswer field that contains no
+  # answers -- 784 of 796 repeat the question and the rest hold a
+  # document title. It is never read. See src/ingestion/assembly_open_data.py.
+  open_data:
+    enabled: true
+    url: "https://opendata.sobranie.mk"
+    members_dataset: "pratenici-2024-2028"
+    questions_dataset: "pratenicki-prasanja-2024-2028"
+    crawl_delay_seconds: 10
+
 # Categories to track
 categories:
   - politics
