@@ -90,13 +90,17 @@ entities:
 - name: Собрание на Република Северна Македонија
   type: organization
   aliases:
-  - Собранието
-  - Собрание
+  - value: Собранието
+    excludes_foreign_states: true
+  - value: Собрание
+    excludes_foreign_states: true
 - name: Влада на Република Северна Македонија
   type: organization
   aliases:
-  - Владата
-  - Влада
+  - value: Владата
+    excludes_foreign_states: true
+  - value: Влада
+    excludes_foreign_states: true
 - name: МВР
   type: organization
   aliases:
@@ -104,6 +108,8 @@ entities:
 - name: МНР
   type: organization
   aliases:
+  - value: МНР
+    excludes_any_in_document: [резидуи, фитофармацевтск, пестицид, максимално ниво]
   - Министерство за надворешни работи
 - name: Северна Македонија
   type: location
@@ -283,10 +289,10 @@ entities:
 - name: ВЛЕН
   type: organization
   aliases:
-  - Вреди
+  - ВРЕДИ
   - Коалиција ВЛЕН
   - VLEN
-  - Vredi
+  - VREDI
   - Koalicioni VLEN
 - name: Никола Груевски
   type: person
@@ -319,7 +325,10 @@ entities:
 - name: Алтернатива
   type: organization
   aliases:
-  - Alternativa
+  - value: Алтернатива
+    case_sensitive: true
+  - value: Alternativa
+    case_sensitive: true
 - name: Движење Беса
   type: organization
   aliases:

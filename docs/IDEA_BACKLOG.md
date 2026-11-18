@@ -872,6 +872,36 @@ transliterates to "Dzaferi", so it was never examined at all -- nor were
 than comparing them closed it.
 
 
+### Institutions and places, audited 18 November 2026
+
+Organizations and locations were put through the same corpus test as the
+surnames. Locations came back clean. Four organization aliases did not:
+"Владата" was taking 146 foreign governments out of bilateral treaties,
+"Алтернатива" and "Вреди" were ordinary words, and "МНР" is also the
+agricultural term for a maximum residue level.
+
+The person rule did not transfer. Requiring the full name nearby works for a
+surname because that is how the second mention got there; the press never
+writes "Влада на Република Северна Македонија" at all, so the same guard
+would have deleted the government from its own coverage. An institution is
+ambiguous about *which country's* it is, and the text says so immediately
+after the name -- so that is what gets read.
+
+Still open, and deliberately not guessed at:
+
+- **Левица, Беса, ДОМ, ГРОМ, ЗНАМ** are party names that are also ordinary
+  words -- "the left", the Albanian "besa", "home", "thunder", "I know".
+  None of them matched anything in the legal corpus, because laws do not
+  discuss parties, so there is no measurement to act on. The acronyms are
+  already case-sensitive, which covers lowercase prose but not an all-caps
+  headline. A news corpus would settle it in an afternoon.
+- **Bosnia and Herzegovina is not in the registry**, so "Владата на Босна и
+  Херцеговина" now matches nothing rather than matching ours. Silence is the
+  right failure, but the country is worth adding.
+- **"Алтернатива" at the start of a sentence** is still ambiguous: the party
+  and the noun are both capitalised there. Case sensitivity removed the six
+  measured hits, all mid-sentence.
+
 ## Not In This File
 
 Work already identified and owner-gated lives in `docs/OWNER_ACTIONS.md`:

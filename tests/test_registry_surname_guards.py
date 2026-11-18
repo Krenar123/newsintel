@@ -147,8 +147,16 @@ def test_no_new_bare_surname_enters_the_registry(entities):
 
 
 def test_every_guarded_alias_requires_the_person_it_belongs_to(entities):
-    """A guard that names somebody else can never fire for the right reason."""
+    """A guard that names somebody else can never fire for the right reason.
+
+    Scoped to people. An institution's aliases carry rules of a different
+    shape -- an unqualified "Владата" is this country's government and says
+    so by excluding the others, not by requiring a fuller name of itself,
+    because the press never writes the fuller name.
+    """
     for entity in entities:
+        if entity["type"] != "person":
+            continue
         for alias in entity.get("aliases") or []:
             if not isinstance(alias, dict):
                 continue
@@ -163,9 +171,11 @@ def test_every_guarded_alias_requires_the_person_it_belongs_to(entities):
 def test_a_guard_is_only_ever_put_on_a_partial_name(entities):
     """A full name needs no guard, and guarding one would be a silent loss."""
     for entity in entities:
+        if entity["type"] != "person":
+            continue
         partial = {id(alias) for alias in _partial_aliases(entity)}
         for alias in entity.get("aliases") or []:
-            if isinstance(alias, dict):
+            if isinstance(alias, dict) and alias.get("requires_any_in_document"):
                 assert id(alias) in partial, (
                     f"{entity['name']}: {alias['value']!r} is a whole name, "
                     "guarding it only loses matches"
@@ -220,6 +230,8 @@ def test_a_guarded_surname_does_not_fire_on_a_namesake_in_the_real_registry():
 def test_an_exclusion_names_somebody_other_than_its_owner(entities):
     """Excluding your own name switches the alias off permanently."""
     for entity in entities:
+        if entity["type"] != "person":
+            continue
         for alias in entity.get("aliases") or []:
             if not isinstance(alias, dict):
                 continue
@@ -237,6 +249,8 @@ def test_every_excluded_namesake_is_a_person_the_registry_holds(entities):
     """
     known = {canonicalize(entity["name"]) for entity in entities}
     for entity in entities:
+        if entity["type"] != "person":
+            continue
         for alias in entity.get("aliases") or []:
             if not isinstance(alias, dict):
                 continue
