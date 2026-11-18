@@ -42,6 +42,7 @@ def main() -> int:
                 alias.requires_any
                 or alias.requires_any_in_document
                 or alias.excludes_any
+                or alias.excludes_any_in_document
             )
             for alias in aliases
         ),

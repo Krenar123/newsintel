@@ -48,9 +48,13 @@ entities:
 - name: Оливер Спасовски
   type: person
   aliases:
-  - Спасовски
+  - value: Спасовски
+    requires_any_in_document: [Оливер Спасовски, Oliver Spasovski]
+    excludes_any_in_document: [Емил Спасовски, Emil Spasovski]
   - Oliver Spasovski
-  - Spasovski
+  - value: Spasovski
+    requires_any_in_document: [Оливер Спасовски, Oliver Spasovski]
+    excludes_any_in_document: [Емил Спасовски, Emil Spasovski]
 - name: ВМРО-ДПМНЕ
   type: organization
   aliases:
@@ -266,12 +270,15 @@ entities:
 - name: Љупчо Димовски
   type: person
   aliases:
-  - Димовски
+  - value: Димовски
+    requires_any_in_document: [Љупчо Димовски, Ljupcho Dimovski]
   - Ljupcho Dimovski
 - name: Горан Милевски
   type: person
   aliases:
-  - Милевски
+  - value: Милевски
+    requires_any_in_document: [Горан Милевски, Goran Milevski]
+    excludes_any_in_document: [Пеце Милевски, Pece Milevski]
   - Goran Milevski
 - name: ВЛЕН
   type: organization
@@ -290,9 +297,13 @@ entities:
 - name: Талат Џафери
   type: person
   aliases:
-  - Џафери
+  - value: Џафери
+    requires_any_in_document: [Талат Џафери, Talat Xhaferi]
+    excludes_any_in_document: [Муса Џафери, Musa Dzaferi, Мевмед Џафери, Mevmed Dzaferi]
   - Talat Xhaferi
-  - Xhaferi
+  - value: Xhaferi
+    requires_any_in_document: [Талат Џафери, Talat Xhaferi]
+    excludes_any_in_document: [Муса Џафери, Musa Dzaferi, Мевмед Џафери, Mevmed Dzaferi]
 - name: Радмила Шекеринска
   type: person
   aliases:

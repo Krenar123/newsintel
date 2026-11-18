@@ -828,13 +828,48 @@ anything generated. One surname, "Села", is refused outright in both
 alphabets -- a guard cannot help a word that means "villages", because an
 article about Зиадин Села may well also be about villages.
 
-The 23 bare surnames predating the generator were left alone and pinned in
-`tests/test_registry_surname_guards.py`. The list may shrink; the test fails
-if it grows. Most are names that mean one person in Macedonian coverage --
-Мицкоски, Заев, Ахмети. Four are not: "Димовски" is the one alias still
-producing false matches in the corpus, and "Милевски", "Спасовски" and
-"Џафери" are each shared with a sitting MP who was denied the same alias for
-exactly that reason.
+### The four shared surnames, guarded the same day
+
+The bare surnames predating the generator were pinned in
+`tests/test_registry_surname_guards.py` as a ratchet, and four of them were
+taken off it the same afternoon. "Димовски" was the one alias still producing
+false matches in the corpus; "Милевски", "Спасовски" and "Џафери" were each
+shared with a sitting MP who had been denied the same alias for exactly that
+reason, which made the asymmetry hard to defend.
+
+Requiring the full name is only half a guard for a surname two MPs share. It
+settles "Талат Џафери ... Џафери рече", and it settles "Муса Џафери ...
+Џафери рече", because Муса's own full name matches and Талат's guard does
+not. What it leaves is a piece naming both in full, where a bare "Џафери"
+means neither man and whoever holds the alias takes it -- a confident
+attribution decided by nothing but alphabetical order.
+
+So aliases gained the other half, `excludes_any_in_document`: the surname is
+Талат's until the namesake is in the room, and then it is nobody's. Over the
+legal corpus afterwards, **the registry produces no wrong attributions at
+all** -- 56 before the guards, 2 after the first pass, 0 now.
+
+Two things this did not do:
+
+- **The namesakes did not get their surnames back.** Емил Спасовски could in
+  principle hold "Спасовски" guarded by his own name and excluding Оливер's,
+  exactly mirrored. The validator rejects two entities owning one alias key,
+  and relaxing it would mean deciding which guard wins when both pass --
+  which today is alphabetical order, the thing the exclusion exists to
+  prevent. Оливер keeps the surname because he is the one people mean.
+- **A namesake outside the registry still cannot be excluded.** "Димовски"
+  relies on the full-name requirement alone, because Димо Димовски is a name
+  in a cadastral record, not an entity. The requirement is enough there; the
+  exclusion is only needed when both people are prominent enough to appear in
+  one article.
+
+While writing the ratchet test, the test itself was found to have a hole: it
+decided whether an alias was part of a name by comparing the alias's words
+against the name's, and a hand-written Latin form need not match the
+mechanical transliteration. "Xhaferi" is how Albanian press writes Џафери and
+transliterates to "Dzaferi", so it was never examined at all -- nor were
+"Mexhiti", "Filipce", "Sekerinska" and "Mickovski". Counting words rather
+than comparing them closed it.
 
 
 ## Not In This File
