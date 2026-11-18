@@ -35,8 +35,20 @@ def alias_value(raw: str | dict) -> str:
     return str(raw or "").strip()
 
 
+def name_tokens(value: str) -> tuple[str, ...]:
+    """The words an alias is matched on.
+
+    Public because anything deciding whether one name is part of another has
+    to split it the way the matcher does. "Адили-Емини" is two words, not one,
+    and its transliteration "Adili Emini" is also two -- a caller counting
+    whitespace would call the first a single word and get the comparison
+    backwards.
+    """
+    return tuple(_WORD_RE.findall(canonicalize(value)))
+
+
 def _search_form(value: str) -> str:
-    return " ".join(_WORD_RE.findall(canonicalize(value)))
+    return " ".join(name_tokens(value))
 
 
 def _looks_like_acronym(value: str) -> bool:
@@ -49,6 +61,7 @@ class AliasRule:
     value: str
     languages: tuple[str, ...] = ()
     requires_any: tuple[str, ...] = ()
+    requires_any_in_document: tuple[str, ...] = ()
     excludes_any: tuple[str, ...] = ()
     publishable: bool = True
     case_sensitive: bool = False
@@ -69,6 +82,9 @@ class AliasRule:
             value=value,
             languages=tuple(str(item).casefold() for item in data.get("languages", []) if item),
             requires_any=tuple(str(item).casefold() for item in data.get("requires_any", []) if item),
+            requires_any_in_document=tuple(
+                str(item) for item in data.get("requires_any_in_document", []) if item
+            ),
             excludes_any=tuple(str(item).casefold() for item in data.get("excludes_any", []) if item),
             publishable=bool(data.get("publishable", True)),
             case_sensitive=bool(data.get("case_sensitive", _looks_like_acronym(value))),
@@ -78,11 +94,25 @@ class AliasRule:
     def key(self) -> str:
         return _search_form(self.value)
 
-    def allows(self, context: str, language: str) -> bool:
+    def allows(self, context: str, language: str, *, document: str = "") -> bool:
+        """Decide whether this alias may fire on one span.
+
+        `document` is the whole article, already canonicalized. A surname
+        guarded by `requires_any_in_document` needs the person named in full
+        somewhere in the piece, which is how a newsroom writes: the full name
+        on first mention, the surname after it. Without that evidence the
+        alias stays silent -- so an empty `document` refuses the match rather
+        than waving it through, because a caller that forgot to pass the text
+        has no evidence either.
+        """
         if self.languages and language.casefold() not in self.languages:
             return False
         folded = canonicalize(context)
         if self.requires_any and not any(canonicalize(term) in folded for term in self.requires_any):
+            return False
+        if self.requires_any_in_document and not any(
+            canonicalize(term) in document for term in self.requires_any_in_document
+        ):
             return False
         if self.excludes_any and any(canonicalize(term) in folded for term in self.excludes_any):
             return False
@@ -120,7 +150,7 @@ class EntityRegistry:
         self._aliases_by_first_token: dict[str, list[tuple[tuple[str, ...], RegistryEntity, AliasRule]]] = {}
         for entity in self.entities:
             for alias in entity.aliases:
-                tokens = tuple(_WORD_RE.findall(canonicalize(alias.value)))
+                tokens = name_tokens(alias.value)
                 if not tokens:
                     continue
                 self._aliases_by_first_token.setdefault(tokens[0], []).append((tokens, entity, alias))
@@ -192,6 +222,7 @@ class EntityRegistry:
         """Return longest non-overlapping matches in near-linear token time."""
         word_matches = list(_WORD_RE.finditer(text))
         tokens = [canonicalize(item.group(0)) for item in word_matches]
+        document = canonicalize(text)
         accepted: list[RegistryMatch] = []
         token_index = 0
         while token_index < len(tokens):
@@ -211,7 +242,7 @@ class EntityRegistry:
                 start = word_matches[token_index].start()
                 end = word_matches[end_index - 1].end()
                 context = self.context_for_span(text, start, end)
-                if alias.allows(context, language):
+                if alias.allows(context, language, document=document):
                     found_match = RegistryMatch(
                         entity=entity,
                         alias=alias,
@@ -224,7 +255,7 @@ class EntityRegistry:
                 token_index += 1
                 continue
             accepted.append(found_match)
-            token_index += len(tuple(_WORD_RE.findall(canonicalize(found_match.alias.value))))
+            token_index += len(name_tokens(found_match.alias.value))
         return accepted
 
     @staticmethod

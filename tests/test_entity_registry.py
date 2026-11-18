@@ -8,6 +8,7 @@ from src.processing.entity_registry import (
     EntityRegistry,
     RegistryEntity,
     canonicalize,
+    name_tokens,
 )
 
 
@@ -152,3 +153,90 @@ def test_non_acronym_aliases_remain_case_insensitive():
     matches = registry.match("мицкоски одговори на прашањето.", language="mk")
 
     assert [match.entity.name for match in matches] == ["Христијан Мицкоски"]
+
+
+# --------------------------------------------------------------------------
+# A surname is not a name
+#
+# A bare surname is the alias the press actually writes, and it is also the
+# alias that belongs to everybody in the country who has that surname. Run
+# over 52,264 articles of Macedonian law -- a corpus that barely names anyone
+# -- 18 of 108 generated MP surnames matched a different real person: Киро
+# Цеков rather than Миле Цеков, Атанас Попов rather than Сергеј Попов. The
+# match carried confidence 1.0 and provenance "curated_lexicon", so nothing
+# downstream could tell it from a full-name match.
+#
+# `requires_any_in_document` is the fix: the surname may fire only inside a
+# piece that also names the person in full, which is how the mention got
+# there in the first place.
+# --------------------------------------------------------------------------
+
+def _guarded_registry():
+    return EntityRegistry.from_data({
+        "country_code": "mk",
+        "entities": [{
+            "name": "Миле Цеков",
+            "type": "person",
+            "aliases": [
+                {"value": "Цеков", "requires_any_in_document": ["Миле Цеков"]},
+            ],
+        }],
+    })
+
+
+def test_a_guarded_surname_stays_silent_without_the_full_name():
+    registry = _guarded_registry()
+    matches = registry.match("Нивата на Киро Цеков граничи со патот.")
+    assert matches == []
+
+
+def test_a_guarded_surname_fires_once_the_piece_names_the_person():
+    registry = _guarded_registry()
+    text = "Миле Цеков го претстави предлогот. Цеков рече дека рокот е краток."
+    matched = [m.text for m in registry.match(text)]
+    assert matched == ["Миле Цеков", "Цеков"]
+
+
+def test_the_full_name_may_appear_anywhere_in_the_piece():
+    """The guard reads the whole document, not the sentence.
+
+    The point of the alias is the second mention, which by definition sits in
+    a different sentence from the first. A sentence-scoped guard would refuse
+    exactly the case it exists to allow.
+    """
+    registry = _guarded_registry()
+    text = "Миле Цеков поднесе амандман.\n\n" + ("Текст. " * 50) + "\n\nЦеков потоа се повлече."
+    assert [m.text for m in registry.match(text)][-1] == "Цеков"
+
+
+def test_a_guarded_alias_refuses_a_caller_that_passes_no_document():
+    """No evidence is a reason to stay silent, not a reason to wave it through.
+
+    `allows` is reachable without the article text. Defaulting to a match
+    there would turn every guard off for any caller that forgot the argument,
+    and the failure would be invisible: a confident wrong attribution.
+    """
+    alias = AliasRule.from_config(
+        {"value": "Цеков", "requires_any_in_document": ["Миле Цеков"]}
+    )
+    assert alias.allows("Цеков рече", "mk") is False
+    assert alias.allows("Цеков рече", "mk", document=canonicalize("Миле Цеков рече")) is True
+
+
+def test_an_unguarded_alias_is_unaffected_by_the_document():
+    alias = AliasRule.from_config("Цеков")
+    assert alias.allows("Цеков рече", "mk") is True
+
+
+def test_a_hyphenated_name_counts_as_the_words_it_contains():
+    """"Адили-Емини" is two words, and so is its transliteration.
+
+    Anything deciding whether one name is a part of another has to split it
+    the way the matcher does. Counting whitespace calls the Cyrillic form one
+    word and the Latin form two, which gets the comparison backwards and lets
+    a partial name through unguarded -- which is how "Adili Emini" shipped
+    bare on the first attempt.
+    """
+    assert name_tokens("Ваљбона Адили-Емини") == ("ваљбона", "адили", "емини")
+    assert name_tokens("Адили-Емини") == ("адили", "емини")
+    assert name_tokens("Adili Emini") == ("adili", "emini")

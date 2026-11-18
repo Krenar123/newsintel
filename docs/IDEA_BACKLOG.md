@@ -771,6 +771,18 @@ party and constituency are the public facts about a public role.
   surname because they share one with somebody already in the registry. The
   generated Latin aliases still cannot know that a name is also spelled
   another way in the press, so press variants remain a hand-curation job.
+- ~~Check that 112 generated people are safe to match on.~~ Audited on 18
+  November 2026 against 52,264 articles of Macedonian law, and they were not.
+  See "What the audit found" below.
+- **The Latin aliases are Macedonian transliterations, and 21 MPs have a
+  letter Albanian spells differently.** Беким Ќоку is written "Bekim Qoku" in
+  Albanian-language press and the registry offers "Bekim Kjoku"; Џафери is
+  "Xhaferi", not "Dzaferi"; Беќири is "Beqiri", not "Bekjiri". Nothing
+  mismatches because of this -- the forms simply never appear, so those MPs
+  are matched only on their Cyrillic names, and Albanian-language coverage of
+  Albanian MPs is the half of the market it costs. A letter map alone cannot
+  fix it: the right transliteration depends on whose name it is, not on which
+  character it contains. This needs a native speaker going down the list once.
 - Ask `sobranie@sobranie.mk` to put the open data licence in writing. The
   datasets declare none.
 - A scheduled run. Both are manual scripts on purpose: they should be watched
@@ -778,6 +790,52 @@ party and constituency are the public facts about a public role.
 
 
 ---
+
+### What the audit found: a surname is not a name
+
+Every alias in the registry was run over the 52,264-article legal corpus --
+the only large Macedonian text the project holds. Laws barely name anyone: a
+few cadastral landowners, the odd official. Even so, **56 confident wrong
+attributions** came out of it, across 20 of the generated surnames:
+
+| alias | matched | belongs to |
+|---|---|---|
+| Села | 10 | the plural of "село", village. Not a person at all. |
+| Cеков | 4 | Киро Цеков, Иљо Цеков -- not the MP Миле Цеков |
+| Андонов | 4 | Ѓорѓе Андонов -- not Мито Андонов |
+| Попов | 3 | Атанас Попов -- not Сергеј Попов |
+| Иванов | 3 | Сотир Иванов -- not Душко Иванов |
+| ...15 more | 32 | each one a different real person |
+
+18 of the 108 generated surnames collided with a namesake, and the matches
+were indistinguishable from real ones downstream: confidence 1.0, provenance
+`curated_lexicon`, publishable. The registry's own validator had passed the
+file, correctly -- it checks that an alias points at one entity *in the
+registry*, and the registry holds 192 names while the country holds everyone
+else.
+
+The fix was not to drop the surnames. The press writes "Николовски" after
+writing "Љупчо Николовски" once, and losing the second mention loses most
+political coverage. It was to make the surname conditional: a new alias
+option, `requires_any_in_document`, lets an alias fire only inside a piece
+that also carries the person's full name. That is the rule a newsroom already
+follows, so it costs almost no recall, and it reads the whole article rather
+than the sentence, because the second mention is by definition in a different
+sentence from the first.
+
+After it: **2 wrong attributions, both from hand-curated entries**, none from
+anything generated. One surname, "Села", is refused outright in both
+alphabets -- a guard cannot help a word that means "villages", because an
+article about Зиадин Села may well also be about villages.
+
+The 23 bare surnames predating the generator were left alone and pinned in
+`tests/test_registry_surname_guards.py`. The list may shrink; the test fails
+if it grows. Most are names that mean one person in Macedonian coverage --
+Мицкоски, Заев, Ахмети. Four are not: "Димовски" is the one alias still
+producing false matches in the corpus, and "Милевски", "Спасовски" and
+"Џафери" are each shared with a sitting MP who was denied the same alias for
+exactly that reason.
+
 
 ## Not In This File
 

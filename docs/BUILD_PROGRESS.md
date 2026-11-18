@@ -1104,3 +1104,54 @@ not made worse, and left as the curated decision it is.
 12 new tests (`tests/test_mp_registry_append.py`, plus seven in
 `tests/test_assembly_open_data.py`), each mutation-verified. 1003 tests and
 the gate pass.
+
+## 18 November 2026 — A surname is not a name
+
+The 112 MP entries added earlier the same day were audited before being
+trusted, because a registry match is this product's only automatic
+publication path: confidence 1.0, provenance `curated_lexicon`, publishable,
+and indistinguishable downstream from a match on someone's full name.
+
+The audit ran every alias in the registry over the 52,264-article legal
+corpus — the only large body of Macedonian text the project holds, and a
+hostile one for this purpose, since laws name almost nobody. It produced **56
+confident wrong attributions** across 20 generated surnames. "Села" matched
+ten times and meant "villages" every time. "Цеков" found Киро and Иљо Цеков,
+not the MP Миле Цеков. 18 of the 108 generated surnames belonged to a
+different real person. A news corpus names people on every line; the rate
+there is worse, not better.
+
+The registry's validator had passed the file and was right to: it checks that
+an alias points at one entity *in the registry*. The registry holds 192
+names. The country holds everybody else.
+
+**What changed**
+
+- `AliasRule` gained `requires_any_in_document`. An alias carrying it fires
+  only inside a document that also contains one of its terms. `match()`
+  canonicalises the article once and hands it down; `allows()` refuses when
+  no document was passed, so a caller that forgets the argument loses matches
+  rather than inventing them.
+- `name_tokens()` was made public, because the generator and the matcher have
+  to split a name the same way. They did not: "Адили-Емини" is one
+  whitespace-separated word and "Adili Emini" is two, so a whitespace count
+  called the Latin form a whole name and shipped it unguarded.
+- The generator now offers every partial name guarded by the person's full
+  name in both alphabets, and refuses outright a surname that is an ordinary
+  Macedonian word — in both alphabets, so the word cannot walk back in
+  through the transliteration.
+- The 23 bare surnames predating the generator are pinned in
+  `tests/test_registry_surname_guards.py` as a ratchet: the list may shrink,
+  and the suite fails if it grows.
+
+**After**: 2 wrong attributions over the same corpus, both from hand-curated
+entries, none from anything generated. 192 entities, 729 aliases, 214 of them
+guarded. Nine mutations applied and all nine caught. 1019 tests, release gate
+PASS, validator VALID.
+
+**Known gap, not fixed**: the generated Latin aliases are Macedonian
+transliterations. 21 MPs have a letter Albanian spells differently — Ќоку is
+"Qoku" in Albanian press, not "Kjoku"; Џафери is "Xhaferi", not "Dzaferi".
+Nothing mismatches, the forms simply never appear, so those MPs match only on
+their Cyrillic names. A letter map cannot fix it, because the right spelling
+depends on whose name it is. It needs a native speaker once down the list.
