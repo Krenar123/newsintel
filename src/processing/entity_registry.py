@@ -33,6 +33,36 @@ FOREIGN_STATES = (
     "Австрија", "Швајцарија", "Велика Британија", "Кина", "САД",
 )
 
+# Words that put a document in party politics, as stems so that the endings
+# Macedonian and Albanian add do not have to be listed. Deliberately narrow:
+# "влада", "министер" and "собрание" are left out because a story about a
+# care home called ДОМ can easily carry all three, and a term that does not
+# separate the two readings is not a term, it is noise.
+#
+# This is a requirement, so the way it fails is a mention missed rather than
+# a mention invented. That is the direction to fail in.
+# Cut short enough to survive the endings: Macedonian builds adjectives off
+# these too, and "коалициј" does not appear in "коалициониот договор".
+PARTY_CONTEXT = (
+    "парти", "коалиц", "пратени", "избор", "опозиц", "владејачк",
+    "лидер", "мандат",
+    "parti", "koalicion", "deputet", "zgjedhj", "opozit", "lider", "mandat",
+)
+
+
+def party_context_terms() -> list[str]:
+    """Stems that mean a document is talking about party politics.
+
+    For a party whose name is also an ordinary word -- ДОМ is "home", ГРОМ
+    is "thunder", ЗНАМ is "I know" -- capitals are not enough on their own.
+    They settle ordinary prose, where the word is lower case, and they settle
+    nothing in an all-capitals headline, where every word looks like an
+    acronym. What separates the two readings is what the rest of the piece is
+    about.
+    """
+    return list(PARTY_CONTEXT)
+
+
 # The longer form that turns up beside the short one in formal writing.
 # "Владата на Република Србија" is idiomatic; "на Републиката Србија" is not.
 _FORMAL_PREFIX = "Република"
@@ -127,7 +157,13 @@ class AliasRule:
             languages=tuple(str(item).casefold() for item in data.get("languages", []) if item),
             requires_any=tuple(str(item).casefold() for item in data.get("requires_any", []) if item),
             requires_any_in_document=tuple(
-                str(item) for item in data.get("requires_any_in_document", []) if item
+                str(item)
+                for item in [
+                    *data.get("requires_any_in_document", []),
+                    *(party_context_terms()
+                      if data.get("requires_party_context") else []),
+                ]
+                if item
             ),
             excludes_any_in_document=tuple(
                 str(item) for item in data.get("excludes_any_in_document", []) if item
