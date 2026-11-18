@@ -1155,3 +1155,35 @@ transliterations. 21 MPs have a letter Albanian spells differently — Ќоку 
 Nothing mismatches, the forms simply never appear, so those MPs match only on
 their Cyrillic names. A letter map cannot fix it, because the right spelling
 depends on whose name it is. It needs a native speaker once down the list.
+
+## 18 November 2026 — the four shared surnames
+
+Four of the 23 hand-curated bare surnames were guarded the same afternoon, at
+the owner's call. "Димовски" was the one alias still producing false matches
+in the legal corpus; "Милевски", "Спасовски" and "Џафери" were each shared
+with a sitting MP who had been denied that same alias hours earlier.
+
+Requiring the full name turned out to be only half a guard for a surname two
+MPs share. It settles a piece that names one of them, either one. It does not
+settle a piece that names both, where the bare surname means neither and
+whoever holds the alias takes it — decided by alphabetical order.
+
+`excludes_any_in_document` is the other half: the surname is Талат's until
+the namesake is in the room, and then it is nobody's.
+
+**Over the legal corpus the registry now produces no wrong attributions at
+all** — 56 this morning, 2 after the first pass, 0 now. 192 entities, 729
+aliases, 220 guarded. 1032 tests, gate PASS, validator VALID.
+
+Two guards were written that mutation testing proved did nothing, and both
+failed the same way: the ambiguous piece already matches Талат on his full
+name, so asking *which people are mentioned* gives the same answer whether or
+not the trailing surname was quietly added to his tally. The question had to
+be how many times he was matched, and over which spans.
+
+The ratchet test had a hole of its own. It decided whether an alias was part
+of a name by comparing their words, and a hand-written Latin form need not
+match the mechanical transliteration — "Xhaferi" transliterates to "Dzaferi",
+so it was never examined, nor were "Mexhiti", "Filipce", "Sekerinska" and
+"Mickovski". Counting words rather than comparing them closed it, and brought
+four more aliases under the pin.

@@ -63,6 +63,7 @@ class AliasRule:
     requires_any: tuple[str, ...] = ()
     requires_any_in_document: tuple[str, ...] = ()
     excludes_any: tuple[str, ...] = ()
+    excludes_any_in_document: tuple[str, ...] = ()
     publishable: bool = True
     case_sensitive: bool = False
 
@@ -85,6 +86,9 @@ class AliasRule:
             requires_any_in_document=tuple(
                 str(item) for item in data.get("requires_any_in_document", []) if item
             ),
+            excludes_any_in_document=tuple(
+                str(item) for item in data.get("excludes_any_in_document", []) if item
+            ),
             excludes_any=tuple(str(item).casefold() for item in data.get("excludes_any", []) if item),
             publishable=bool(data.get("publishable", True)),
             case_sensitive=bool(data.get("case_sensitive", _looks_like_acronym(value))),
@@ -104,6 +108,13 @@ class AliasRule:
         alias stays silent -- so an empty `document` refuses the match rather
         than waving it through, because a caller that forgot to pass the text
         has no evidence either.
+
+        `excludes_any_in_document` is the other half. A surname that means one
+        person in ordinary coverage stops meaning them the moment the piece
+        also names their namesake: "Џафери" is Талат until Муса is in the room
+        too, and then it is nobody in particular. Naming the namesakes is the
+        only way to say that, and it is worth saying -- the alternative is a
+        confident attribution decided by alphabetical order.
         """
         if self.languages and language.casefold() not in self.languages:
             return False
@@ -113,6 +124,8 @@ class AliasRule:
         if self.requires_any_in_document and not any(
             canonicalize(term) in document for term in self.requires_any_in_document
         ):
+            return False
+        if any(canonicalize(term) in document for term in self.excludes_any_in_document):
             return False
         if self.excludes_any and any(canonicalize(term) in folded for term in self.excludes_any):
             return False
