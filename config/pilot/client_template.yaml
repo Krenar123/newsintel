@@ -15,6 +15,11 @@ user:
   email: "replace@example.com"
   name: "REPLACE WITH USER NAME"
 
+# A value lists the names one subject goes by, separated by commas, and
+# an article matching any of them matches the item. Within one of them,
+# every word must appear: "животен стандард" is one thing, not two.
+# At most 8 alternatives per item, value and aliases together -- more
+# than that are not all matched, so split them into a second item.
 watchlist:
   - item_type: "entity"
     label: "Primary monitored person"
@@ -26,7 +31,7 @@ watchlist:
     response_assist_enabled: true
   - item_type: "keyword"
     label: "High-risk language"
-    value: "напад обвини скандал одговорност"
+    value: "напад, обвини, скандал, одговорност"
     aliases: []
     priority: 4
     alert_enabled: true

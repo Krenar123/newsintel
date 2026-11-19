@@ -34,6 +34,7 @@ from src.models.database import (
 )
 from src.processing.entities import corrected_entity_type, is_likely_entity_name
 from src.search.predicates import is_client_publishable_entity
+from src.search.watchlist_matching import matched_term, watchlist_terms
 
 # Tiers that read the news rather than work on it. Journalists and analysts
 # are deliberately not here: they want the source trail, not a simplification.
@@ -97,20 +98,23 @@ def _people_in(article: Article, limit: int = NAMES_PER_STORY) -> list[str]:
 
 
 def _followed_terms(watchlist: Iterable[ClientWatchlistItem]) -> list[str]:
-    terms = []
-    for item in watchlist:
-        for value in (item.label, item.value):
-            if value and value.strip() and value not in terms:
-                terms.append(value.strip())
-    return terms
+    """Every name the reader follows, label first so it reads best."""
+    values = [value for item in watchlist for value in (item.label, item.value)]
+    return watchlist_terms(*values)
 
 
 def _why_you_see_this(article: Article, names: list[str], followed: list[str]) -> str:
-    """Name the thing the reader follows that put this story in front of them."""
-    haystack = f"{article.title or ''} {' '.join(names)}".casefold()
-    matched = [term for term in followed if term.casefold() in haystack]
+    """Name the thing the reader follows that put this story in front of them.
+
+    A value listing several names for one subject was tested as a single
+    literal string, which is in no article, so this line fell through to
+    the generic wording for every story -- the one sentence in the digest
+    whose whole job is to be specific.
+    """
+    haystack = f"{article.title or ''} {' '.join(names)}"
+    matched = matched_term(haystack, followed)
     if matched:
-        return f"You follow {matched[0]}."
+        return f"You follow {matched}."
     return "This matched one of the topics you follow."
 
 

@@ -29,6 +29,7 @@ from src.models.database import (
     WatchlistItemType,
 )
 from src.search.predicates import article_text_match
+from src.search.watchlist_matching import watchlist_terms
 
 
 def active_article_filter():
@@ -121,8 +122,12 @@ def matching_watchlist_articles(
         item.source_id for item in watchlist
         if item.source_id and item.item_type == WatchlistItemType.SOURCE
     ]
-    keywords = [
-        item.value.strip() for item in watchlist
+    # One condition per item, OR-ing that item's alternatives. A value
+    # may list several names for the same thing; see
+    # src.search.watchlist_matching for why, and for what a value means
+    # everywhere else that reads one.
+    keyword_terms = [
+        watchlist_terms(item.value) for item in watchlist
         if item.value and item.item_type in (
             WatchlistItemType.KEYWORD,
             WatchlistItemType.TOPIC,
@@ -137,8 +142,8 @@ def matching_watchlist_articles(
         conditions.append(Article.id.in_(mentioned_articles))
     if source_ids:
         conditions.append(Article.source_id.in_(source_ids))
-    for keyword in keywords:
-        condition = article_text_match(db, [keyword])
+    for terms in keyword_terms:
+        condition = article_text_match(db, terms)
         if condition is not None:
             conditions.append(condition)
 
@@ -220,7 +225,7 @@ def articles_for_watchlist_item(
         )
         return [(article, None, 1) for article in rows if is_client_usable_article(article)][:kept]
 
-    condition = article_text_match(db, [item.value.strip()])
+    condition = article_text_match(db, watchlist_terms(item.value))
     if condition is None:
         return []
     rows = (

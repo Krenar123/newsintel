@@ -23,7 +23,12 @@ AI-assisted drafts must never be represented as legal advice.
 1. Agree the client type, monitored names, aliases, opponents, topics, sources,
    languages, alert urgency, and which users may access broader research.
 2. Copy `config/pilot/client_template.yaml` to a client-specific private file.
-3. Replace every placeholder and review Cyrillic and Latin aliases.
+3. Replace every placeholder and review Cyrillic and Latin aliases. A value
+   lists the names one subject goes by, separated by commas, and an article
+   matching any of them matches the item; within one of them every word must
+   appear, so "животен стандард" stays one thing. At most eight alternatives
+   per item, value and aliases together — the validation in step 4 refuses
+   more rather than letting the last ones be dropped silently.
 4. Validate without writing:
 
 ```powershell

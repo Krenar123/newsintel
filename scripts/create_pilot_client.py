@@ -25,6 +25,11 @@ from src.models.database import (
     get_engine,
     get_session_factory,
 )
+from src.search.watchlist_matching import (
+    MAX_ALTERNATIVES,
+    too_many_alternatives,
+    watchlist_terms,
+)
 
 
 def main() -> int:
@@ -93,12 +98,17 @@ def main() -> int:
         db.flush()
 
         for item in payload["watchlist"]:
+            # `aliases` is a key of this file format, not a column. The
+            # model has never had one, so passing it raised TypeError and
+            # the first real pilot client could not be created at all. The
+            # aliases are the other names the same subject goes by, which
+            # is what a value lists; see src.search.watchlist_matching.
+            names = watchlist_terms(item["value"], *(item.get("aliases") or []))
             db.add(ClientWatchlistItem(
                 client_id=client.id,
                 item_type=WatchlistItemType(item["item_type"]),
                 label=item["label"].strip(),
-                value=item["value"].strip(),
-                aliases=item.get("aliases", []),
+                value=", ".join(names),
                 priority=int(item.get("priority", 3)),
                 alert_enabled=bool(item.get("alert_enabled", True)),
                 response_assist_enabled=bool(
@@ -152,6 +162,17 @@ def validate_payload(payload: dict) -> list[str]:
             errors.append(f"watchlist item {index} needs label and value")
         if "replace" in str(item.get("value", "")).casefold():
             errors.append(f"watchlist item {index} still contains a placeholder")
+        for alias in item.get("aliases") or []:
+            if "replace" in str(alias).casefold():
+                errors.append(f"watchlist item {index} has a placeholder alias")
+        listed = too_many_alternatives(
+            item.get("value"), *(item.get("aliases") or [])
+        )
+        if listed:
+            errors.append(
+                f"watchlist item {index} names {listed} alternatives and at "
+                f"most {MAX_ALTERNATIVES} are matched; split it into two items"
+            )
     return errors
 
 

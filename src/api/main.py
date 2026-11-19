@@ -120,6 +120,12 @@ from src.search.predicates import (
     entity_text_match,
     is_client_publishable_entity,
 )
+from src.search.watchlist_matching import (
+    MAX_ALTERNATIVES,
+    text_matches_terms,
+    too_many_alternatives,
+    watchlist_terms,
+)
 from src.processing.pipeline import ProcessingPipeline
 from src.ingestion.rss_fetcher import RSSFetcher
 from src.ingestion.scraper import ArticleScraper
@@ -3197,13 +3203,11 @@ def _readiness_article_matches(
             WatchlistItemType.TOPIC,
             WatchlistItemType.FACEBOOK_PAGE,
         }:
-            terms = [item.value]
-            if any(
-                variant.casefold() in blob
-                for term in terms
-                for variant in search_variants(term)
-                if variant
-            ):
+            # The whole value used to be tested as one literal string,
+            # so an account whose value listed a party's three names
+            # matched nothing and this overview called it "thin" and
+            # told the operator to broaden the watchlist.
+            if text_matches_terms(blob, watchlist_terms(item.value)):
                 return True
     return False
 
@@ -6026,6 +6030,16 @@ def create_watchlist_item(
     _enforce_plan_limit(db, client, "watchlist_items")
     if WatchlistItemType(request.item_type) == WatchlistItemType.FACEBOOK_PAGE:
         _enforce_plan_limit(db, client, "facebook_pages")
+    listed = too_many_alternatives(request.value)
+    if listed:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"This value lists {listed} alternatives and at most "
+                f"{MAX_ALTERNATIVES} are matched. Split it into separate "
+                "watchlist items so none of them is dropped."
+            ),
+        )
     item = ClientWatchlistItem(
         client_id=client_id,
         item_type=WatchlistItemType(request.item_type),
@@ -9364,13 +9378,14 @@ def _build_client_chat_response(
         not allow_wider_context or _chat_uses_scope_context(clean_question)
     ):
         scope_terms = " ".join(
-            item.value.strip()
+            term
             for item in watchlist[:4]
             if item.value and item.item_type in (
                 WatchlistItemType.ENTITY,
                 WatchlistItemType.KEYWORD,
                 WatchlistItemType.TOPIC,
             )
+            for term in watchlist_terms(item.value)
         )
         if scope_terms:
             retrieval = _retrieve_chat_articles(
@@ -10375,8 +10390,12 @@ def _attack_detail_for_article(
 ) -> dict:
     """Extract a target-specific attack relation and preserve its source trail."""
     target_entity = item.entity
-    target = target_entity.name if target_entity else item.label or item.value
-    aliases = [item.label, item.value]
+    # A value listing several names for the target gave the analyzer one
+    # unusable alias -- the whole comma-separated string -- and so the
+    # headline named the item by it too.
+    names = watchlist_terms(item.label, item.value)
+    target = target_entity.name if target_entity else (names[0] if names else "")
+    aliases = list(names)
     if target_entity:
         aliases.extend((target_entity.metadata_json or {}).get("aliases", []) or [])
     candidate_attackers = []
