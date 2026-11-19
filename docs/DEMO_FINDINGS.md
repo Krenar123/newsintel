@@ -2,7 +2,8 @@
 
 Written 19 November 2026, while building demo coverage so the dashboards had
 something to show. Three of these are defects, found only because nothing had
-ever been ingested before and so nothing had ever been looked at.
+ever been ingested before and so nothing had ever been looked at. The first
+two are fixed; the third is a design consequence worth knowing about.
 
 ## 1. A bad alert row hides every alert, silently — FIXED 19 November 2026
 
@@ -48,7 +49,7 @@ the first attempt at the view guard survived its mutation because it searched
 the whole panel, where the pill also mentions `alerts.isError`, so it now
 checks the list body alone.
 
-## 2. A watchlist value is AND-ed across its words
+## 2. A watchlist value is AND-ed across its words — FIXED 20 November 2026
 
 `article_text_match` requires **every word** of a value to appear:
 
@@ -74,10 +75,76 @@ Those match an article only if it contains *all five*. In practice: nothing.
 
 Nobody noticed because the articles table was empty.
 
-The data model cannot tell a phrase from a synonym list, and the two want
-opposite operators. Options, in rough order of honesty: a separator in the
-value, an explicit `match_mode` column, or a UI that creates one item per
-concept and never shows a free-text box where a list looks natural.
+### The field meant two things, not one
+
+Reading every site that consumes a value turned up the larger half of this.
+Two of them AND-ed its words; four tested the whole value as a literal
+substring:
+
+| site | what it did with the value |
+| --- | --- |
+| dashboard list, per-item view | AND-ed its words |
+| admin readiness overview | literal substring |
+| digest, "You follow …" | literal substring |
+| risk score, matched-article ids | one SQL `LIKE %value%` |
+| risk score, watchlist-article count | literal substring |
+| attack timeline, target aliases | whole value as one alias |
+
+So the same row answered the same question two ways. A phrase the dashboard
+found in "Јавната набавка" was invisible to the risk score beside it — the
+inflection the predicates module exists to explain. And the attack timeline
+could never find its own target, so nothing a keyword item followed was ever
+reported as an attack.
+
+### What a value is now
+
+A value lists alternatives separated by commas, semicolons, pipes or
+newlines, and matching any one of them matches the item. Within an
+alternative every word must appear, so a phrase stays a phrase. This is what
+an `Alert` has always done with its `keywords` list; the watchlist was the
+odd one out, which is why the product question answered itself.
+
+A value containing no separator is one alternative, so every value written
+before this behaves exactly as it did. `src/search/watchlist_matching.py`
+holds the one definition, in SQL and in memory, and all six sites call it.
+
+At most **8 alternatives** per item. The expansion downstream keeps 24
+transliterated variants, so a longer list would lose its last alternatives
+inside a query where nothing says so; a longer value is refused at creation
+instead, and the message names the number written rather than the number
+that would have been kept.
+
+**Measured on the demo corpus** (21 articles, 16 synonym-list items across
+six accounts): every one of the 16 matched **zero** articles before. Ten of
+them match now, recovering 34 article matches; the remaining six name
+subjects the demo articles genuinely do not cover. The Media Analyst account
+went from a dashboard reading 0 to one reading 10 —
+`docs/demo-screens/12-a-watchlist-that-matches.jpg`.
+
+The disagreement between the two readings is not visible in that measurement,
+because both readings returned zero for these values. It is pinned by test
+instead, on a phrase: `test_the_risk_score_sees_an_inflected_phrase`.
+
+Seventeen mutations applied across the fix, all caught. Two survived at first
+and needed better guards: one because the digest case used a single word,
+where substring and word-matching agree, and one because nothing tested the
+cap itself.
+
+### And the first real client could not have been created at all
+
+Chasing this through `scripts/create_pilot_client.py` — the script
+`docs/PILOT_OPERATIONS.md` tells the owner to run to onboard the first paying
+client — turned up that it passes `aliases=item.get("aliases", [])` to
+`ClientWatchlistItem`, which has no such column:
+
+```
+TypeError: 'aliases' is an invalid keyword argument for ClientWatchlistItem
+```
+
+The template invites that key, the docs tell you to use the script, and only
+`validate_payload` was ever tested, so nothing caught it. The aliases are the
+other names the same subject goes by, which is exactly what a value lists, so
+they now fold into it.
 
 ## 3. Attack attribution needs the attacker to be a known entity
 

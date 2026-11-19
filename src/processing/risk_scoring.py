@@ -20,6 +20,8 @@ from src.models.database import (
     StoryClusterArticle,
     WatchlistItemType,
 )
+from src.search.predicates import article_text_match
+from src.search.watchlist_matching import text_matches_terms, watchlist_terms
 
 
 ATTACK_TERMS = {
@@ -308,15 +310,19 @@ class PoliticalRiskScorer:
             return {row[0] for row in rows}
 
         if item.item_type in (WatchlistItemType.KEYWORD, WatchlistItemType.TOPIC, WatchlistItemType.OPPONENT):
-            value = (item.value or item.label or "").strip()
-            if not value:
+            # The whole value was one LIKE pattern, so this counted
+            # nothing for a value listing a subject's several names, and
+            # nothing for a phrase whose last word was inflected -- while
+            # the dashboard, reading the same row, counted both. One row
+            # answered the same question two ways.
+            condition = article_text_match(self.session, watchlist_terms(item.value or item.label))
+            if condition is None:
                 return set()
-            pattern = f"%{value}%"
             rows = (
                 self.session.query(Article.id)
                 .filter(self._active_article_filter())
                 .filter(self._article_date() >= since)
-                .filter((Article.title.ilike(pattern)) | (Article.content.ilike(pattern)))
+                .filter(condition)
                 .all()
             )
             return {row[0] for row in rows}
@@ -397,8 +403,7 @@ class PoliticalRiskScorer:
         for item in watchlist:
             if item.entity_id:
                 continue
-            value = (item.value or item.label or "").lower().strip()
-            if value and value in text:
+            if text_matches_terms(text, watchlist_terms(item.value or item.label)):
                 return True
         return False
 
