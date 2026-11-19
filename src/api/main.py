@@ -7658,27 +7658,67 @@ def create_alert(
     }
 
 
+def _readable_alerts(db: Session) -> tuple[list[Alert], list[int]]:
+    """Every alert the ORM can actually read, and the ids of those it cannot.
+
+    One row with a stored value the enum does not define took the whole
+    listing down with a 500. In the browser that 500 arrived without CORS
+    headers, so the request failed outright and the Alerts screen rendered
+    its empty state: a client whose alerts were firing was shown a page that
+    reads exactly like having none configured.
+
+    The rows are loaded one at a time so a single unreadable one costs only
+    itself. Alert counts are in the tens, so the extra queries are free, and
+    silence here is the one outcome worth paying to avoid.
+    """
+    ids = [row[0] for row in db.execute(select(Alert.__table__.c.id)).all()]
+    alerts: list[Alert] = []
+    unreadable: list[int] = []
+    for alert_id in ids:
+        try:
+            alert = db.get(Alert, alert_id)
+        except Exception:
+            # Deliberately broad: the point is that nothing a single stored
+            # row contains can hide the others.
+            db.rollback()
+            unreadable.append(alert_id)
+            continue
+        if alert is not None:
+            alerts.append(alert)
+    if unreadable:
+        logger.error(
+            "alert_rows_unreadable",
+            alert_ids=unreadable,
+            hint="stored value outside the enum; the row is skipped, not shown",
+        )
+    return alerts, unreadable
+
+
 @app.get("/api/v1/alerts")
 def list_alerts(
+    response: Response,
     user_email: Optional[str] = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """List all alerts, optionally filtered by user."""
-    query = db.query(Alert)
+    readable, unreadable = _readable_alerts(db)
+    if unreadable:
+        response.headers["X-Unreadable-Alerts"] = str(len(unreadable))
     if user.role == UserRole.CLIENT:
         # Their own, plus the ones set up for their account by whoever
         # was operating the workspace.
         alerts = [
-            alert for alert in query.all()
+            alert for alert in readable
             if _alert_belongs_to_user(alert, user)
         ]
         return [_alert_response(alert) for alert in alerts]
     if user_email:
-        query = query.filter(Alert.user_email == user_email)
-
-    alerts = query.all()
-    return [_alert_response(a) for a in alerts]
+        readable = [
+            alert for alert in readable
+            if (alert.user_email or "").lower() == user_email.lower()
+        ]
+    return [_alert_response(a) for a in readable]
 
 
 @app.delete("/api/v1/alerts/{alert_id}")
