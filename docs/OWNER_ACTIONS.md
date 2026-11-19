@@ -70,62 +70,91 @@ effective dates, corrections, and final legal status.
 The response assistant is communications support, not a substitute for legal
 advice.
 
-## 5. Facebook Access, If And When It Is Wanted
+## 5. Facebook Access
 
-Nothing here is urgent and none of it is the assistant's to do. The reason it
-is written down is that the order matters: each step is blocked by the one
-above it, and the chain starts further back than it looks.
+There are two separate things here and they cost wildly different amounts.
+Do the first one. It takes an evening and needs no company, no website, no
+review and no waiting.
 
-**You do not need permission from every client.** Permission is only needed
-to read the comments under a client's *own* Page. Reading what the portals,
-parties and politicians post publicly needs nothing from anybody except
-Meta approving the app. See `docs/IDEA_BACKLOG.md` entry 5 for why the
-comments under *other people's* posts are a poor deal either way — Meta
-withholds the comment id there, which removes replies and any stable way to
-avoid storing the same comment twice.
+Nothing on Facebook has ever been fetched: the token has never existed, the
+three Pages in the country file are disabled placeholders, and the one row
+in `facebook_page_monitors` points at `facebook.com/demo-public-page`, which
+is not a real page. So the first run of this is also the first test of it.
 
-### What only you can do
+### Tier 1 — a Page somebody will cooperate on. One evening, no paperwork.
 
-1. **A registered legal entity.** Business Verification does not accept
-   personal documents. It wants incorporation or business-registration
-   papers, a government tax document, and a utility bill or bank statement
-   matching the address, with the legal details matching official records
-   exactly.
+This works because an app in **Development mode** can read data for anyone
+holding a role on it, and Development mode skips App Review entirely. It
+gives the full picture for that Page: posts, comments, **comment authors**
+and **reply threads**.
+
+It does **not** give you the ten portals. Nothing in Tier 1 does.
+
+1. **Pick the Page.** Any Page you administer. Your own, a client's, or one
+   you create in two minutes purely to test the pipeline end to end. If it
+   is not yours, its admin has to be willing to click one thing in step 4.
+2. **Make a Meta developer account** at `developers.facebook.com` with a
+   normal Facebook account. Free, a few minutes.
+3. **Create an app.** Choose the Business type. **Leave it in Development
+   mode** — switching to Live is what triggers everything in Tier 2.
+4. **If the Page is not yours**, invite its admin under App Roles → Testers.
+   They accept the invitation from their own notifications. They can remove
+   themselves later and that revokes it.
+5. **Generate a user token** in the Graph API Explorer: select the app,
+   "Get User Access Token", tick `pages_show_list`, `pages_read_engagement`
+   and `pages_read_user_content`. This token lasts an hour or two.
+6. **Turn it into a Page token that does not expire.** Exchange the
+   short-lived user token for a long-lived one (about 60 days), then call
+   `/me/accounts` with that to get the Page token, which carries no expiry.
+   Check it in Meta's Access Token Debugger — it should say "Never". It can
+   still be invalidated if the admin who granted it loses access to the Page.
+7. **Put it in `.env` yourself** as `FACEBOOK_ACCESS_TOKEN`. There is no
+   `.env` file in this checkout yet; copy `.env.example`. Do not paste the
+   token into a chat, a commit, or a screenshot.
+8. **Say which Page**, by handle. That is the last thing needed from you.
+
+What happens after that is not yours: the Page gets configured, comment
+storage gets built (a comment is not an article and has no model yet), the
+post fetcher gets the pagination, `since` window and tests it currently
+lacks, and the whole thing gets run against the real API for the first time.
+
+### Tier 2 — the ten portals. Weeks, and worth less than it sounds.
+
+Reading Pages nobody will cooperate on needs **Page Public Content Access**,
+and that is the chain that starts further back than it looks. Each step is
+blocked by the one above it:
+
+1. **A registered legal entity.** Business Verification does not take
+   personal documents — incorporation or business-registration papers, a
+   government tax document, and a utility bill or bank statement whose
+   address matches official records exactly.
 2. **The website first.** Verification checks a site that loads over HTTPS
-   and confirms ownership by domain or phone, so Owner Action 1 (hosting and
-   domains) has to be finished before this can start.
-3. **A privacy policy and a working data-deletion callback**, on that domain.
-   App Review checks both.
-4. **Business Verification itself.** Up to about 14 business days.
-5. **App Review**, per permission, with a screencast showing the permission
-   actually being used in the product. The app has to be switched to Live
-   mode first, and that switch needs verification already done.
-6. **Data Use Checkup** every year afterwards, for as long as the access is
-   held.
+   and confirms ownership by domain or phone, so Owner Action 1 blocks this.
+3. **A privacy policy and a working data-deletion callback** on that domain.
+4. **Business Verification.** Up to about 14 business days.
+5. **App Review**, per permission, with a screencast of the permission being
+   used in the product, and the app switched to Live mode first — which
+   itself needs verification done.
+6. **Data Use Checkup** every year afterwards.
 
-### What each client does
+And then: apps using Page Public Content Access **do not receive comment
+ids**, so no reply threads and no stable way to avoid storing the same
+comment twice. Tier 2 buys the portals' *posts*, properly and reliably. Its
+comments are a much worse deal than Tier 1's.
 
-One click, once: the ordinary "connect your Facebook Page" authorisation that
-every social media tool uses, granting `pages_show_list`,
-`pages_read_engagement` and `pages_read_user_content`. They can revoke it
-themselves at any time, and it only ever covers Pages they already
-administer. A client who says no simply keeps the rest of the product.
+Worth verifying before committing to any of this: one vendor guide reports
+that comment author fields come back empty without a further feature,
+Business Asset User Profile Access, which is its own App Review. If true it
+affects Tier 1 as well, and it is the single fact most worth checking
+against Meta's own documentation first.
 
-### You can try it with one client before any of the above
-
-An app in Development mode can read data for people who hold a role on it —
-Administrator, Developer, Tester or Analytics User — and Development mode
-skips App Review entirely. So one willing client whose Page admin accepts a
-Tester invitation is enough to run the whole thing end to end and see
-whether the comments are worth having, before spending a day on
-verification paperwork.
-
-Sources worth re-reading before acting, because much of the detail above
-comes from third-party guides that disagreed with each other:
+Sources, because much of the procedural detail above comes from third-party
+guides that disagreed with each other:
 Meta's [access levels](https://developers.facebook.com/docs/graph-api/overview/access-levels),
 [permissions reference](https://developers.facebook.com/docs/permissions),
-and the [Live mode](https://developers.facebook.com/blog/post/2019/09/23/live-mode-for-production-use/)
-post.
+[Page Public Content Access](https://developers.secure.facebook.com/documentation/development/features-reference/page-public-content-access),
+the [Live mode](https://developers.facebook.com/blog/post/2019/09/23/live-mode-for-production-use/)
+post, and a [token exchange walkthrough](https://embedsocial.com/blog/facebook-graph-api/).
 
 ## 6. Apply Database Migrations
 
