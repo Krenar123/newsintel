@@ -630,11 +630,103 @@ class Article(Base):
     categories: Mapped[List["ArticleCategory"]] = relationship(
         back_populates="article"
     )
+    comments: Mapped[List["Comment"]] = relationship(back_populates="article")
 
     __table_args__ = (
         Index("ix_articles_source_published", "source_id", "published_at"),
         Index("ix_articles_source_fetched", "source_id", "fetched_at"),
         UniqueConstraint("platform", "external_id", name="uq_article_platform_external_id"),
+    )
+
+
+class Comment(Base):
+    """A public comment on a post this product monitors.
+
+    Not an Article, and the differences are the whole reason this table
+    exists. A comment has a parent it cannot be read without, an author who
+    is a member of the public rather than a byline, and no URL of its own.
+
+    Two fields carry decisions that cost real money to get wrong.
+
+    `external_id` is the source's own id for the comment, and it is
+    mandatory. A record without stable identity gets stored again on every
+    run: the parliamentary questions did exactly that, storing 459 rows,
+    then 161 more, and never settling, until identity came from the source
+    instead of from a guess about the text. Some sources will not give an
+    id -- Meta withholds it from apps using Page Public Content Access -- so
+    the importer derives one and sets `external_id_is_derived`, because a
+    derived id is stable against re-reading the same comment and *not*
+    stable against the author editing it. Which kind you have has to be
+    visible rather than inferred.
+
+    `author_name` is nullable for the same honesty. Some routes return the
+    comment and withhold who wrote it. An attack with no attacker is still
+    worth storing, and it must read as "the source did not say" rather than
+    as a blank that looks like an absent name.
+    """
+    __tablename__ = "comments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    article_id: Mapped[int] = mapped_column(
+        ForeignKey("articles.id"), index=True,
+        comment="The post this comment sits under"
+    )
+    parent_comment_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("comments.id"), index=True,
+        comment="Set when this is a reply to another comment"
+    )
+    platform: Mapped[str] = mapped_column(String(50), index=True)
+    external_id: Mapped[str] = mapped_column(
+        String(255), index=True,
+        comment="The source's own id for this comment, or a derived one"
+    )
+    external_id_is_derived: Mapped[bool] = mapped_column(
+        Boolean, default=False,
+        comment="True when the source gave no id and one was computed"
+    )
+    author_name: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        comment="Null means the source withheld it, not that it is unknown"
+    )
+    author_platform_id: Mapped[Optional[str]] = mapped_column(
+        String(255), index=True
+    )
+    text: Mapped[str] = mapped_column(Text)
+    search_text: Mapped[Optional[str]] = mapped_column(
+        Text,
+        comment="Normalized Cyrillic/Latin search blob for text and author"
+    )
+    language: Mapped[str] = mapped_column(String(10), default="mk")
+    like_count: Mapped[Optional[int]] = mapped_column(Integer)
+    reply_count: Mapped[Optional[int]] = mapped_column(Integer)
+    published_at: Mapped[Optional[datetime.datetime]] = mapped_column(
+        DateTime, index=True
+    )
+    fetched_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, default=func.now(), index=True
+    )
+    ingested_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, default=func.now()
+    )
+    ingestion_method: Mapped[str] = mapped_column(
+        String(50), default="import", index=True,
+        comment="How it arrived: graph_api, import, or another named route"
+    )
+    is_processed: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+    article: Mapped["Article"] = relationship(back_populates="comments")
+    replies: Mapped[List["Comment"]] = relationship(
+        back_populates="parent", remote_side=lambda: [Comment.parent_comment_id]
+    )
+    parent: Mapped[Optional["Comment"]] = relationship(
+        back_populates="replies", remote_side=lambda: [Comment.id]
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "platform", "external_id", name="uq_comment_platform_external_id"
+        ),
+        Index("ix_comments_article_published", "article_id", "published_at"),
     )
 
 
