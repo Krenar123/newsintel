@@ -36,6 +36,13 @@ DEMO_CLIENTS = [
         },
         "watchlist": [
             {
+                "item_type": WatchlistItemType.KEYWORD,
+                "label": "Граѓански Фронт",
+                "value": "Граѓански Фронт ГФ Gragjanski Front",
+                "priority": 1,
+                "notes": "The party this war room defends. Invented; demo only.",
+            },
+            {
                 "item_type": WatchlistItemType.TOPIC,
                 "label": "EU path and constitutional changes",
                 "value": "ЕУ уставни измени Бугари Европска Унија",
@@ -113,6 +120,43 @@ DEMO_CLIENTS = [
                 "value": "клевета навреда закон одговор демант",
                 "priority": 1,
                 "notes": "Connects response packs to legal-reference guidance.",
+            },
+        ],
+    },
+    {
+        "name": "NewsIntel Demo Journalist Desk",
+        "email": "demo-journalist@newsintel.local",
+        "client_type": ClientType.JOURNALIST,
+        "plan": SubscriptionPlan.PRO,
+        "country_code": "mk",
+        "language": "mk",
+        "risk_tolerance": "balanced",
+        "settings_json": {
+            "demo": True,
+            "presentation_focus": "pressure_on_the_reporter",
+            "briefing_language": "mk",
+        },
+        "watchlist": [
+            {
+                "item_type": WatchlistItemType.KEYWORD,
+                "label": "Ана Петровска",
+                "value": "Ана Петровска Ana Petrovska",
+                "priority": 1,
+                "notes": "The reporter this desk protects. Invented name; demo only.",
+            },
+            {
+                "item_type": WatchlistItemType.KEYWORD,
+                "label": "Pressure and discrediting language",
+                "value": "пристрасн лицемер предавник притисок оставка клевета",
+                "priority": 1,
+                "notes": "What an attack on a reporter sounds like before it is one.",
+            },
+            {
+                "item_type": WatchlistItemType.TOPIC,
+                "label": "Media law and source protection",
+                "value": "медиуми новинари извори заштита Закон за медиуми",
+                "priority": 2,
+                "notes": "Coverage that changes the ground the reporter works on.",
             },
         ],
     },
