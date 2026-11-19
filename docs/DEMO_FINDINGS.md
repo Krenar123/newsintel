@@ -4,12 +4,23 @@ Written 19 November 2026, while building demo coverage so the dashboards had
 something to show. Three of these are defects, found only because nothing had
 ever been ingested before and so nothing had ever been looked at.
 
-## 1. A bad alert row hides every alert, silently
+## 1. A bad alert row hides every alert, silently — FIXED 19 November 2026
 
-`GET /api/v1/alerts` returned **200 with an empty list** while the query was
-raising `LookupError: 'keyword' is not among the defined enum values`. One
-unparseable row and the client sees no alerts at all — not an error, not a
-partial list. Nothing.
+My first account of this was wrong and the reproduction corrected it. The
+endpoint does not return 200 with an empty list. It returns **500**, raising
+`LookupError: 'keyword' is not among the defined enum values`. The empty
+screen came from somewhere else, and it took two defects to produce it:
+
+1. **The API**: one unparseable row took the entire listing down. Every other
+   alert in the table went with it.
+2. **The browser**: that 500 arrived without CORS headers, so the fetch failed
+   outright, and the Alerts view rendered `alerts.data ?? []` — which is the
+   empty state. A client whose alerts were firing saw a page that reads
+   exactly like having none configured.
+
+The second one is what made it silent. An error the user can see is a bug; an
+error that renders as "nothing is watching you" is the thing the ownership
+rule was written to prevent.
 
 The comment beside `_alert_belongs_to_user` worries about precisely this
 outcome:
@@ -23,8 +34,19 @@ arrives anyway through a different door, because the endpoint swallows the
 exception. A client whose alerts are firing would see an empty Alerts screen
 and conclude nothing was wrong.
 
-Worth a guard test: an alert row that fails to deserialise must not be able
-to empty the list.
+**The fix.** `_readable_alerts` loads rows one at a time, so a row nobody can
+read costs only itself; the skipped ids are logged at error level and the
+response carries `X-Unreadable-Alerts`. The Alerts view now has three states
+instead of two — failed, loading, empty — and the active-alerts pill reads
+"Not loaded" rather than "0 active", because counting a failure as zero tells
+the same lie in miniature.
+
+Verified end to end against the demo database with an unreadable row planted
+beside two good ones: both good alerts render, and the server logs
+`alert_rows_unreadable alert_ids=[5]`. Three mutations applied, three caught;
+the first attempt at the view guard survived its mutation because it searched
+the whole panel, where the pill also mentions `alerts.isError`, so it now
+checks the list body alone.
 
 ## 2. A watchlist value is AND-ed across its words
 

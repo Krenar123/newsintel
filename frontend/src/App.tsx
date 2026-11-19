@@ -3688,10 +3688,26 @@ export function App() {
             <Panel
               eyebrow="Monitoring"
               title="Alert Rules"
-              action={<Pill tone="green">{alertData.filter((alert) => alert.is_active).length} active</Pill>}
+              action={
+                alerts.isError
+                  ? <Pill tone="coral">Not loaded</Pill>
+                  : <Pill tone="green">{alertData.filter((alert) => alert.is_active).length} active</Pill>
+              }
             >
               <div className="alert-list">
-                {alertData.length ? alertData.map((alert) => (
+                {/* Three states, not two. A failed request used to render the
+                    empty state, so a client whose alerts were firing was shown
+                    a page that reads as "nothing is watching you". Counting a
+                    failure as zero tells the same lie in the pill. */}
+                {alerts.isError ? (
+                  <div className="empty-state">
+                    Could not load your alerts. This does not mean you have none
+                    &mdash; it means we could not check. Try again, and tell us if
+                    it persists.
+                  </div>
+                ) : alerts.isLoading ? (
+                  <div className="empty-state">Loading your alerts&hellip;</div>
+                ) : alertData.length ? alertData.map((alert) => (
                   <AlertCard alert={alert} key={alert.id} onDeactivate={deactivateAlert} />
                 )) : (
                   <div className="empty-state">No alerts configured yet.</div>
