@@ -1079,6 +1079,44 @@ Page owner's own comments arrive as text with no commenter attached, which
 is most of the value gone for an attack-attribution product. Verify this
 against Meta's own docs before counting on Route 1.
 
+### Measured on 19 November 2026: what a logged-out page actually hands over
+
+Checked rather than argued about. A public Page was opened with no account,
+on BBC News because it is unambiguously public and busy enough to be a fair
+test.
+
+What came back: the post text, the link preview, the timestamp, and the
+engagement line -- **301 reactions, 51 comments, 8 shares**. Then exactly
+**one** comment, with its author, its age and its like count, followed by
+"View more comments" and "View all 4 replies".
+
+Clicking "View more comments" did nothing. No expansion, no second comment,
+and no login prompt either -- the control is simply inert without a session.
+The replies behaved the same way.
+
+So reading ten public Pages for posts and comments does not fail first on
+policy. It fails on delivery. **Facebook counts the comments at you and
+withholds them**: 51 exist, 1 arrives. Getting the other 50 needs a
+logged-in session, which is the clearest terms breach of the lot, is what
+gets accounts banned, and is the one thing that will not be written here.
+
+For posts alone a logged-out page does carry real content -- but the
+official API returns the same posts without any of this, and the ten Pages
+can be configured in `config/countries/north_macedonia.yaml` today.
+
+### The portals' own sites are open, and mostly have no comments
+
+Checked the same day. `telma.com.mk` disallows only `/wp-admin/`,
+`kanal5.com.mk` disallows nothing, `sitel.com.mk` ships a stock Drupal
+policy, and `time.mk` disallows a few paths. `kajgana.com` publishes
+Content-Signals -- the same mechanism this project already read and
+respected while researching the gazette.
+
+The catch is that the broadcasters' own sites carry no comment section worth
+reading. That is precisely why the argument happens on Facebook, and why
+those comments have no cheap substitute. Forum-style sites like Kajgana are
+the exception, and they are open.
+
 ### The route with nothing to apply for: YouTube
 
 Not in the repo. `src/ingestion/` has RSS, the generic scraper, the Assembly
