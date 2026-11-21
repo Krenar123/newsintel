@@ -234,6 +234,14 @@ export function RiskCard({
             {item.attack_count} attacking {item.attack_count === 1 ? "report" : "reports"}
           </Pill>
         )}
+        {/* Without this the card read "0 attacking reports" beside a
+            sentence accusing the client of something, because the count
+            above requires a speaker we may name and these have none. */}
+        {!readerMode && (item.unattributed_attack_count ?? 0) > 0 ? (
+          <Pill tone="coral">
+            {item.unattributed_attack_count} unattributed
+          </Pill>
+        ) : null}
         {onResponsePack && !readerMode ? (
           <button className="text-button" onClick={() => onResponsePack(item.watchlist_item_id)}>
             {researchMode ? "Evidence Pack" : "Response Pack"}

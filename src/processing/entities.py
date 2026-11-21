@@ -30,6 +30,49 @@ def is_likely_entity_name(name: str, entity_type: str = "") -> bool:
     return not EntityExtractor.entity_quality_reasons(name, entity_type, canonical)
 
 
+def ner_model_report() -> dict:
+    """Which NER models this process can actually load.
+
+    Nothing checked this, and the consequence is quiet. Without a model
+    the extractor falls back to the curated registry, which it logs once
+    per article and reports nowhere: coverage of anyone outside the 192
+    curated names simply stops, no attacker is ever proposed, and the
+    attack review queue never fills, so even the "awaiting review" answer
+    becomes unavailable. A venv rebuilt without `spacy download` looks
+    exactly like a healthy one.
+
+    This is reported and not gated on. Restarting a container does not
+    install a model, so failing readiness over it would only take a
+    working API offline.
+    """
+    try:
+        from spacy.util import is_package
+    except ImportError:
+        return {
+            "ok": False,
+            "installed": [],
+            "missing": list(EntityExtractor.SPACY_MODELS),
+            "detail": "spaCy is not installed; extraction is registry-only.",
+        }
+
+    installed = [name for name in EntityExtractor.SPACY_MODELS if is_package(name)]
+    missing = [name for name in EntityExtractor.SPACY_MODELS if name not in installed]
+    multilingual_ok = "xx_ent_wiki_sm" in installed
+    return {
+        # The multilingual model is the one that matters here: the
+        # corpus is Macedonian and Albanian.
+        "ok": multilingual_ok,
+        "installed": installed,
+        "missing": missing,
+        "detail": (
+            "NER models loaded."
+            if not missing else
+            "Entity extraction is registry-only; nobody outside the curated "
+            f"lexicon will be found. Run: python -m spacy download {' '.join(missing)}"
+        ),
+    }
+
+
 def corrected_entity_type(name: str, entity_type: str = "") -> str:
     """Return a corrected display/storage type for common NER mistakes."""
     canonical = EntityExtractor._canonicalize(name)
@@ -269,6 +312,10 @@ class EntityExtractor:
             path=str(path),
         )
         return list(self._registry.entities)
+
+    # The two models the extractor asks for by name. Named once so the
+    # readiness check and the loader cannot disagree about which they are.
+    SPACY_MODELS = ("en_core_web_sm", "xx_ent_wiki_sm")
 
     def _load_models(self):
         """Load local entity candidate models configured for this worker."""

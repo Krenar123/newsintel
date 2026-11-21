@@ -169,7 +169,7 @@ from src.api.schemas import (
     PoliticalRiskResponse, AlertCreate, RiskAlertSuggestionCreate,
 )
 from src.processing.entities import (
-    corrected_entity_type, is_likely_entity_name, EntityExtractor,
+    corrected_entity_type, is_likely_entity_name, ner_model_report, EntityExtractor,
 )
 from src.processing.entity_registry import EntityRegistry, alias_value
 from src.processing.story_clustering import StoryClusterer
@@ -7197,6 +7197,10 @@ def get_attack_timeline(
             "sentiment": sentiment,
             "mention_count": mention_count or 1,
             "attack_language": attack_language,
+            # An attack the analyzer found and would not attribute. The
+            # timeline called these "mention", which is the one reading
+            # the sentence rules out.
+            "unattributed_attack": detail.get("unattributed_attack", False),
             "attack_categories": categories,
             "attacker": detail.get("attacker"),
             "target": detail.get("target"),
@@ -8021,6 +8025,19 @@ def readiness_check(response: Response, db: Session = Depends(get_db)):
             ready = False
             logger.error("Readiness check failed on schema: %s", error)
             checks["schema"] = {"ok": False, "detail": "Schema could not be inspected."}
+
+    # Reported, deliberately not gated on. Without an NER model the API
+    # serves every request correctly and extracts nobody outside the
+    # curated registry -- a real degradation, and not one a restart
+    # fixes, so turning it into a 503 would take a working API offline
+    # and change nothing. See ner_model_report for what it costs.
+    ner = ner_model_report()
+    checks["entity_extraction"] = {
+        "ok": ner["ok"],
+        "detail": ner["detail"],
+        "blocks_readiness": False,
+        "missing_models": ner["missing"],
+    }
 
     if not ready:
         response.status_code = 503
@@ -10399,9 +10416,17 @@ def _attack_detail_for_article(
     if target_entity:
         aliases.extend((target_entity.metadata_json or {}).get("aliases", []) or [])
     candidate_attackers = []
+    # Names that would have served as the attacker but have not been
+    # approved for a client surface. Counted, never listed: the reason
+    # they are excluded is that nobody has checked them, and the NER
+    # model this product runs mislabels Macedonian people as places
+    # often enough that an unchecked name is a real risk to publish.
+    # The count is what tells an operator there is something in the
+    # review queue standing between the client and an answer.
+    names_awaiting_review = 0
     for mention in article.entity_mentions:
         entity = mention.entity
-        if not is_client_publishable_entity(entity):
+        if entity is None:
             continue
         entity_type = corrected_entity_type(entity.name, entity.entity_type.value)
         if entity_type not in (EntityType.PERSON.value, EntityType.ORGANIZATION.value):
@@ -10415,6 +10440,9 @@ def _attack_detail_for_article(
             tokens = entity.name.split()
             if len(tokens) > 3 or not all(token[:1].isupper() for token in tokens):
                 continue
+        if not is_client_publishable_entity(entity):
+            names_awaiting_review += 1
+            continue
         candidate_attackers.append(entity.name)
     detail = analyze_attack_text(
         title=article.title or "",
@@ -10424,8 +10452,13 @@ def _attack_detail_for_article(
         candidate_attackers=candidate_attackers,
     )
     article_date = article.published_at or article.fetched_at or article.ingested_at
+    blocked_by = None
+    if detail["unattributed_attack"]:
+        blocked_by = "awaiting_review" if names_awaiting_review else "no_name_found"
     return {
         **detail,
+        "attribution_blocked_by": blocked_by,
+        "names_awaiting_review": names_awaiting_review,
         "article_id": article.id,
         "title": article.title,
         "url": article.url,
@@ -10479,6 +10512,11 @@ def _apply_attack_review(detail: dict, review: Optional[AttackReview]) -> dict:
         return {
             **reviewed,
             "is_attack": False,
+            # Rejected means rejected. Without this it would come back
+            # through the unattributed door the next time the dashboard
+            # was built, having lost only the name.
+            "unattributed_attack": False,
+            "attribution_blocked_by": None,
             "attacker": None,
             "allegation": None,
             "quote": None,
@@ -10487,6 +10525,8 @@ def _apply_attack_review(detail: dict, review: Optional[AttackReview]) -> dict:
     if status == "corrected":
         reviewed.update({
             "is_attack": True,
+            "unattributed_attack": False,
+            "attribution_blocked_by": None,
             "attacker": review.corrected_attacker or detail.get("attacker"),
             "target": review.corrected_target or detail.get("target"),
             "allegation": review.corrected_allegation or detail.get("allegation"),
@@ -10597,6 +10637,7 @@ def _build_watchlist_risk_items(
         latest_at = None
         latest_article = None
         attack_details = []
+        unattributed_attacks = []
 
         for article, sentiment, mention_count in articles:
             total_mentions += mention_count or 1
@@ -10616,6 +10657,8 @@ def _build_watchlist_risk_items(
                 attack_count += 1
                 for category in detail["categories"]:
                     attack_categories[category] = attack_categories.get(category, 0) + 1
+            elif detail["unattributed_attack"]:
+                unattributed_attacks.append(detail)
 
         severity = _risk_severity(
             article_count=len(articles),
@@ -10624,6 +10667,7 @@ def _build_watchlist_risk_items(
             attack_count=attack_count,
             priority=item.priority,
             item_type=item.item_type.value,
+            unattributed_attack_count=len(unattributed_attacks),
         )
         if severity == "none" and not include_quiet:
             continue
@@ -10656,6 +10700,14 @@ def _build_watchlist_risk_items(
             "negative_count": negative_count,
             "attack_count": attack_count,
             "attack_categories": attack_categories,
+            # Attack language aimed at this item that the product will
+            # not put a name to. Reported rather than dropped, because
+            # an unanswerable question is not the same as no question.
+            "unattributed_attack_count": len(unattributed_attacks),
+            "unattributed_attacks": unattributed_attacks[:25],
+            "names_awaiting_review": sum(
+                detail["names_awaiting_review"] for detail in unattributed_attacks
+            ),
             # Keep enough cited rows for attack-specific portal spread while
             # still bounding dashboard payload size.
             "attack_details": attack_details[:25],
@@ -10704,6 +10756,7 @@ def _risk_item_from_article_rows(
     sources = set()
     latest_at = None
     attack_details = []
+    unattributed_attacks = []
     review_map = _attack_review_map(
         db,
         [item.id],
@@ -10727,6 +10780,8 @@ def _risk_item_from_article_rows(
             attack_count += 1
             for category in detail["categories"]:
                 attack_categories[category] = attack_categories.get(category, 0) + 1
+        elif detail["unattributed_attack"]:
+            unattributed_attacks.append(detail)
 
     severity = _risk_severity(
         article_count=len(articles),
@@ -10735,6 +10790,7 @@ def _risk_item_from_article_rows(
         attack_count=attack_count,
         priority=item.priority,
         item_type=item.item_type.value,
+        unattributed_attack_count=len(unattributed_attacks),
     )
     attack_details = _enrich_attack_spread(
         attack_details,
@@ -10750,6 +10806,11 @@ def _risk_item_from_article_rows(
         "negative_count": negative_count,
         "attack_count": attack_count,
         "attack_categories": attack_categories,
+        "unattributed_attack_count": len(unattributed_attacks),
+        "unattributed_attacks": unattributed_attacks[:25],
+        "names_awaiting_review": sum(
+            detail["names_awaiting_review"] for detail in unattributed_attacks
+        ),
         "attack_details": attack_details[:25],
         "mention_count": total_mentions,
         "latest_at": latest_at.isoformat() if latest_at else None,
@@ -10861,6 +10922,7 @@ def _risk_severity(
     attack_count: int,
     priority: int,
     item_type: str | None = None,
+    unattributed_attack_count: int = 0,
 ) -> str:
     """How much trouble this watchlist item is in, for the client.
 
@@ -10887,7 +10949,7 @@ def _risk_severity(
         severity = "medium"
     elif monitoring:
         severity = "low" if article_count else "none"
-    elif attack_count or negative_count:
+    elif attack_count or negative_count or unattributed_attack_count:
         severity = "low"
     else:
         severity = "none"
@@ -10895,7 +10957,12 @@ def _risk_severity(
     # Loud is not the same as bad. With nothing negative detected,
     # all this item has is coverage, so it can be worth reading and
     # no more -- whatever the volume.
-    if not monitoring and not attack_count and not negative_count:
+    if (
+        not monitoring
+        and not attack_count
+        and not negative_count
+        and not unattributed_attack_count
+    ):
         if SEVERITY_ORDER.index(severity) > SEVERITY_ORDER.index(UNSIGNALLED_CEILING):
             return UNSIGNALLED_CEILING
     return severity
