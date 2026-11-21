@@ -2860,6 +2860,26 @@ strong {
   font-size: 22px;
 }
 
+/* Findings the product will not attribute. Set apart from the sourced
+   reports above them so the difference is visible before the text is
+   read, and marked down a little because the speaker is unestablished. */
+.figure-risk-unattributed {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.figure-risk-unattributed > h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 /* Two columns only while two columns leave the headline column room. At
    748px of panel these were 349px cards giving a 66-character headline
    133px, which is "Filipce demands..." six times over. */

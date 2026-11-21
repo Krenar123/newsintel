@@ -2,8 +2,9 @@
 
 Written 19 November 2026, while building demo coverage so the dashboards had
 something to show. Three of these are defects, found only because nothing had
-ever been ingested before and so nothing had ever been looked at. The first
-two are fixed; the third is a design consequence worth knowing about.
+ever been ingested before and so nothing had ever been looked at. All three
+are now fixed, and the third one's first diagnosis here was wrong -- it is
+corrected in place below.
 
 ## 1. A bad alert row hides every alert, silently — FIXED 19 November 2026
 
@@ -146,24 +147,93 @@ The template invites that key, the docs tell you to use the script, and only
 other names the same subject goes by, which is exactly what a value lists, so
 they now fold into it.
 
-## 3. Attack attribution needs the attacker to be a known entity
+## 3. Attack attribution needs the attacker to be a known entity — FIXED 21 November 2026
 
 `analyze_attack_text` is strict on purpose — target, explicit attack verb and
 a named attacker in one sentence — and it works. Fed the demo sentence
 directly it returns `is_attack: True`, attacker `Елена Трајковска`,
 confidence 0.75.
 
-Through the pipeline it returns nothing, because `candidate_attackers` comes
-from entities extracted on the article, and the extractor only produced the
-16 registry entities. All 16 are institutions and cities. The invented people
-were not picked up at all, by the registry (they are not in it) or by the
-multilingual NER model.
+Through the pipeline it returned nothing, and the account I wrote here on 19
+November was wrong about why. I said the multilingual NER model had not
+picked the invented people up. **The model was never loaded.** Neither
+`en_core_web_sm` nor `xx_ent_wiki_sm` was installed in this checkout — the
+venv was rebuilt after the Python 3.12 incident and the models went with it —
+so extraction had silently fallen back to the curated registry, and the only
+trace was one log line per article. The Dockerfile does install both, so
+production has them; a developer machine, or any deployment that loses them,
+looks exactly like a healthy one.
 
-So attack attribution works for the 192 names in the curated registry and
-quietly does not for anyone else. That is a reasonable design — precision
-over recall is the stated posture — but it means **the registry is the
-feature**, not a lookup table beside it, and a politician missing from it is
-invisible to the product's headline capability rather than merely unlabelled.
+### What the gate actually is
 
-It also means the demo understates the product: with real Macedonian
-politicians the war room lights up, and with an invented cast it cannot.
+With the models installed, a discovered name is stored `needs_review` and
+`candidate_attackers` is drawn from entities a client may be shown. So the
+attacker is excluded until a reviewer approves the name. That gate is right,
+and the model is the reason: `xx_ent_wiki_sm` on Macedonian returns
+`Христијан Мицкоски` and `Димитар Ковачевски` as **locations**, misses
+`Дарко Јанкулоски` entirely, and clips `Сања Доневска` to `Доневска`. Of the
+eight names it found across the 21 demo articles, one was a party typed as a
+person and one was a first name on its own. Publishing that unchecked would
+be worse than publishing nothing.
+
+### What was wrong was the silence
+
+`if detail["is_attack"]` dropped everything that failed the naming rule. On
+the seeded database that was **17 article and watchlist-item pairs where the
+target and an explicit attack verb were in one sentence** — and every client
+panel read zero. The political figure's screen said "No sourced risk reports
+in the selected window." while an article accused them by name.
+
+The information to say otherwise was already in the dict, in
+`extraction_basis`, and thrown away.
+
+### The fix
+
+The naming rule is untouched and no unreviewed name is published. What
+changed is that a finding the product made is now reported as the finding it
+is:
+
+- `analyze_attack_text` returns `unattributed_attack`, never true at the same
+  time as `is_attack`, and keeps the sentence for it.
+- `_attack_detail_for_article` counts — never lists — the candidate names that
+  were excluded for want of review, and says which of the two reasons applies:
+  `awaiting_review` or `no_name_found`. An operator can clear one of those and
+  not the other.
+- Both risk builders carry `unattributed_attack_count`, the findings, and
+  `names_awaiting_review`.
+- Severity treats an unattributed attack as something negative detected, so
+  the "loud is not the same as bad" cap no longer applies to an item that was
+  attacked, and such an item is never dropped as quiet. The score itself is
+  unchanged.
+- A rejected review now clears `unattributed_attack` too, or the finding an
+  operator rejected would come back through the new door with only the name
+  removed.
+- The risk panel, the risk card pill, the snapshot tile and the attack
+  timeline all say it. The timeline used to label these "mention", which is
+  the one reading the sentence rules out.
+
+On the demo accounts: 17 findings that were reported as nothing are now
+reported, with 8 candidate names in the review queue behind them —
+`docs/demo-screens/13-an-attack-we-will-not-name.jpg`.
+
+Seventeen mutations applied, all caught. Four survived first, three of them
+because the guard checked that a string appeared in a file rather than that
+the branch holding it could be reached.
+
+### And nothing said the model was missing
+
+`/health/ready` now reports `entity_extraction`: which models are loadable,
+which are missing, and the `spacy download` line that fixes it. It does not
+gate readiness — a restart does not install a model, so a 503 would take a
+working API offline and change nothing.
+
+This matters more now than it did: with no model there are no candidate names
+at all, so every finding is `no_name_found`, the review queue never fills, and
+even the "waiting on a reviewer" answer is unavailable.
+
+### What has not changed
+
+The registry is still the feature. With real Macedonian politicians the war
+room lights up on the 192 curated names; with an invented cast it reports
+attacks it will not attribute, which is the honest answer and not the same as
+silence.

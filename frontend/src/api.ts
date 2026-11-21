@@ -688,6 +688,13 @@ export type WatchlistItemInput = {
 
 export type AttackDetail = {
   is_attack: boolean;
+  /** Target and an explicit attack verb in one sentence, with nobody we
+      may name as the speaker. Never true at the same time as is_attack. */
+  unattributed_attack?: boolean;
+  /** Why no name: "awaiting_review" when a candidate is in the review
+      queue, "no_name_found" when the model found nobody. */
+  attribution_blocked_by?: "awaiting_review" | "no_name_found" | null;
+  names_awaiting_review?: number;
   target?: string | null;
   attacker?: string | null;
   allegation?: string | null;
@@ -759,6 +766,15 @@ export type RiskItem = {
   attack_count: number;
   attack_categories?: Record<string, number>;
   attack_details?: AttackDetail[];
+  /** Attack language aimed at this item that we will not put a name to.
+      Counted separately from attack_count, which requires an attacker:
+      zero attributed attacks beside a non-zero count here means the
+      finding is real and the speaker is not established. */
+  unattributed_attack_count?: number;
+  unattributed_attacks?: AttackDetail[];
+  /** How many candidate attacker names are sitting in the review queue
+      behind those findings. Never the names themselves. */
+  names_awaiting_review?: number;
   mention_count: number;
   latest_at?: string | null;
   latest_title?: string | null;
@@ -801,6 +817,9 @@ export type AttackTimeline = {
     sentiment?: number | null;
     mention_count: number;
     attack_language: boolean;
+    /** Attack language aimed at the tracked item with no speaker we may
+        name. Not attack_language, and not a plain mention either. */
+    unattributed_attack?: boolean;
     attack_categories: string[];
     attacker?: string | null;
     target?: string | null;

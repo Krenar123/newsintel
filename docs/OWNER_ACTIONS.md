@@ -156,7 +156,25 @@ Meta's [access levels](https://developers.facebook.com/docs/graph-api/overview/a
 the [Live mode](https://developers.facebook.com/blog/post/2019/09/23/live-mode-for-production-use/)
 post, and a [token exchange walkthrough](https://embedsocial.com/blog/facebook-graph-api/).
 
-## 6. Apply Database Migrations
+## 6. Confirm Entity Extraction Has Its Models
+
+The Docker image installs both spaCy models. Any other way of running the
+API -- a virtualenv on a server, a rebuilt developer venv -- needs them
+installed explicitly:
+
+```powershell
+python -m spacy download en_core_web_sm
+python -m spacy download xx_ent_wiki_sm
+```
+
+Without them nothing breaks loudly. Extraction falls back to the curated
+registry, so coverage of anyone outside the 192 curated names stops, no
+attacker is ever proposed for an attack, and the review queue never fills.
+`GET /health/ready` reports this under `entity_extraction`; it deliberately
+does not fail readiness, because restarting a container does not install a
+model.
+
+## 7. Apply Database Migrations
 
 Run this once per deployment, before starting the API, and never from two
 places at the same time:
@@ -169,7 +187,7 @@ A database created by `scripts/setup_db.py` is already stamped. A database
 that predates Alembic is at the baseline schema, so stamp it once with
 `python -m alembic stamp head` and upgrade from there.
 
-## 7. Run The Release Gate
+## 8. Run The Release Gate
 
 For local code checks:
 

@@ -91,6 +91,12 @@ def analyze_attack_text(
     # explicit attack verb in one sentence, plus a named attacker before it.
     # This deliberately favors precision over recall for public-response work.
     is_attack = bool(target_present and explicit_verb and attacker)
+    # Naming nobody is the right answer when nobody can be named. Reporting
+    # nothing is not. The caller used to see only `is_attack`, so a sentence
+    # saying in plain words that the client was accused of something -- with
+    # the accuser absent from `candidate_attackers` because no reviewer has
+    # approved the name yet -- left the client's panel reading zero.
+    unattributed_attack = bool(target_present and explicit_verb and not attacker)
     quote = _quote_from_text(relevant) if is_attack else None
 
     confidence = 0.0
@@ -109,9 +115,16 @@ def analyze_attack_text(
 
     return {
         "is_attack": is_attack,
+        # An attack found but not attributed. Never both: `is_attack`
+        # requires an attacker and this requires there to be none.
+        "unattributed_attack": unattributed_attack,
         "target": target if target_present else None,
         "attacker": attacker,
-        "allegation": _clip(relevant, 420) if is_attack else None,
+        # The sentence is the finding whether or not anyone is named, and
+        # it is the article's own words, not an assertion of ours.
+        "allegation": (
+            _clip(relevant, 420) if (is_attack or unattributed_attack) else None
+        ),
         "quote": quote,
         "categories": categories,
         "confidence": round(min(confidence, 1.0), 2),

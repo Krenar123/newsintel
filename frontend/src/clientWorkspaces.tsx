@@ -979,6 +979,22 @@ export function PoliticalFigureWorkspace({
     || clientDash.risk_items.find((item) => item.attack_count > 0)
     || clientDash.risk_items[0];
   const attackItems = clientDash.risk_items.filter((item) => item.attack_count > 0);
+  // Attack language aimed at this client that the product will not put a
+  // name to. These used to be dropped: `attack_count` is zero for them,
+  // so the panel said "No sourced risk reports in the selected window"
+  // while the sentences sat in the database. The finding is real; only
+  // the speaker is unestablished, and that is what the card says.
+  const unattributedItems = clientDash.risk_items.filter(
+    (item) => !item.attack_count && (item.unattributed_attack_count ?? 0) > 0,
+  );
+  const unattributedCount = unattributedItems.reduce(
+    (total, item) => total + (item.unattributed_attack_count ?? 0),
+    0,
+  );
+  const namesAwaitingReview = unattributedItems.reduce(
+    (total, item) => total + (item.names_awaiting_review ?? 0),
+    0,
+  );
   const allAttackDetails = uniqueAttackDetails(attackItems);
   const targetAttackDetails = targetRisk?.attack_details || [];
   const mentionSources = sourceBreakdownFromArticles(clientDash.recent_articles);
@@ -1061,6 +1077,14 @@ export function PoliticalFigureWorkspace({
         <div>
           <span>Sourced risk reports</span>
           <strong>{allAttackDetails.length}</strong>
+          {/* The tile counts attributed reports, which is what its label
+              says, and a reader scanning tiles stops at the number. A
+              zero here over a panel listing two findings is one screen
+              giving two answers, so the tile names the other count
+              rather than absorbing it. */}
+          {unattributedCount ? (
+            <small>{unattributedCount} more, speaker not established</small>
+          ) : null}
         </div>
         <div>
           <span>Saved cases</span>
@@ -1268,7 +1292,7 @@ export function PoliticalFigureWorkspace({
                     <div className="card-meta">
                       <Pill tone={severityTone(item.severity)}>{item.severity}</Pill>
                       <Pill>{item.attack_count} sourced reports</Pill>
-                      <Pill>{item.source_count} portals</Pill>
+                      <Pill>{item.source_count} {item.source_count === 1 ? "portal" : "portals"}</Pill>
                     </div>
                     {/* The heading used to be the critic's name. Two watchlist
                         items that share one lead report -- a figure and the
@@ -1337,7 +1361,68 @@ export function PoliticalFigureWorkspace({
                   </div>
                 </article>
               );
-            }) : <div className="empty-state">No sourced risk reports in the selected window.</div>}
+            }) : null}
+
+            {unattributedItems.length ? (
+              <div className="figure-risk-unattributed">
+                <h3>Aimed at you, speaker not established</h3>
+                <p className="panel-intro">
+                  An outlet used attack language about {unattributedItems.length === 1 ? "one" : unattributedItems.length} of the
+                  things you follow, in the sentences below, and we will not name who said it.
+                  {namesAwaitingReview > 0
+                    ? ` ${namesAwaitingReview === 1 ? "One name is" : `${namesAwaitingReview} names are`} waiting in the review queue; once approved, these become attributed reports.`
+                    : " No name was found in the sentence."}
+                </p>
+                {unattributedItems.map((item) => (
+                  <article className="figure-attack-card" key={`unattributed-${item.watchlist_item_id}`}>
+                    <div>
+                      <div className="card-meta">
+                        <Pill tone={severityTone(item.severity)}>{item.severity}</Pill>
+                        <Pill>{item.unattributed_attack_count} unattributed</Pill>
+                        <Pill>{item.source_count} {item.source_count === 1 ? "portal" : "portals"}</Pill>
+                      </div>
+                      <h3>{item.label}</h3>
+                      <p className="figure-risk-attacker">Speaker not established</p>
+                      {item.unattributed_attacks?.[0]?.allegation ? (
+                        <strong className="figure-risk-claim">{item.unattributed_attacks[0].allegation}</strong>
+                      ) : null}
+                      <details className="attack-evidence-disclosure">
+                        <summary>Review cited reports ({item.unattributed_attacks?.length ?? 0})</summary>
+                        <div className="attack-evidence-body">
+                          {(item.unattributed_attacks || []).slice(0, 5).map((detail) => (
+                            <article className="attack-source-item" key={detail.article_id}>
+                              <strong>{detail.reported_by}: {detail.title}</strong>
+                              <p>{detail.allegation || "No exact extract was preserved."}</p>
+                              <div className="card-meta">
+                                <span>{dateLabel(detail.published_at)}</span>
+                                <span>
+                                  {detail.attribution_blocked_by === "awaiting_review"
+                                    ? "A candidate name is awaiting review"
+                                    : "No speaker named in the sentence"}
+                                </span>
+                              </div>
+                              <a href={detail.url} target="_blank" rel="noreferrer">Open original report</a>
+                            </article>
+                          ))}
+                        </div>
+                      </details>
+                    </div>
+                    <div className="figure-action-row vertical">
+                      <button className="secondary-button" type="button" onClick={() => onTimeline(item.watchlist_item_id)}>
+                        Timeline
+                      </button>
+                      <button className="text-button" type="button" onClick={() => onSaveCase(item.watchlist_item_id)}>
+                        Save case
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : null}
+
+            {!attackItems.length && !unattributedItems.length ? (
+              <div className="empty-state">No sourced risk reports in the selected window.</div>
+            ) : null}
             {status ? <div className="empty-state">{status}</div> : null}
           </div>
         </Panel>

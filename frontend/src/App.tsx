@@ -4426,8 +4426,12 @@ export function App() {
                         <div className="card-meta">
                           <Pill>{dateLabel(event.event_at)}</Pill>
                           <Pill>{event.source_name}</Pill>
-                          <Pill tone={event.attack_language ? "coral" : "default"}>
-                            {event.attack_language ? "attack signal" : "mention"}
+                          <Pill tone={event.attack_language || event.unattributed_attack ? "coral" : "default"}>
+                            {event.attack_language
+                              ? "attack signal"
+                              : event.unattributed_attack
+                                ? "attack, speaker unknown"
+                                : "mention"}
                           </Pill>
                         </div>
                         <a className="article-title" href={event.url} target="_blank" rel="noreferrer">
