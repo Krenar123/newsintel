@@ -19,6 +19,7 @@ import structlog
 
 from config import settings
 from src.processing.entity_registry import EntityRegistry, canonicalize
+from src.processing.llm_entities import LLMEntityExtractor
 
 logger = structlog.get_logger()
 
@@ -126,6 +127,9 @@ class EntityExtractionResult:
     org_count: int = 0
     location_count: int = 0
     processing_time_ms: float = 0
+    #: What the model extraction call did and cost, when one was made.
+    #: ``None`` means no call: the switch is off or no key is configured.
+    llm: Optional[dict] = None
 
 
 class EntityExtractor:
@@ -300,6 +304,9 @@ class EntityExtractor:
         self._languages = languages or ["en"]
         self._lexicon = self._load_lexicon()
         self._load_models()
+        # Fail-closed on its own: with no key and no switch it returns
+        # nothing and the ensemble is exactly what it was before.
+        self._llm = LLMEntityExtractor()
 
     def _load_lexicon(self) -> list:
         """Load and validate the curated entity registry."""
@@ -448,6 +455,7 @@ class EntityExtractor:
                 raw_entities[identity]["contexts"].append(context)
 
         self._extract_gliner_entities(limited_text, language, raw_entities)
+        llm_report = self._extract_llm_entities(limited_text, language, raw_entities)
 
         # Curated aliases resolve identity; unreviewed candidates remain separate.
         merged = self._merge_similar(raw_entities)
@@ -499,6 +507,7 @@ class EntityExtractor:
                 1 for e in entities if e.entity_type == "location"
             ),
             processing_time_ms=round(elapsed_ms, 1),
+            llm=llm_report,
         )
 
     def _get_model(self, language: str):
@@ -618,6 +627,65 @@ class EntityExtractor:
                 if context and context not in candidate["contexts"] and len(candidate["contexts"]) < 3:
                     candidate["contexts"].append(context)
 
+    def _extract_llm_entities(
+        self,
+        text: str,
+        language: str,
+        raw_entities: dict[tuple[str, str], dict],
+    ) -> Optional[dict]:
+        """Add review-only model candidates, and report what the call cost.
+
+        Returns ``None`` when no call was made, so a caller can tell
+        "the model found nothing" apart from "the model never ran" --
+        a distinction the spaCy path spent two weeks failing to make.
+        """
+        extractor = getattr(self, "_llm", None)
+        if extractor is None or not extractor.available:
+            return None
+
+        extraction = extractor.extract(text, language=language)
+        if not extraction.ok:
+            return extraction.report()
+
+        for proposal in extraction.entities:
+            name = proposal.name.strip()
+            start, end = proposal.spans[0]
+            context = EntityRegistry.context_for_span(text, start, end)
+            canonical = self._canonicalize(name)
+            entity_type = self._correct_entity_type(canonical, proposal.entity_type)
+            if not self._is_valid_entity(name, entity_type, canonical):
+                continue
+            if self._is_covered_by_lexicon(canonical, entity_type, raw_entities):
+                continue
+            identity = (canonical, entity_type)
+            candidate = raw_entities.setdefault(identity, {
+                "name": name,
+                "canonical_name": canonical,
+                "entity_type": entity_type,
+                "count": 0,
+                "contexts": [],
+                "confidence": 0.0,
+                "provenance": set(),
+                "publishable": False,
+                "matched_aliases": set(),
+                "decision_reasons": {"model_discovery_requires_review"},
+                "model_votes": set(),
+                "model_score": 0.0,
+                "spans": set(),
+            })
+            candidate.setdefault("spans", set()).update(proposal.spans)
+            candidate["count"] = len(candidate["spans"])
+            candidate.setdefault("provenance", set()).add(extractor.PROVENANCE)
+            candidate.setdefault("model_votes", set()).add(extractor.PROVENANCE)
+            if len(candidate["model_votes"]) >= 2:
+                candidate.setdefault("decision_reasons", set()).add("multi_model_agreement")
+            for span_start, span_end in proposal.spans[:3]:
+                snippet = EntityRegistry.context_for_span(text, span_start, span_end)
+                if snippet and snippet not in candidate["contexts"] and len(candidate["contexts"]) < 3:
+                    candidate["contexts"].append(snippet)
+
+        return extraction.report()
+
     @staticmethod
     def _iter_model_chunks(text: str, target_size: int = 4000):
         cursor = 0
@@ -641,6 +709,17 @@ class EntityExtractor:
         votes = set(candidate.get("model_votes") or [])
         score = float(candidate.get("model_score") or 0.0)
         if len(votes) >= 2 or ("gliner_multilingual" in votes and score >= 0.80):
+            return True
+        # The rules below are shape heuristics -- capitalisation,
+        # surname suffixes, a nearby cue word -- standing in for a
+        # judgement the local models cannot make. A model that read the
+        # sentence has already made that judgement, and the span check
+        # in llm_entities proved the name is in the article, so its
+        # candidate is admitted on its own vote. Whether that is the
+        # right call is a measurement, not an opinion: it is what
+        # scripts/evaluate_entity_annotations.py --extractor compares.
+        # Admitted still means NEEDS_REVIEW, never published.
+        if LLMEntityExtractor.PROVENANCE in votes:
             return True
         if int(candidate.get("count", 0)) >= 2:
             return True

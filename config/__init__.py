@@ -54,7 +54,20 @@ class Settings(BaseSettings):
     rag_max_per_source: int = 4
     rag_max_evidence: int = 16
 
-    # Entity intelligence. GLiNER is optional and runs locally when installed.
+    # Entity intelligence. The local models are measurably poor on
+    # Macedonian (docs/DEMO_FINDINGS.md section 3), so a model may be
+    # asked for candidates instead. Off by default: it costs money per
+    # article, and nothing about the review gate changes when it is on.
+    enable_llm_ner: bool = False
+    llm_ner_model: str = "claude-haiku-5-5"
+    # News is written lede-first and names cluster at the top, so the
+    # cap costs little recall and bounds the bill per article.
+    llm_ner_max_chars: int = 6000
+    llm_ner_max_output_tokens: int = 2000
+    # Listing names is not a reasoning problem and thinking bills as output.
+    llm_ner_effort: str = "low"
+
+    # GLiNER is optional and runs locally when installed.
     enable_gliner_ner: bool = False
     gliner_model: str = "urchade/gliner_multi-v2.1"
     gliner_threshold: float = 0.62

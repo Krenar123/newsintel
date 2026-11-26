@@ -537,14 +537,28 @@ the review queue) → verification only if the account will *act as* a figure
 the history. A new client must never see an empty dashboard; the backfill
 is what makes day one credible, and it is a one-off ~$20 on Haiku Batch.
 
-## F. Measurement
+## F. Measurement — ENTITY HALF DONE 26 November 2026
 
-Entity quality has a curated acceptance set and was measured on 52,000
-articles. Attack relations and chat answers have no equivalent. Any change
-to a prompt or a model is blind until there is a small graded set of
-questions with expected citations and a set of sentences with expected
-attack relations. Build both before switching extraction to Haiku, so the
-switch can be shown to be better rather than asserted.
+Attack relations and chat answers still have no graded set. The entity
+half now does: `evals/entity_extraction/gold.jsonl`, 60 real articles
+from 11 sources in Macedonian and Albanian, 488 hand-labelled entities,
+scored by `scripts/evaluate_entity_annotations.py --extractor`.
+
+What it says about what ships: **precision 51%, recall 45%** with the
+local spaCy models, against **82% / 17%** for the curated registry
+alone. Organisations recall 23%. Albanian scores about half what
+Macedonian does. The full table and the error classes are in
+`evals/entity_extraction/README.md`.
+
+The Haiku arm is built (`src/processing/llm_entities.py`, settings
+`ENABLE_LLM_NER` / `LLM_NER_MODEL`) and **has not been run**: no
+`AI_API_KEY` exists on the development machine. One command and a few
+cents answers whether it beats the numbers above, and responses are
+cached so the answer stays reproducible. Until it is run, nothing
+should claim the switch is an improvement.
+
+Still missing: a graded question set with expected citations for chat,
+and a set of sentences with expected attack relations.
 
 ## G. Small things that are already there
 
@@ -609,7 +623,8 @@ and `_enforce_plan_feature` in `src/api/main.py` — with the two tables in
 §2, a `_consume(feature)` that raises the existing 402 with the upgrade
 offer, and an operator toggle in Admin. Keep the enum as the starter bundle.
 Then source coverage (A), then Haiku extraction with an eval set first (F,
-§3), then the frontend (§1).
+§3), then the frontend (§1). Entitlements, source coverage and the
+entity eval are done; the Haiku arm is built and waits on a key.
 
 ## Sources
 
