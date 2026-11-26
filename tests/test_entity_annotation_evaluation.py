@@ -237,3 +237,89 @@ def test_the_llm_arm_runs_end_to_end_from_recorded_responses(tmp_path):
     assert report["spend"]["calls"] == 1
     assert report["spend"]["cache_hits"] == 1
     assert report["spend"]["cost_usd"] > 0
+
+
+def _seed_corpus(tmp_path, sources_and_counts):
+    from src.clock import utc_now
+    from src.models.database import (
+        Article, Source, create_all_tables, get_engine, get_session_factory,
+    )
+
+    engine = get_engine(f"sqlite:///{tmp_path / 'batch.db'}")
+    create_all_tables(engine)
+    session = get_session_factory(engine)()
+    index = 0
+    for name, count in sources_and_counts:
+        source = Source(
+            name=name, url=f"https://{name.lower()}.example",
+            country_code="mk", language="mk",
+        )
+        session.add(source)
+        session.flush()
+        for _ in range(count):
+            index += 1
+            session.add(Article(
+                source_id=source.id,
+                title=f"Наслов {index}",
+                content="Статија за ентитети." * 40,
+                url=f"https://{name.lower()}.example/{index}",
+                content_hash=f"hash-{index}",
+                language="mk",
+                published_at=utc_now(),
+            ))
+    session.commit()
+    session.close()
+    return f"sqlite:///{tmp_path / 'batch.db'}"
+
+
+def _run_export(tmp_path, monkeypatch, url, argv):
+    import sys
+
+    from scripts import export_entity_annotation_batch as exporter
+
+    monkeypatch.setattr(exporter.settings, "database_url", url)
+    monkeypatch.setattr(sys, "argv", ["export", *argv])
+    assert exporter.main() == 0
+
+
+def test_a_top_up_can_be_limited_to_the_sources_the_gold_set_lacks(tmp_path, monkeypatch):
+    """A gold set is extended one group of sources at a time. Without
+    this the stratified pick spreads over every source in the corpus
+    and mostly re-exports what is already labelled."""
+    import json as _json
+
+    url = _seed_corpus(tmp_path, [("Covered", 6), ("Sitel", 6), ("Kurir", 6)])
+    output = tmp_path / "topup.jsonl"
+    _run_export(tmp_path, monkeypatch, url, [
+        "--limit", "8", "--output", str(output), "--source", "Sitel", "--source", "Kurir",
+    ])
+
+    records = [_json.loads(line) for line in output.read_text(encoding="utf-8").splitlines() if line]
+    assert records
+    assert {record["source"] for record in records} == {"Sitel", "Kurir"}
+
+
+def test_a_top_up_leaves_out_what_is_already_labelled(tmp_path, monkeypatch):
+    import json as _json
+
+    url = _seed_corpus(tmp_path, [("Sitel", 6)])
+    first = tmp_path / "first.jsonl"
+    _run_export(tmp_path, monkeypatch, url, [
+        "--limit", "3", "--output", str(first), "--source", "Sitel",
+    ])
+    done = [_json.loads(line) for line in first.read_text(encoding="utf-8").splitlines() if line]
+    for record in done:
+        record["annotation"]["gold_entities"] = [{"name": "Скопје", "type": "location"}]
+    first.write_text(
+        "".join(_json.dumps(r, ensure_ascii=False) + "\n" for r in done), encoding="utf-8"
+    )
+
+    second = tmp_path / "second.jsonl"
+    _run_export(tmp_path, monkeypatch, url, [
+        "--limit", "3", "--output", str(second), "--source", "Sitel",
+        "--exclude-article-id", str(first),
+    ])
+    again = [_json.loads(line) for line in second.read_text(encoding="utf-8").splitlines() if line]
+
+    assert again
+    assert not ({r["article_id"] for r in again} & {r["article_id"] for r in done})

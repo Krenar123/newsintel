@@ -31,6 +31,20 @@ def _split(article_id: int) -> str:
     return "holdout" if bucket == 0 else "calibration"
 
 
+def _already_labelled(path: Path | None) -> set[int]:
+    """Article ids a previous batch already carries labels for."""
+    if path is None:
+        return set()
+    labelled = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        if (record.get("annotation") or {}).get("gold_entities") is not None:
+            labelled.add(int(record["article_id"]))
+    return labelled
+
+
 def _record(article, source, excerpt_chars: int) -> dict:
     """One annotation record, whatever the article's entity count is."""
     return {
@@ -82,6 +96,16 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=20261018)
     parser.add_argument("--excerpt-chars", type=int, default=2500)
     parser.add_argument(
+        "--source", action="append", default=None, metavar="NAME",
+        help="Only export articles from this source; repeatable. Use it to "
+             "top up an existing gold set with sources it does not cover.",
+    )
+    parser.add_argument(
+        "--exclude-article-id", type=Path, default=None, metavar="JSONL",
+        help="A labelled batch whose articles to leave out, so a top-up "
+             "does not re-export what has already been labelled.",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=None,
@@ -101,16 +125,28 @@ def main() -> int:
         # article the extractor read and produced nothing from, so the
         # one number an eval exists to measure, recall, is taken only
         # over articles where recall was already non-zero.
-        article_rows = (
+        query = (
             session.query(Article, Source)
             .outerjoin(Source, Source.id == Article.source_id)
-            .order_by(Article.id.desc())
+        )
+        if args.source:
+            query = query.filter(Source.name.in_(list(args.source)))
+        article_rows = (
+            query.order_by(Article.id.desc())
             .limit(max(args.limit * 40, args.limit))
             .all()
         )
+        already = _already_labelled(args.exclude_article_id)
         articles: dict[int, dict] = {}
         for article, source in article_rows:
+            if article.id in already:
+                continue
             articles[article.id] = _record(article, source, args.excerpt_chars)
+        if args.source:
+            found = {record["source"] for record in articles.values()}
+            for name in args.source:
+                if name not in found:
+                    print(f"warning: no articles for source {name!r}", file=sys.stderr)
 
         rows = (
             session.query(EntityMention, Entity, Article, Source)
