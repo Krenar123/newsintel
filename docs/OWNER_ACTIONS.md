@@ -176,12 +176,13 @@ model.
 
 ### How good the models are, measured
 
-With both models installed, extraction finds **45% of the named
+With both models installed, extraction finds **44% of the named
 entities in an article and is wrong about half of what it reports**
-(precision 51%). The curated registry on its own is right 82% of the
-time and finds 17%. Organisations -- parties, ministries, institutions
--- have 23% recall, and Albanian-language articles score about half
-what Macedonian ones do. The gold set is
+(precision 52%). The curated registry on its own is right 82% of the
+time and finds 18%. Organisations -- parties, ministries, institutions
+-- have 21% recall, and Albanian-language articles score less than half
+what Macedonian ones do on precision. Measured on 90 articles from 26
+sources, the fifteen partisan portals included. The gold set is
 `evals/entity_extraction/gold.jsonl`; run it with:
 
 ```powershell

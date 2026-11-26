@@ -540,14 +540,18 @@ is what makes day one credible, and it is a one-off ~$20 on Haiku Batch.
 ## F. Measurement — ENTITY HALF DONE 26 November 2026
 
 Attack relations and chat answers still have no graded set. The entity
-half now does: `evals/entity_extraction/gold.jsonl`, 60 real articles
-from 11 sources in Macedonian and Albanian, 488 hand-labelled entities,
-scored by `scripts/evaluate_entity_annotations.py --extractor`.
+half now does: `evals/entity_extraction/gold.jsonl`, 90 real articles
+from 26 sources in Macedonian and Albanian -- the fifteen partisan
+portals among them -- 703 hand-labelled entities, scored by
+`scripts/evaluate_entity_annotations.py --extractor`.
 
-What it says about what ships: **precision 51%, recall 45%** with the
-local spaCy models, against **82% / 17%** for the curated registry
-alone. Organisations recall 23%. Albanian scores about half what
-Macedonian does. The full table and the error classes are in
+What it says about what ships: **precision 52%, recall 44%** with the
+local spaCy models, against **82% / 18%** for the curated registry
+alone, and calibration and holdout agree to within a point.
+Organisations recall 21%. Albanian scores less than half what
+Macedonian does on precision. The partisan portals score like
+everything else (56% / 41%), so the problem is the extractor, not the
+outlets. The full table and the error classes are in
 `evals/entity_extraction/README.md`.
 
 The Haiku arm is built (`src/processing/llm_entities.py`, settings

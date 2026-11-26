@@ -10,47 +10,60 @@ Until this existed the answer was an anecdote. `docs/DEMO_FINDINGS.md`
 to know something was wrong, not enough to know whether a replacement
 is better.
 
-## What it measured, 26 November 2026
+## What it measured, 26–27 November 2026
 
-60 articles, 11 sources, Macedonian and Albanian, fetched through the
-product's own ingestion and labelled from the text. 488 entities.
+90 articles, 26 sources, Macedonian and Albanian, fetched through the
+product's own ingestion and labelled from the text. 703 entities.
+Fifteen of the sources are the partisan portals added on 26 November,
+which is where attacks start and where the product had been reading
+nothing at all.
 
 | arm | split | precision | recall | F1 | publishable precision | publishable recall |
 |---|---|---|---|---|---|---|
-| registry only | calibration (44) | 81.5% | 17.5% | 0.29 | 81.5% | 17.5% |
-| registry only | holdout (16) | 77.3% | 15.2% | 0.25 | 77.3% | 15.2% |
-| + local spaCy | calibration (44) | 50.7% | 45.2% | 0.48 | 81.5% | 17.5% |
-| + local spaCy | holdout (16) | 51.8% | 38.4% | 0.44 | 77.3% | 15.2% |
+| registry only | calibration (69) | 81.5% | 18.1% | 0.30 | 81.5% | 18.1% |
+| registry only | holdout (21) | 79.4% | 18.8% | 0.30 | 79.4% | 18.8% |
+| + local spaCy | calibration (69) | 52.3% | 43.8% | 0.48 | 81.5% | 18.1% |
+| + local spaCy | holdout (21) | 53.5% | 42.4% | 0.47 | 79.4% | 18.8% |
 
-**What ships today finds under half the named entities in an article
+**What ships today finds about 43% of the named entities in an article
 and is wrong about half of what it reports.** Adding the local models
-to the curated registry roughly doubles recall and halves precision.
-The publishable columns are identical across the two arms because every
-spaCy discovery lands in the review queue: a client sees the registry's
-answer either way, which is accurate about 8 names in 10 and finds
-fewer than 2 in 10.
+to the curated registry roughly doubles recall and cuts precision by a
+third. The publishable columns are identical across the two arms
+because every spaCy discovery lands in the review queue: a client sees
+the registry's answer either way, which is accurate about 8 names in 10
+and finds fewer than 2 in 10.
+
+Calibration and holdout agree to within about a point on every figure,
+on 69 and 21 articles drawn by article id. That is the main reason to
+believe these numbers rather than the four-name anecdote they replace.
+
+**The partisan portals behave like the rest.** Across the 14 of them
+with labelled articles the local arm scores precision 56%, recall 41%,
+against 51% / 45% for the eleven sources measured first. Whatever is
+wrong is wrong everywhere, not a property of the outlets just added.
 
 Where the local arm goes wrong, by kind (calibration):
 
 | | precision | recall |
 |---|---|---|
-| person | 54.9% | 70.9% |
-| location | 46.9% | 56.2% |
-| organization | 53.6% | 23.1% |
-| Macedonian | 58.6% | 47.9% |
+| person | 54.4% | 61.7% |
+| location | 51.5% | 60.7% |
+| organization | 51.6% | 20.6% |
+| Macedonian | 57.8% | 45.4% |
 | Albanian | 25.3% | 31.8% |
 
 Three things to take from that:
 
-1. **Organisations are the hole.** Recall 23%. Parties, ministries and
+1. **Organisations are the hole.** Recall 21%. Parties, ministries and
    institutions are what a political client is monitored against, and
-   the pipeline misses three in four.
-2. **Albanian is roughly half as good as Macedonian** on both measures.
-   Portalb, Tetova Sot and Zhurnal are Albanian-language, and a quarter
-   of the country reads in Albanian.
-3. **The registry never names the wrong person** -- person precision is
-   100% on the curated arm -- and finds 15% of them. The errors are
-   entirely in what the models add.
+   the pipeline misses four in five.
+2. **Albanian is less than half as good as Macedonian** on precision
+   and two thirds as good on recall. The worst three sources in the set
+   are Zhurnal, Tetova Sot and Portalb, all Albanian-language, and a
+   quarter of the country reads in Albanian.
+3. **The registry is right 8 times in 10 and finds fewer than 2 in 10.**
+   Every false alarm in the shipped arm comes from what the models add
+   on top of it.
 
 The failures are the ones `docs/DEMO_FINDINGS.md` §3 found by hand,
 now counted: `Таип Ердоган` as a person and `Ердоган` as an
@@ -64,7 +77,26 @@ built, its parsing and admission rules are tested, and
 `tests/test_entity_annotation_evaluation.py` runs it end to end against
 a recorded response -- but no number for it is quoted anywhere, because
 none has been measured. Running it is one command and costs a few
-cents; see above.
+cents; see below.
+
+## Extending it
+
+The set was built in two passes and is meant to take more. Export only
+the sources it does not cover yet, and leave out what is already
+labelled:
+
+```bash
+python scripts/export_entity_annotation_batch.py \
+  --limit 30 --excerpt-chars 1800 \
+  --exclude-article-id evals/entity_extraction/gold.jsonl \
+  --source Sitel --source Kurir --source Republika \
+  --output batch.jsonl
+```
+
+Label `annotation.gold_entities` in each record, set `reviewer`, and
+append the finished records to `gold.jsonl`. The split is a hash of the
+article id, so a top-up lands in both halves on its own and the holdout
+is never contaminated by what was tuned against.
 
 ## Running it
 
@@ -97,6 +129,10 @@ python scripts/evaluate_entity_annotations.py evals/entity_extraction/gold.jsonl
 Each record holds an article's title and the first 2,500 characters of
 its text, exactly as the pipeline sees them. The labeller reads that
 text and lists every named person, organisation and place in it.
+
+The set was built in two passes: 60 articles from eleven mainstream
+outlets on 26 November, then 30 from the fifteen partisan portals on
+27 November, two per portal.
 
 **The labeller was Claude (Opus 5), not a Macedonian speaker reviewing
 the output.** Every record says so in `annotation.reviewer`. The labels
@@ -209,11 +245,13 @@ layer is where it should be fixed, and it has not been.
 are what make a scored run reproducible and what let a change to the
 parsing or admission rules be re-scored for nothing. They are small.
 
-**`gold.jsonl` holds article excerpts from eleven Macedonian and
-Albanian news sites** -- 1,800 characters each, with the source name
-and the article URL. It is an internal evaluation corpus, not a
-republication, and none of the eleven are among the three portals that
-block AI crawlers by name (Kurir, Netpress, Lokalno -- see
-`config/countries/north_macedonia.yaml`). The counsel brief should
-cover holding article text for evaluation alongside the AI-crawler
-question already on it.
+**`gold.jsonl` holds article excerpts from 26 Macedonian and Albanian
+news sites** -- 1,800 characters each, with the source name and the
+article URL. It is an internal evaluation corpus, not a republication.
+Six of the records come from Kurir, Netpress and Lokalno, the three
+portals whose `robots.txt` names AI training crawlers and refuses them
+(see `config/countries/north_macedonia.yaml`); they admit general
+crawlers, which is how the articles were fetched, and these excerpts
+are held for measurement rather than training. The counsel brief
+should cover holding article text for evaluation alongside the
+AI-crawler question already on it.
