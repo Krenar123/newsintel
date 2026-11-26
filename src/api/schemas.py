@@ -586,6 +586,38 @@ class ClientUsageResponse(BaseModel):
     features: dict
 
 
+class EntitlementGrantRequest(BaseModel):
+    """Give a client a feature, or take it away with quantity 0."""
+    feature: str
+    quantity: int = Field(description="-1 unlimited, 0 denied, otherwise the amount")
+    period: str = Field(default="monthly", description="once, daily, weekly, monthly")
+    starts_at: Optional[datetime.datetime] = None
+    ends_at: Optional[datetime.datetime] = None
+    note: Optional[str] = None
+
+
+class EntitlementResponse(BaseModel):
+    """One grant on the record."""
+    id: int
+    client_id: int
+    feature: str
+    quantity: int
+    period: str
+    starts_at: datetime.datetime
+    ends_at: Optional[datetime.datetime] = None
+    granted_by: Optional[str] = None
+    note: Optional[str] = None
+    created_at: datetime.datetime
+
+
+class ClientEntitlementsResponse(BaseModel):
+    """What this client may do, how much is left, and the grants behind it."""
+    client: ClientResponse
+    plan: str
+    features: dict
+    grants: list[EntitlementResponse]
+
+
 class PartyBriefingRequest(BaseModel):
     """Prepare a political party press-conference briefing from stored coverage."""
     topic: str

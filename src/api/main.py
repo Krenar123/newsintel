@@ -105,6 +105,7 @@ from src.models.database import (
     Client, ClientWatchlistItem, ClientType, SubscriptionPlan, WatchlistItemType,
     ClientDashboardCache,
     FacebookPageMonitor, ClientIncident, ClientIncidentEvidence, IncidentStatus,
+    ClientEntitlement,
     AttackReview,
     User, AuthToken, UserRole, LegalDocument, LegalSourceStatus, LegalReview,
     LegalReviewAssignment,
@@ -126,6 +127,7 @@ from src.search.watchlist_matching import (
     too_many_alternatives,
     watchlist_terms,
 )
+from src.billing import entitlements
 from src.processing.pipeline import ProcessingPipeline
 from src.ingestion.rss_fetcher import RSSFetcher
 from src.ingestion.scraper import ArticleScraper
@@ -148,6 +150,7 @@ from src.api.schemas import (
     SavedSearchCreate, SavedSearchUpdate, SavedSearchResponse,
     IngestResponse, ProcessResponse, CountryResponse,
     ClientCreate, ClientResponse, WatchlistItemCreate, WatchlistItemResponse,
+    ClientEntitlementsResponse, EntitlementGrantRequest, EntitlementResponse,
     ClientDashboardResponse, ClientDailyBriefResponse, ClientUsageResponse,
     AgencyTriageResponse,
     AttackChangeReportResponse,
@@ -5232,7 +5235,7 @@ def generate_saved_briefing_report(
     """Generate a PDF from a saved briefing payload."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "pdf_reports")
+    _enforce_plan_feature(db, client, "pdf_reports")
     briefing = (
         db.query(SavedBriefing)
         .filter(SavedBriefing.id == briefing_id, SavedBriefing.client_id == client_id)
@@ -6459,11 +6462,12 @@ def ask_client_intelligence(
     """Grounded client chat over permitted watchlist/persona data."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "intelligence_chat")
-    plan = _plan_limits(client.plan)
-    history_limit = plan["limits"].get("history_days", request.days)
-    effective_days = request.days if history_limit == -1 else min(request.days, history_limit)
-    turn_limit = plan["limits"].get("chat_turns_per_conversation", 10)
+    _enforce_plan_feature(db, client, "intelligence_chat")
+    history_limit = entitlements.ceiling(db, client, "history_days", default=request.days)
+    effective_days = request.days if history_limit is None else min(request.days, history_limit)
+    turn_limit = entitlements.ceiling(db, client, "chat_turns_per_conversation", default=10)
+    if turn_limit is None:
+        turn_limit = -1
 
     conversation = None
     if request.conversation_id is not None:
@@ -6647,7 +6651,7 @@ def list_client_chat_conversations(
     """List conversation history visible to the authenticated client account."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "intelligence_chat")
+    _enforce_plan_feature(db, client, "intelligence_chat")
     conversations = (
         db.query(ChatConversation)
         .filter(
@@ -6674,7 +6678,7 @@ def get_client_chat_conversation(
     """Return one client-scoped conversation and its sourced transcript."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "intelligence_chat")
+    _enforce_plan_feature(db, client, "intelligence_chat")
     conversation = _get_chat_conversation_or_404(db, client_id, conversation_id)
     return _chat_conversation_to_response(conversation, include_messages=True)
 
@@ -6690,7 +6694,7 @@ def generate_client_daily_brief_report(
     """Generate a PDF export from the client-specific daily brief."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "pdf_reports")
+    _enforce_plan_feature(db, client, "pdf_reports")
     brief = get_client_daily_brief(client_id, days, db, user)
     payload = _model_to_export_dict(brief)
 
@@ -6744,6 +6748,99 @@ def get_client_usage(
     )
 
 
+@app.get("/api/v1/clients/{client_id}/entitlements",
+         response_model=ClientEntitlementsResponse)
+def get_client_entitlements(
+    client_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """What this client may do, how much is left, and the grants behind it.
+
+    The client's own screen reads this: a refusal has to be able to say
+    "two of your three drafts are left, and they come back on the 28th",
+    and that cannot be reconstructed from a tier name.
+    """
+    client = _get_client_or_404(db, client_id)
+    _authorize_client_access(user, client_id)
+    grants = (
+        db.query(ClientEntitlement)
+        .filter(ClientEntitlement.client_id == client_id)
+        .order_by(ClientEntitlement.created_at.desc())
+        .all()
+    )
+    return ClientEntitlementsResponse(
+        client=client_to_response(client),
+        plan=client.plan.value,
+        features=entitlements.entitlement_report(db, client),
+        grants=[EntitlementResponse.model_validate(row, from_attributes=True) for row in grants],
+    )
+
+
+@app.post("/api/v1/admin/clients/{client_id}/entitlements",
+          response_model=EntitlementResponse)
+def grant_client_entitlement(
+    client_id: int,
+    request: EntitlementGrantRequest,
+    db: Session = Depends(get_db),
+    staff: User = Depends(require_staff),
+):
+    """Grant a feature to a client. This is the billing system.
+
+    Payment arrives by bank transfer against an invoice and somebody here
+    talks to every client before they pay, so an operator recording the
+    grant is the whole of it. Rows are additive and never edited: who
+    granted what, when, and on whose say-so stays readable.
+    """
+    client = _get_client_or_404(db, client_id)
+    try:
+        row = entitlements.grant(
+            db, client, request.feature,
+            quantity=request.quantity,
+            period=request.period,
+            starts_at=request.starts_at,
+            ends_at=request.ends_at,
+            granted_by=staff.email,
+            note=request.note,
+        )
+    except KeyError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    db.commit()
+    db.refresh(row)
+    logger.info(
+        "entitlement_granted",
+        client_id=client_id,
+        feature=request.feature,
+        quantity=request.quantity,
+        period=request.period,
+        granted_by=staff.email,
+    )
+    return EntitlementResponse.model_validate(row, from_attributes=True)
+
+
+@app.get("/api/v1/admin/features")
+def list_sellable_features(_: User = Depends(require_staff)):
+    """The catalogue an operator can grant from, with what each one means."""
+    return {
+        "features": [
+            {
+                "name": name,
+                "kind": feature.kind.value,
+                "label": feature.label,
+                "meaning": {
+                    "stock": "A ceiling on how many may exist at once. Deleting one frees its slot.",
+                    "flow": "Spent per use in each period. Deleting the result does not give one back.",
+                    "ceiling": "A number that shapes behaviour. Never consumed.",
+                    "switch": "On above zero, off at zero.",
+                }[feature.kind.value],
+            }
+            for name, feature in sorted(entitlements.FEATURES.items())
+        ]
+    }
+
+
 @app.post("/api/v1/clients/{client_id}/party-briefing",
           response_model=PartyBriefingResponse)
 def generate_party_briefing(
@@ -6755,7 +6852,8 @@ def generate_party_briefing(
     """Prepare a press-conference briefing from stored news/social coverage."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "campaign_war_room")
+    _enforce_plan_feature(db, client, "campaign_war_room")
+    entitlements.check(db, client, "press_brief")
 
     date_to = request.date_to or utc_now()
     date_from = request.date_from or (date_to - datetime.timedelta(days=30))
@@ -6988,7 +7086,7 @@ def generate_party_briefing_report(
     """Generate a client-ready PDF from a party briefing request."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "pdf_reports")
+    _enforce_plan_feature(db, client, "pdf_reports")
     briefing = generate_party_briefing(client_id, request, db, user)
     payload = _model_to_export_dict(briefing)
 
@@ -7034,7 +7132,12 @@ def get_response_pack(
     """Generate a first-pass response pack for a tracked risk item."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "response_assistant")
+    _enforce_plan_feature(db, client, "response_assistant")
+    # This endpoint writes the draft with a model call, so it is the
+    # thing being metered, not the PDF export downstream of it. Checked
+    # before the work and spent after, so a generation that fails on our
+    # side does not cost the client one of their drafts.
+    entitlements.check(db, client, "response_draft")
     item = (
         db.query(ClientWatchlistItem)
         .filter(
@@ -7062,6 +7165,13 @@ def get_response_pack(
         matched_total=matched_total,
     )
 
+    # One draft per item per day: clicking "Build response" twice on
+    # the same item is not two drafts.
+    entitlements.consume(
+        db, client, "response_draft",
+        key=f"watchlist:{watchlist_item_id}:{utc_now().date().isoformat()}",
+    )
+    db.commit()
     return ResponsePackResponse(
         client=client_to_response(client),
         watchlist_item=watchlist_item_to_response(item),
@@ -7104,7 +7214,7 @@ def generate_response_pack_report(
     """Generate a client-ready PDF directly from a response pack."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "pdf_reports")
+    _enforce_plan_feature(db, client, "pdf_reports")
     pack = get_response_pack(client_id, watchlist_item_id, days, db, user)
     payload = _model_to_export_dict(pack)
 
@@ -7415,7 +7525,7 @@ def create_incident_evidence(
     """Attach a URL/article/screenshot reference to a case file."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "evidence_archive")
+    _enforce_plan_feature(db, client, "evidence_archive")
     _get_incident_or_404(db, client_id, incident_id)
     evidence = ClientIncidentEvidence(
         incident_id=incident_id,
@@ -7448,7 +7558,7 @@ def generate_incident_report(
     """Generate a client-ready PDF dossier for an incident case file."""
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    _enforce_plan_feature(client, "pdf_reports")
+    _enforce_plan_feature(db, client, "pdf_reports")
     incident = _get_incident_or_404(db, client_id, incident_id)
     evidence_items = (
         db.query(ClientIncidentEvidence)
@@ -8863,171 +8973,58 @@ def _get_incident_or_404(
 
 
 def _plan_limits(plan: SubscriptionPlan) -> dict:
-    matrix = {
-        SubscriptionPlan.FREE: {
-            "limits": {
-                "watchlist_items": 3,
-                "facebook_pages": 0,
-                "incidents": 3,
-                "history_days": 7,
-                "chat_turns_per_conversation": 0,
-            },
-            "features": {
-                "alerts": False,
-                "response_assistant": False,
-                "evidence_archive": False,
-                "pdf_reports": False,
-                "campaign_war_room": False,
-                "intelligence_chat": False,
-            },
-        },
-        SubscriptionPlan.BASIC: {
-            "limits": {
-                "watchlist_items": 10,
-                "facebook_pages": 2,
-                "incidents": 25,
-                "history_days": 30,
-                "chat_turns_per_conversation": 10,
-            },
-            "features": {
-                "alerts": True,
-                "response_assistant": False,
-                "evidence_archive": True,
-                "pdf_reports": False,
-                "campaign_war_room": False,
-                "intelligence_chat": True,
-            },
-        },
-        SubscriptionPlan.PRO: {
-            "limits": {
-                "watchlist_items": 30,
-                "facebook_pages": 10,
-                "incidents": 100,
-                "history_days": 90,
-                "chat_turns_per_conversation": 50,
-            },
-            "features": {
-                "alerts": True,
-                "response_assistant": True,
-                "evidence_archive": True,
-                "pdf_reports": True,
-                "campaign_war_room": False,
-                "intelligence_chat": True,
-            },
-        },
-        SubscriptionPlan.POLITICAL_DEFENSE: {
-            "limits": {
-                "watchlist_items": 75,
-                "facebook_pages": 25,
-                "incidents": 300,
-                "history_days": 365,
-                "chat_turns_per_conversation": 100,
-            },
-            "features": {
-                "alerts": True,
-                "response_assistant": True,
-                "evidence_archive": True,
-                "pdf_reports": True,
-                "campaign_war_room": True,
-                "intelligence_chat": True,
-            },
-        },
-        SubscriptionPlan.CAMPAIGN: {
-            "limits": {
-                "watchlist_items": 200,
-                "facebook_pages": 75,
-                "incidents": 1000,
-                "history_days": 730,
-                "chat_turns_per_conversation": 200,
-            },
-            "features": {
-                "alerts": True,
-                "response_assistant": True,
-                "evidence_archive": True,
-                "pdf_reports": True,
-                "campaign_war_room": True,
-                "intelligence_chat": True,
-            },
-        },
-        SubscriptionPlan.ENTERPRISE: {
-            "limits": {
-                "watchlist_items": -1,
-                "facebook_pages": -1,
-                "incidents": -1,
-                "history_days": -1,
-                "chat_turns_per_conversation": -1,
-            },
-            "features": {
-                "alerts": True,
-                "response_assistant": True,
-                "evidence_archive": True,
-                "pdf_reports": True,
-                "campaign_war_room": True,
-                "intelligence_chat": True,
-            },
-        },
+    """The starter bundle a plan grants, in the shape the old matrix had.
+
+    Kept because the usage endpoint and its response schema speak this
+    shape, and because a client with no grant rows is still on their
+    plan. The allowance itself now comes from src.billing.entitlements,
+    which is what a grant can override.
+    """
+    bundle = entitlements.plan_bundle(plan)
+    limits = {
+        name: bundle.get(name, 0)
+        for name, feature in entitlements.FEATURES.items()
+        if feature.kind in (
+            entitlements.FeatureKind.STOCK,
+            entitlements.FeatureKind.CEILING,
+            entitlements.FeatureKind.FLOW,
+        )
     }
-    return matrix.get(plan, matrix[SubscriptionPlan.BASIC])
+    features = {
+        name: bool(bundle.get(name, 0))
+        for name, feature in entitlements.FEATURES.items()
+        if feature.kind is entitlements.FeatureKind.SWITCH
+    }
+    return {"limits": limits, "features": features}
 
 
 def _plan_usage(db: Session, client_id: int) -> dict:
-    return {
-        "watchlist_items": (
-            db.query(ClientWatchlistItem)
-            .filter(ClientWatchlistItem.client_id == client_id)
-            .count()
-        ),
-        "facebook_pages": (
-            db.query(ClientWatchlistItem)
-            .filter(
-                ClientWatchlistItem.client_id == client_id,
-                ClientWatchlistItem.item_type == WatchlistItemType.FACEBOOK_PAGE,
-            )
-            .count()
-        ),
-        "incidents": (
-            db.query(ClientIncident)
-            .filter(ClientIncident.client_id == client_id)
-            .count()
-        ),
-        "open_incidents": (
-            db.query(ClientIncident)
-            .filter(
-                ClientIncident.client_id == client_id,
-                ClientIncident.status != IncidentStatus.CLOSED,
-            )
-            .count()
-        ),
+    """Live counts for the stock features, plus the one extra the
+    dashboard shows."""
+    counts = {
+        name: feature.count_rows(db, client_id)
+        for name, feature in entitlements.FEATURES.items()
+        if feature.kind is entitlements.FeatureKind.STOCK
     }
+    counts["open_incidents"] = (
+        db.query(ClientIncident)
+        .filter(
+            ClientIncident.client_id == client_id,
+            ClientIncident.status != IncidentStatus.CLOSED,
+        )
+        .count()
+    )
+    return counts
 
 
 def _enforce_plan_limit(db: Session, client: Client, limit_name: str):
-    limits = _plan_limits(client.plan)["limits"]
-    limit = limits.get(limit_name)
-    if limit is None or limit == -1:
-        return
-    usage = _plan_usage(db, client.id).get(limit_name, 0)
-    if usage >= limit:
-        raise HTTPException(
-            status_code=402,
-            detail=(
-                f"Plan limit reached for {limit_name}: "
-                f"{usage}/{limit}. Upgrade the client plan to continue."
-            ),
-        )
+    """Refuse when the client has no allowance left. Records nothing."""
+    entitlements.check(db, client, limit_name)
 
 
-def _enforce_plan_feature(client: Client, feature_name: str):
-    features = _plan_limits(client.plan)["features"]
-    if features.get(feature_name):
-        return
-    raise HTTPException(
-        status_code=402,
-        detail=(
-            f"Feature '{feature_name}' is not included in the "
-            f"{client.plan.value} plan."
-        ),
-    )
+def _enforce_plan_feature(db: Session, client: Client, feature_name: str):
+    """Refuse when the client's plan or grants do not include this."""
+    entitlements.check(db, client, feature_name)
 
 
 def _seed_incident_evidence_from_articles(
