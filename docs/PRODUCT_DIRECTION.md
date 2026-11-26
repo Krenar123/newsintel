@@ -427,7 +427,161 @@ verification, any Facebook comment collection outside Tier 1.
 
 ---
 
+---
+
+# Second pass, same day: what the first pass did not cover
+
+The owner asked whether the first pass saw the whole picture. It covered
+the six points raised and not the things around them. These are the gaps,
+found by going back through the code rather than the brief, in the order
+they matter.
+
+## A. Source coverage is missing the portals where attacks start
+
+The country file has 32 sources: MKD, 360 Stepeni, A1on, Sloboden Pechat,
+Fokus, Meta.mk, SDK, Makfax, Portalb, Zhurnal, Tetova Sot, Gazeta Lajm,
+Almakos, INA, Koha, Flaka, Top24, FOL, E-Gazeta, Nistori, Lajme.mk, Alsat,
+TV21, Telma, IRL, Prizma, TIME.mk, MIA, Balkan Insight, and three
+placeholder Facebook pages.
+
+Albanian-language coverage is good. What is absent is most of the
+**partisan Macedonian-language portals and the two largest TV stations** —
+Sitel, Kanal 5, Kurir, Republika, Nezavisen, Netpress, Press24, Nova
+Makedonija, Vecer, Plusinfo, Denesen, Libertas. Those are where political
+attacks are launched and amplified, and a product selling attack
+intelligence that does not read them is reading the reaction and missing
+the source. TIME.mk, as an aggregator, catches some of it second-hand,
+which is not the same thing.
+
+This is the most important gap in the document and it costs nothing but
+configuration and a scrape rule per site. Do it before the pricing page.
+
+## B. How a spokesperson actually finds out
+
+Alerts exist with four channels in the enum — email, webhook, Telegram,
+in-app — and there is an email sender. There is no Telegram sender that
+could be found, so that channel is a label. In Macedonian politics the
+person who has to react at 07:10 is reading Telegram, Viber or WhatsApp,
+not a dashboard. A Telegram bot is an afternoon's work and is the
+difference between "monitored" and "told". Pair it with a **daily 07:00
+brief** by email and Telegram, which is the same job as the weekly brief on
+a shorter window.
+
+## C. Security for a political product
+
+No two-factor authentication, no audit log of who read what, no session
+expiry policy were found. The product will hold, for a politician, a list
+of everyone attacking them and drafts of what they intend to say. That is
+material somebody would try to read. Before the first Defence client:
+TOTP second factor for staff and Defence accounts, an append-only log of
+client-data reads, short sessions. These are small.
+
+Also: comments and NER extraction store the names of private individuals.
+North Macedonia's personal-data law (ЗЗЛП, aligned with the GDPR) applies.
+A retention window for comment data and a deletion route are needed, and
+this is one of the questions for the Macedonian counsel already listed in
+`docs/OWNER_ACTIONS.md` §4.
+
+## D. Language
+
+Drafts already carry mk / sq / en text with reviewed translations
+(`src/i18n.py`). The interface is English only. An Albanian-speaking party
+is a natural Defence client and will not use an English dashboard. Once the
+frontend is one screen (§1), translating it is a few hundred strings; do it
+then, not before.
+
+## E. Onboarding, concretely
+
+Sign up → say what you are (sets default entitlements) → pick what to watch
+by searching the registry, or request an entity that is not there (lands in
+the review queue) → verification only if the account will *act as* a figure
+→ the first brief appears immediately, because the corpus already holds
+the history. A new client must never see an empty dashboard; the backfill
+is what makes day one credible, and it is a one-off ~$20 on Haiku Batch.
+
+## F. Measurement
+
+Entity quality has a curated acceptance set and was measured on 52,000
+articles. Attack relations and chat answers have no equivalent. Any change
+to a prompt or a model is blind until there is a small graded set of
+questions with expected citations and a set of sentences with expected
+attack relations. Build both before switching extraction to Haiku, so the
+switch can be shown to be better rather than asserted.
+
+## G. Small things that are already there
+
+Multiple users per client (`User.client_id`), so party seats work; per-seat
+pricing just needs a count. PDF export of briefs, packs and dossiers
+exists. The chat-first layout is naturally usable on a phone. YouTube
+comments on the TV stations' own channels are available with an API key at
+no cost (measured 20 November) and are the one legitimate comment stream
+on the table today; parked at the owner's request.
+
+## H. Facebook: buying the data instead of collecting it
+
+The owner's question: is there a company or service that can supply this?
+Yes. The Apify marketplace lists several Facebook comment scrapers priced
+between **$0.25 and $1.50 per 1,000 comments**, replies included on most,
+and Bright Data sells Facebook datasets (pricing not public in this
+search). For ten pages posting five times a day with a hundred comments
+each — 5,000 comments a day — that is **$1–8 a day**. Sources at the end.
+
+What buying changes: the account at risk is the vendor's, not the
+owner's; the method is the vendor's problem, not something this product
+has to state; and after *Meta v. Bright Data* (N.D. Cal., January 2024) a
+vendor collecting logged-out public data has a defensible position. What
+it does not change: the data is still not from Meta's API, so a client
+cannot be told it is; and the vendors' own methods are undisclosed, which
+is a different matter from being clean.
+
+The owner intends to have the personal-account bot built elsewhere and run
+in parallel. On the claim that a slow, human-paced session will not be
+suspended: nobody outside Meta can say how their detection weighs a fixed
+daily schedule, the same pages every day and a browser under automation.
+It may run for months; it may not. The vendor route is cheaper than the
+owner's time either way and puts the suspension on someone else's
+account.
+
+What this side builds regardless of where the data comes from: the
+`comments` table exists; a comment importer, comment authors as review-gated
+entities, and comments feeding attack review are the same work for a
+vendor feed, a client-granted Page, or anything else, and will be built for
+the first of those that produces data. The collection bot itself will not
+be written or debugged here.
+
+---
+
+# Handoff for the next session
+
+The owner used this model for the analysis and will continue building with
+Claude Opus. Everything needed is in files, not in this conversation:
+
+- **This document** — verdicts, build order, pricing, and the gaps above.
+- `docs/DEMO_FINDINGS.md` — the three defects found and fixed on 19–21
+  November, including why spaCy is being replaced.
+- `docs/OWNER_ACTIONS.md` — what only the owner can do (hosting, secrets,
+  AI key, counsel, Facebook Tier 1, NER models).
+- `docs/IDEA_BACKLOG.md` entry 5 — the Facebook routes with measurements.
+- Memory files in the Claude Code project memory: `product-direction-nov-2026`,
+  `ui-not-ai-generated`, `facebook-collection-stance`.
+
+**First task for the next session: entitlements** (§2). Replace
+`SubscriptionPlan`-driven limits — `_plan_limits`, `_enforce_plan_limit`
+and `_enforce_plan_feature` in `src/api/main.py` — with the two tables in
+§2, a `_consume(feature)` that raises the existing 402 with the upgrade
+offer, and an operator toggle in Admin. Keep the enum as the starter bundle.
+Then source coverage (A), then Haiku extraction with an eval set first (F,
+§3), then the frontend (§1).
+
 ## Sources
+
+Facebook data vendors (Apify marketplace listings; prices as listed on 26
+November 2026):
+[$0.25/1k](https://apify.com/dami_studio/facebook-comments-scraper),
+[replies and reactions](https://apify.com/topapi/facebook-comments-scraper),
+[another listing](https://apify.com/apt_marble/facebook-comments-scraper),
+[another](https://apify.com/luzivanlt/facebook-comments-scraper),
+[AnyAPI, $1.20 per 1,000 requests](https://getanyapi.com/api/facebook/post-comments).
 
 Model prices: the current Anthropic model table (Haiku 5.5 $0.10/$0.50,
 Sonnet 5.5 $2/$10, Opus 5.5 $4/$20 per MTok).
