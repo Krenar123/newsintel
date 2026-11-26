@@ -436,7 +436,7 @@ the six points raised and not the things around them. These are the gaps,
 found by going back through the code rather than the brief, in the order
 they matter.
 
-## A. Source coverage is missing the portals where attacks start
+## A. Source coverage is missing the portals where attacks start — DONE 26 November 2026
 
 The country file has 32 sources: MKD, 360 Stepeni, A1on, Sloboden Pechat,
 Fokus, Meta.mk, SDK, Makfax, Portalb, Zhurnal, Tetova Sot, Gazeta Lajm,
@@ -455,6 +455,44 @@ which is not the same thing.
 
 This is the most important gap in the document and it costs nothing but
 configuration and a scrape rule per site. Do it before the pricing page.
+
+**Done.** Fifteen were added: Sitel, Telegraf MK, Kurir, Republika,
+Nezavisen, Netpress, Press24, Nova Makedonija, Vecer, Plusinfo, Denesen,
+Libertas, Infomax, Lokalno and Brif. Each was checked rather than written
+from memory — the host resolved, the feed parsed, and robots.txt allowed
+both the feed and an article path for the scraper's user agent — and then
+fetched through the product's own `RSSFetcher`: **150 articles, 15 of 15
+sources, none empty**. Of those 150, **134 name an entity in the
+registry**, with Христијан Мицкоски in 23 of them. That is the coverage
+that was missing.
+
+Three notes on what was decided rather than discovered:
+
+- `reliability_score` is 0.5 on all fifteen, the "not assessed" default.
+  Risk scoring counts an attack as high-reliability at 0.75 and above, so
+  an unassessed partisan portal must sit below that line until somebody
+  with local knowledge sets it. `political_leaning` stays "unknown" for
+  the same reason: the label is an editorial judgement and nothing scores
+  on it today.
+- **Kurir, Netpress and Lokalno block AI training crawlers by name** in
+  robots.txt — CCBot, GPTBot, ClaudeBot and others — while allowing
+  general crawlers, which is what admits us. We read the feed, cite the
+  article and link back, which is not training; but summarising their
+  text with a model sits near the position they have stated, and it
+  belongs in the brief for Macedonian counsel (Owner Action 4). The
+  config says so at each of the three entries.
+- **Kanal 5 is not in the list.** It publishes no feed: every path tried
+  returned the homepage. It needs a listing scraper of its own.
+
+One bug caught before it shipped, by checking rather than assuming: every
+one of the fifteen include patterns had lost its scheme
+(`^sitel\.com\.mk/.+` instead of `^https://sitel\.com\.mk/.+`), which
+matches no absolute URL, so every article from every new source would
+have been dropped as `not_in_include_patterns` — no error, no warning,
+fifteen portals sitting in the config looking configured and producing
+nothing. `tests/test_source_config.py` now fails on that shape, and on a
+pattern that admits a foreign host, a feed listed under the wrong outlet,
+a duplicate name, and a source reachable by no route at all.
 
 ## B. How a spokesperson actually finds out
 
