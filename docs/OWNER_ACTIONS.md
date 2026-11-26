@@ -174,6 +174,46 @@ attacker is ever proposed for an attack, and the review queue never fills.
 does not fail readiness, because restarting a container does not install a
 model.
 
+### How good the models are, measured
+
+With both models installed, extraction finds **45% of the named
+entities in an article and is wrong about half of what it reports**
+(precision 51%). The curated registry on its own is right 82% of the
+time and finds 17%. Organisations -- parties, ministries, institutions
+-- have 23% recall, and Albanian-language articles score about half
+what Macedonian ones do. The gold set is
+`evals/entity_extraction/gold.jsonl`; run it with:
+
+```powershell
+python scripts/evaluate_entity_annotations.py evals/entity_extraction/gold.jsonl --split holdout --extractor local
+```
+
+### Asking a model instead (optional, costs money)
+
+A model can be added to the ensemble. It is off by default:
+
+```text
+ENABLE_LLM_NER=true
+LLM_NER_MODEL=claude-haiku-5-5
+```
+
+It needs `AI_API_KEY` from §3. Every name it returns must appear in the
+article or it is discarded, and every name it finds goes to the review
+queue exactly as a spaCy discovery does -- turning this on widens what
+a reviewer sees, never what a client sees.
+
+**Measure it before trusting it.** Nobody has: no key has ever been
+configured on the development machine, so this path has never sent a
+request. One run over the gold set answers it, records every response,
+and prints what it cost:
+
+```powershell
+python scripts/evaluate_entity_annotations.py evals/entity_extraction/gold.jsonl --split holdout --extractor llm --cache evals/entity_extraction/responses
+```
+
+Compare its precision and recall against the figures above. If it does
+not beat them, leave the switch off.
+
 ## 7. Apply Database Migrations
 
 Run this once per deployment, before starting the API, and never from two

@@ -31,6 +31,32 @@ def _split(article_id: int) -> str:
     return "holdout" if bucket == 0 else "calibration"
 
 
+def _record(article, source, excerpt_chars: int) -> dict:
+    """One annotation record, whatever the article's entity count is."""
+    return {
+        "schema_version": 2,
+        "record_id": f"article-{article.id}",
+        "split": _split(article.id),
+        "article_id": article.id,
+        "title": article.title,
+        "text": "\n".join(
+            part for part in (article.title, (article.content or "")[:excerpt_chars])
+            if part
+        ),
+        "language": article.language,
+        "source": source.name if source else None,
+        "published_at": article.published_at.isoformat() if article.published_at else None,
+        "article_url": article.url,
+        "candidates": [],
+        "annotation": {
+            "gold_entities": None,
+            "reviewer": None,
+            "reviewed_at": None,
+            "notes": None,
+        },
+    }
+
+
 def _select_stratified(groups: dict[tuple[str, str], list[dict]], limit: int, seed: int) -> list[dict]:
     rng = random.Random(seed)
     queues = []
@@ -69,40 +95,35 @@ def main() -> int:
     create_all_tables(engine)
     session = get_session_factory(engine)()
     try:
+        # An article is selected because it exists, not because the
+        # current extractor already found something in it. Joining
+        # through EntityMention -- which this did -- hides every
+        # article the extractor read and produced nothing from, so the
+        # one number an eval exists to measure, recall, is taken only
+        # over articles where recall was already non-zero.
+        article_rows = (
+            session.query(Article, Source)
+            .outerjoin(Source, Source.id == Article.source_id)
+            .order_by(Article.id.desc())
+            .limit(max(args.limit * 40, args.limit))
+            .all()
+        )
+        articles: dict[int, dict] = {}
+        for article, source in article_rows:
+            articles[article.id] = _record(article, source, args.excerpt_chars)
+
         rows = (
             session.query(EntityMention, Entity, Article, Source)
             .join(Entity, Entity.id == EntityMention.entity_id)
             .join(Article, Article.id == EntityMention.article_id)
             .outerjoin(Source, Source.id == Article.source_id)
             .filter(Entity.status.in_([EntityStatus.NEEDS_REVIEW, EntityStatus.APPROVED]))
+            .filter(Article.id.in_(list(articles)))
             .order_by(Article.id.desc(), Entity.total_mentions.desc())
-            .limit(max(args.limit * 40, args.limit))
             .all()
         )
-        articles: dict[int, dict] = {}
         for mention, entity, article, source in rows:
-            record = articles.setdefault(article.id, {
-                "schema_version": 2,
-                "record_id": f"article-{article.id}",
-                "split": _split(article.id),
-                "article_id": article.id,
-                "title": article.title,
-                "text": "\n".join(
-                    part for part in (article.title, (article.content or "")[: args.excerpt_chars])
-                    if part
-                ),
-                "language": article.language,
-                "source": source.name if source else None,
-                "published_at": article.published_at.isoformat() if article.published_at else None,
-                "article_url": article.url,
-                "candidates": [],
-                "annotation": {
-                    "gold_entities": None,
-                    "reviewer": None,
-                    "reviewed_at": None,
-                    "notes": None,
-                },
-            })
+            record = articles[article.id]
             candidate = {
                 "entity_id": entity.id,
                 "name": entity.name,
