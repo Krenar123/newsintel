@@ -955,6 +955,681 @@ sources:
         image: "meta[property='og:image']"
       min_word_count: 40
 
+
+  # --- Macedonian Language Sources, added 26 November 2026 ---
+  #
+  # The list above reads the mainstream and the Albanian-language press
+  # well and was missing most of the partisan Macedonian-language portals
+  # and the largest commercial broadcaster. Those are where a political
+  # attack is launched; reading only the outlets that react to it is
+  # reading the echo.
+  #
+  # Every entry below was checked on 26 November 2026: the host resolved,
+  # the feed parsed, and robots.txt allowed both the feed and an article
+  # path for the scraper's own user agent ("NewsIntel").
+  #
+  # reliability_score is 0.5 on all of them, which is the default and
+  # means "not assessed". It is deliberate rather than lazy: risk scoring
+  # counts an attack as high-reliability at 0.75 and above, so an
+  # unassessed partisan portal must sit below that line until somebody
+  # with local knowledge sets it. political_leaning stays "unknown" for
+  # the same reason -- the label is an editorial judgement, and nothing
+  # scores on it today.
+  #
+  # Kanal 5 is missing from this list because it publishes no feed: every
+  # path tried returned the homepage. It needs a listing scraper of its
+  # own, which is its own piece of work.
+
+  # National TV. robots.txt asks for a 10-second crawl delay, which the scraper reads and honours.
+  - name: "Sitel"
+    url: "https://sitel.com.mk"
+    rss_feeds:
+      - url: "https://sitel.com.mk/rss.xml"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://sitel.com.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://sitel\\.com\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  - name: "Telegraf MK"
+    url: "https://telegraf.mk"
+    rss_feeds:
+      - url: "https://telegraf.mk/rss.xml"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://telegraf.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://telegraf\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  # robots.txt blocks AI training crawlers by name (CCBot, GPTBot,
+  # ClaudeBot and others) while allowing general crawlers. We are not
+  # one of those, and we read the feed, cite the article and link back
+  # -- but the publisher has stated a position on machine reading, and
+  # summarising their text with a model sits near it. Owner Action 4
+  # (Macedonian counsel) should cover this before summaries ship.
+  - name: "Kurir"
+    url: "https://kurir.mk"
+    rss_feeds:
+      - url: "https://kurir.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://kurir.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://kurir\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  - name: "Republika"
+    url: "https://republika.mk"
+    rss_feeds:
+      - url: "https://republika.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://republika.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://republika\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  - name: "Nezavisen"
+    url: "https://nezavisen.mk"
+    rss_feeds:
+      - url: "https://nezavisen.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://nezavisen.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://nezavisen\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  # robots.txt blocks AI training crawlers by name (CCBot, GPTBot,
+  # ClaudeBot and others) while allowing general crawlers. We are not
+  # one of those, and we read the feed, cite the article and link back
+  # -- but the publisher has stated a position on machine reading, and
+  # summarising their text with a model sits near it. Owner Action 4
+  # (Macedonian counsel) should cover this before summaries ship.
+  - name: "Netpress"
+    url: "https://netpress.com.mk"
+    rss_feeds:
+      - url: "https://netpress.com.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://netpress.com.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://netpress\\.com\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  - name: "Press24"
+    url: "https://press24.mk"
+    rss_feeds:
+      - url: "https://press24.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://press24.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://press24\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  # The country's oldest daily.
+  - name: "Nova Makedonija"
+    url: "https://novamakedonija.com.mk"
+    rss_feeds:
+      - url: "https://novamakedonija.com.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://novamakedonija.com.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://novamakedonija\\.com\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  - name: "Vecer"
+    url: "https://vecer.mk"
+    rss_feeds:
+      - url: "https://vecer.mk/feed"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://vecer.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://vecer\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  - name: "Plusinfo"
+    url: "https://plusinfo.mk"
+    rss_feeds:
+      - url: "https://plusinfo.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://plusinfo.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://plusinfo\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  - name: "Denesen"
+    url: "https://denesen.mk"
+    rss_feeds:
+      - url: "https://denesen.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://denesen.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://denesen\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  - name: "Libertas"
+    url: "https://libertas.mk"
+    rss_feeds:
+      - url: "https://libertas.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://libertas.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://libertas\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  - name: "Infomax"
+    url: "https://infomax.mk"
+    rss_feeds:
+      - url: "https://infomax.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://infomax.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://infomax\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  # robots.txt blocks AI training crawlers by name (CCBot, GPTBot,
+  # ClaudeBot and others) while allowing general crawlers. We are not
+  # one of those, and we read the feed, cite the article and link back
+  # -- but the publisher has stated a position on machine reading, and
+  # summarising their text with a model sits near it. Owner Action 4
+  # (Macedonian counsel) should cover this before summaries ship.
+  - name: "Lokalno"
+    url: "https://lokalno.mk"
+    rss_feeds:
+      - url: "https://lokalno.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://lokalno.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://lokalno\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
+  - name: "Brif"
+    url: "https://www.brif.mk"
+    rss_feeds:
+      - url: "https://www.brif.mk/feed/"
+        category: "general"
+    language: "mk"
+    source_type: "news"
+    political_leaning: "unknown"
+    ownership: "unknown"
+    reliability_score: 0.5
+    scraper:
+      enabled: true
+      listing_urls:
+        - "https://www.brif.mk"
+      article_link_selectors:
+        - "article a[href]"
+        - "h2 a[href]"
+        - "h3 a[href]"
+        - "a[href]"
+      include_url_patterns:
+        - "^https://www\\.brif\\.mk/.+"
+      exclude_url_patterns:
+        - "/category/"
+        - "/kategorija/"
+        - "/tag/"
+        - "/author/"
+        - "/page/"
+        - "/feed"
+        - "/wp-content/"
+        - "/wp-json/"
+        - "/kontakt"
+        - "/impresum"
+        - "/marketing"
+      selectors:
+        title: "h1, meta[property='og:title']"
+        body: ".entry-content, .td-post-content, .post-content, .article-content, .single-content, article"
+        date: "meta[property='article:published_time'], time, .entry-date, .post-date"
+        author: ".author-name, .author, .byline, [rel='author']"
+        image: "meta[property='og:image']"
+      min_word_count: 40
+      min_unique_words: 25
+
 facebook_pages:
   # Add official Page IDs or handles after Meta app review/token setup.
   # These are normalized into the same article/entity/sentiment pipeline.
