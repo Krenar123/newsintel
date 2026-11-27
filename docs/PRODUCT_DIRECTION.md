@@ -243,7 +243,7 @@ time per client.
 
 ---
 
-## 3. The intelligence: history, institutions, precedent, law
+## 3. The intelligence: history, institutions, precedent, law — (c) DONE 28 November 2026
 
 The owner's example: Izet Mexhiti is accused of something he did in an
 institution; the product should know who worked there, whether something
@@ -288,6 +288,62 @@ the cluster records from (b) — pgvector on PostgreSQL, a few thousand
 vectors, trivial cost — and the chat gains "this resembles the 2023 case
 at the same ministry, which ended with…" with citations. Lexical retrieval
 stays for the article level, where it is already tuned and measured.
+
+### What shipped for (c), 28 November 2026
+
+`src/intelligence/precedent.py` and a `history` mode in the chat. "Has
+this come up before?" is one of the four questions the client screen
+offers and it used to fall through to research — a lexical search for
+the words of the question, which is not a search for an earlier
+occurrence of anything. On the real corpus it answered a political
+figure with a Formula One story.
+
+It searches **story clusters, not articles**, so an episode is a story
+with a date and a spread rather than a headline, and it tells three
+answers apart:
+
+- here it is, dated, with the outlets that carried it and a link;
+- nothing matching is stored, **and the archive is deep enough for
+  that to mean something**;
+- the archive does not go back far enough to say — the answer that
+  matters, because a client who says "this is the first time" when
+  this is true has said something untrue in public.
+  `entity_history.build_entity_history` already drew that line for the
+  dossier; this is the same line for a specific allegation.
+
+Four things the first version got wrong, each now guarded:
+
+- **Today was its own precedent.** Whatever part of the current story
+  the clusterer put in a second cluster came back as history. Episodes
+  must now be a news cycle older (`MIN_GAP_DAYS`).
+- **The retriever chose the subject.** A question with no content
+  words retrieves noise; the noise named the entity. The subject now
+  comes from a watchlist entity item, then the registry's own match on
+  the question — which is what knows that "Владата" is the Government
+  — and only then a retrieved entity whose name the question actually
+  contains, longest first.
+- **A topic was treated as a name.** "EU path and constitutional
+  changes" expands to ЕУ, Европска Унија, уставни измени, and the
+  first registry hit from that bag gave a party war room the history
+  of the European Union. Only `entity` watchlist items name a subject.
+- **An open question returned nothing.** "Has this come up before?"
+  names no allegation, and refusing to answer reads as "no, never". It
+  now returns the earlier stories about that name, explicitly labelled
+  as the loose match it is.
+
+Only approved entities are ever the subject. On the test corpus that
+means a question about Панче Тошковски finds no subject, because he is
+`needs_review` — the same cost the weekly brief pays, and the same
+answer: work the review queue.
+
+**Still not built: (a) and the embeddings half of (c).** Offices over
+time needs the Wikidata and Assembly ingestion described above and is
+untouched. The similarity search needs an embedding provider and
+pgvector; this matches on accusation category and headline words, says
+which of the two it used, and links every episode so a claim can be
+checked in one click rather than trusted. (b), the per-cluster record,
+is served from the clusters themselves rather than stored — there is
+no AI summary to cache yet.
 
 **Law.** The legal library and the lawyer gate stay exactly as they are.
 "Do they have the right to accuse him" is legal advice; the product shows
