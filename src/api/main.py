@@ -9,6 +9,7 @@ Provides endpoints for:
   - Ingestion triggers
 """
 
+import functools
 import datetime
 import hashlib
 import hmac
@@ -61,7 +62,7 @@ from src.intelligence.verification import (
     build_verification_desk,
     does_own_reporting,
 )
-from src.intelligence import weekly_brief
+from src.intelligence import precedent, weekly_brief
 from src.intelligence.digest import (
     build_reader_digest,
     is_general_reader,
@@ -9530,6 +9531,35 @@ def _build_client_chat_response(
     changes = None
     if detected_mode == "change":
         changes = _window_change_rows(db, watchlist, since, effective_days)
+    precedent_result = None
+    history_subject_missing = False
+    if detected_mode == "history":
+        entity_row = _chat_history_subject(
+            db, client, watchlist, matched_entities, question=clean_question,
+        )
+        if entity_row is None:
+            # A fair question with no name to ask it about. Falling
+            # through to research answers it with whatever the lexical
+            # retriever returns for "has this come up before", which on
+            # a real corpus was a Formula One story.
+            history_subject_missing = True
+        else:
+            precedent_result = precedent.search(
+                db,
+                entity=entity_row,
+                subject=clean_question,
+                # Only what the question asked about. Borrowing the
+                # current coverage's categories answered "has this come
+                # up before?" as though it had said "for corruption",
+                # and then reported nothing when no earlier episode
+                # carried that word.
+                categories=detect_attack_categories(clean_question),
+                # Separated from today's story by precedent.MIN_GAP_DAYS
+                # rather than by the whole client window: with a 30-day
+                # window every episode in a one-month archive counted as
+                # current coverage and the answer was always "nothing
+                # stored". One news cycle is the gap that matters.
+            )
     legal_context = []
     if detected_mode == "response_help" or claim_has_legal_trigger(clean_question):
         legal_context = macedonian_legal_context(
@@ -9570,6 +9600,8 @@ def _build_client_chat_response(
         verification=verification,
         triage=triage,
         changes=changes,
+        precedent_result=precedent_result,
+        history_subject_missing=history_subject_missing,
     )
     claims = _client_chat_claims(citations, legal_context)
     suggested_actions = _client_chat_actions(
@@ -9728,6 +9760,113 @@ def _client_chat_claims(citations: list[dict], legal_context: list[dict]) -> lis
     return claims
 
 
+@functools.lru_cache(maxsize=4)
+def _country_registry(country_code: str = "mk") -> EntityRegistry:
+    """The curated name list, loaded once.
+
+    Reloading a 192-entry YAML on every chat turn is a file read per
+    question for a file that changes when somebody edits the repo.
+    """
+    code_to_file = {"mk": "north_macedonia"}
+    path = settings.countries_dir.parent / "entities" / f"{code_to_file.get(country_code, country_code)}.yaml"
+    return EntityRegistry.load(path)
+
+
+def _chat_history_subject(
+    db: Session,
+    client: Client,
+    watchlist: list[ClientWatchlistItem],
+    matched_entities: list[dict],
+    question: str = "",
+) -> Optional[Entity]:
+    """The name a history question is about.
+
+    In order: a watchlist item that names an entity outright; a
+    watchlist value the registry recognises; the client's own name; and
+    only then whatever the retriever matched. The last is the weakest
+    and used to be the only one, which is how "Has this come up
+    before?" came back about Ferrari -- a question with no content
+    words retrieves noise, and the noise then chose the subject.
+
+    Approved entities only. An unreviewed name is one the extractor
+    proposed and nobody checked, and a history attached to the wrong
+    person is worse than no history.
+    """
+    for item in watchlist:
+        if item.entity_id:
+            entity = db.get(Entity, item.entity_id)
+            if entity and is_client_publishable_entity(entity):
+                return entity
+
+    # Only items that name a subject. A topic or keyword item is a
+    # subject *area* -- "EU path and constitutional changes" expands to
+    # ЕУ, Европска Унија, уставни измени -- and taking the first
+    # registry hit from a bag of those is a guess: a party war room
+    # asking "has this come up before" was told the history of the
+    # European Union.
+    candidates: list[str] = []
+    for item in watchlist:
+        if item.item_type != WatchlistItemType.ENTITY:
+            continue
+        candidates.extend(watchlist_terms(item.label, item.value))
+    candidates.append(client.name)
+
+    for candidate in candidates:
+        canonical = EntityExtractor._canonicalize(candidate)
+        if not canonical:
+            continue
+        entity = (
+            db.query(Entity)
+            .filter(
+                client_publishable_entity_filter(),
+                Entity.canonical_name == canonical,
+            )
+            .first()
+        )
+        if entity:
+            return entity
+
+    # A retrieved entity is only the subject if the question named it.
+    # "Has this come up before?" has no content words, so retrieval
+    # returns noise and the noise was choosing the subject: on a real
+    # corpus a political figure got a history of Ferrari, and a party
+    # war room got one of the European Union.
+    # The registry knows that "Владата" is the Government. A plain
+    # substring check against canonical names does not, so a question
+    # asked the way a Macedonian speaker asks it found no subject.
+    for match in _country_registry().match(question):
+        entity = (
+            db.query(Entity)
+            .filter(
+                client_publishable_entity_filter(),
+                Entity.canonical_name == EntityExtractor._canonicalize(
+                    match.entity.canonical_name or match.entity.name
+                ),
+            )
+            .first()
+        )
+        if entity:
+            return entity
+
+    asked = EntityExtractor._canonicalize(question)
+    named: list[tuple[int, Entity]] = []
+    for row in matched_entities:
+        entity = db.get(Entity, row["entity_id"]) if row.get("entity_id") else None
+        if not entity or not is_client_publishable_entity(entity):
+            continue
+        canonical = EntityExtractor._canonicalize(entity.name)
+        if canonical and canonical in asked:
+            named.append((len(canonical), entity))
+    # The longest name the question contains. "Влада на Република
+    # Северна Македонија" contains "Северна Македонија", so the
+    # shorter one matched first and the answer was about the country
+    # when the question was about the government.
+    if named:
+        named.sort(key=lambda pair: pair[0], reverse=True)
+        return named[0][1]
+    return None
+
+
 def _client_chat_mode(question: str, requested_mode: str) -> str:
     if requested_mode and requested_mode != "auto":
         return requested_mode
@@ -9773,6 +9912,20 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
         "verif", "confirm", "corroborat", "independent", "single source",
         "stand up", "потврд", "провер", "независн",
     ]
+    # "Has this come up before?" is one of the four questions the client
+    # screen offers, and it used to fall through to research -- a
+    # lexical search for the words of the question over recent
+    # articles, which is not a search for an earlier occurrence of
+    # anything. Checked before `change`, because that list owns
+    # "претходн" and a history question must not be answered with a
+    # week-on-week comparison.
+    history_terms = [
+        "before", "history", "historical", "precedent", "previously",
+        "in the past", "ever happened", "happened again", "recurring",
+        "порано", "историја", "преседан", "досега", "се случило",
+    ]
+    if any(term in text_value for term in history_terms):
+        return "history"
     if any(term in text_value for term in account_terms):
         return "accounts"
     if any(term in text_value for term in verification_terms):
@@ -10026,6 +10179,8 @@ def _client_chat_answer(
     verification: Optional[dict] = None,
     triage: Optional[dict] = None,
     changes: Optional[list[dict]] = None,
+    precedent_result: Optional[dict] = None,
+    history_subject_missing: bool = False,
 ) -> str:
     client_label = client.name.replace("Defense Desk", "").strip() or client.name
     # Before the no-coverage guard below: an account going quiet and a
@@ -10038,6 +10193,37 @@ def _client_chat_answer(
                 f"{desk['label']} ({desk['status'].replace('_', ' ')}): "
                 f"{desk['movement_note']}"
             )
+        return " ".join(line for line in lines if line).strip()
+    if mode == "history" and history_subject_missing:
+        tracked = ", ".join(
+            dict.fromkeys(item.get("label") for item in risk_items if item.get("label"))
+        )
+        return (
+            "There is no name on this account to look a history up for. This "
+            "account tracks "
+            + (tracked or "topics and keywords")
+            + ", not a named person or institution, and a history is a history "
+            "of somebody. Add the name to the watchlist, or ask about a "
+            "specific person by name."
+        )
+    if mode == "history" and precedent_result is not None:
+        lines = [precedent_result["headline"]]
+        for episode in precedent_result["episodes"][:4]:
+            when = episode["last_published_at"] or episode["first_published_at"] or ""
+            about = (
+                ", ".join(episode["category_labels"])
+                if episode["category_labels"] else "no accusation language detected"
+            )
+            lines.append(
+                f"{when[:10]}: {episode['title']} ({about}). "
+                f"{episode['spread']}"
+            )
+        # The sentence that stops a count being read as a verdict. An
+        # archive that cannot see far enough back and an archive with
+        # nothing in it look identical in a number.
+        lines.append(precedent_result["guidance"])
+        if precedent_result["archive"]["note"]:
+            lines.append(precedent_result["archive"]["note"])
         return " ".join(line for line in lines if line).strip()
     if mode == "change" and changes is not None:
         if not changes:
