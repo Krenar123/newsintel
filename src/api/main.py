@@ -62,7 +62,7 @@ from src.intelligence.verification import (
     build_verification_desk,
     does_own_reporting,
 )
-from src.intelligence import precedent, weekly_brief
+from src.intelligence import offices, precedent, weekly_brief
 from src.intelligence.digest import (
     build_reader_digest,
     is_general_reader,
@@ -9532,6 +9532,7 @@ def _build_client_chat_response(
     if detected_mode == "change":
         changes = _window_change_rows(db, watchlist, since, effective_days)
     precedent_result = None
+    office_result = None
     history_subject_missing = False
     if detected_mode == "history":
         entity_row = _chat_history_subject(
@@ -9544,6 +9545,11 @@ def _build_client_chat_response(
             # a real corpus was a Formula One story.
             history_subject_missing = True
         else:
+            # What office this person held, when the archive knows.
+            # The owner's example turns on it: an allegation about
+            # something somebody did in an institution is a different
+            # thing when the product can say they ran it.
+            office_result = offices.office_summary(db, entity_row.id)
             precedent_result = precedent.search(
                 db,
                 entity=entity_row,
@@ -9602,6 +9608,7 @@ def _build_client_chat_response(
         changes=changes,
         precedent_result=precedent_result,
         history_subject_missing=history_subject_missing,
+        office_result=office_result,
     )
     claims = _client_chat_claims(citations, legal_context)
     suggested_actions = _client_chat_actions(
@@ -10181,6 +10188,7 @@ def _client_chat_answer(
     changes: Optional[list[dict]] = None,
     precedent_result: Optional[dict] = None,
     history_subject_missing: bool = False,
+    office_result: Optional[dict] = None,
 ) -> str:
     client_label = client.name.replace("Defense Desk", "").strip() or client.name
     # Before the no-coverage guard below: an account going quiet and a
@@ -10207,7 +10215,20 @@ def _client_chat_answer(
             "specific person by name."
         )
     if mode == "history" and precedent_result is not None:
-        lines = [precedent_result["headline"]]
+        lines = []
+        # Offices first: who somebody was when a thing happened changes
+        # what the earlier coverage means.
+        if office_result and office_result["history"]:
+            held = [row for row in office_result["history"] if row["started_on"]]
+            for row in held[:3]:
+                lines.append(
+                    f"{precedent_result['entity_name']} held {row['role']} from "
+                    f"{row['started_on']}"
+                    + (f" to {row['ended_on']}." if row["ended_on"] else " (no end recorded).")
+                )
+            if office_result["note"]:
+                lines.append(office_result["note"])
+        lines.append(precedent_result["headline"])
         for episode in precedent_result["episodes"][:4]:
             when = episode["last_published_at"] or episode["first_published_at"] or ""
             about = (

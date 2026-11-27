@@ -243,7 +243,7 @@ time per client.
 
 ---
 
-## 3. The intelligence: history, institutions, precedent, law — (c) DONE 28 November 2026
+## 3. The intelligence: history, institutions, precedent, law — (a) and (c) DONE 28 November 2026
 
 The owner's example: Izet Mexhiti is accused of something he did in an
 institution; the product should know who worked there, whether something
@@ -336,14 +336,54 @@ means a question about Панче Тошковски finds no subject, because h
 `needs_review` — the same cost the weekly brief pays, and the same
 answer: work the review queue.
 
-**Still not built: (a) and the embeddings half of (c).** Offices over
-time needs the Wikidata and Assembly ingestion described above and is
-untouched. The similarity search needs an embedding provider and
-pgvector; this matches on accusation category and headline words, says
-which of the two it used, and links every episode so a claim can be
-checked in one click rather than trusted. (b), the per-cluster record,
-is served from the clusters themselves rather than stored — there is
-no AI summary to cache yet.
+### What shipped for (a), 28 November 2026
+
+The `entity_roles` table from the schema above, a Wikidata importer
+(`src/ingestion/wikidata_roles.py`,
+`scripts/import_wikidata_roles.py`), reads in
+`src/intelligence/offices.py`, and office context in the chat's
+history answer. "Who held office here in 2022" and "the accuser was
+himself minister there in 2021" are now one query each.
+
+The rule the whole thing turns on: **an undated statement never
+answers a dated question.** Wikidata records that somebody held an
+office far more often than when; a row with no start date is a true
+statement about the office and useless about a year, and
+`EntityRole.covers_year` is the single place that refuses it. Treating
+it otherwise would put a date in a client's mouth that no source ever
+said.
+
+Two decisions that follow from what the source is:
+
+- **A refusal is not an empty result.** The query service was in an
+  active outage while this was built, rate-limiting to one request a
+  minute and answering 429. A run that cannot fetch writes nothing and
+  says so, because a half-imported office table has gaps that read as
+  facts.
+- **New names land in the review queue.** A Wikidata person the
+  registry does not hold becomes a `needs_review` entity with their
+  wikidata.org link, not an approved one. Same contract the extractors
+  have — the source proposes, a human disposes — with a far better
+  source and a citation attached. Approving them is the fastest work
+  in that queue, and until somebody does it they stay out of
+  client-facing answers. That is the third feature in a row gated on
+  the review queue, which is now the product's main operator bottleneck.
+
+Institutions are linked only when an approved organisation's name is
+contained in the office's own name. A fuzzy match would attach a
+minister to the wrong ministry, which is exactly the claim this table
+exists to make checkable.
+
+**Still not built: the Assembly half of (a), and the embeddings half
+of (c).** The Assembly open data already in the repo supplies sitting
+MPs and is not yet written into `entity_roles` — Wikidata covers MPs
+too, so this is deduplication work rather than new coverage. The
+similarity search needs an embedding provider and pgvector; precedent
+matches on accusation category and headline words, says which of the
+two it used, and links every episode so a claim can be checked in one
+click rather than trusted. (b), the per-cluster record, is served from
+the clusters themselves rather than stored — there is no AI summary to
+cache yet.
 
 **Law.** The legal library and the lawyer gate stay exactly as they are.
 "Do they have the right to accuse him" is legal advice; the product shows
