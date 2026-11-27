@@ -26,6 +26,14 @@ PUBLIC_ROUTES = {
     # response says only whether the process can serve, never why not;
     # the reason goes to the log.
     ("GET", "/health/ready"),
+    # The free weekly brief. Public on purpose: a newsletter behind a
+    # login does not get forwarded, and forwarding is the point
+    # (docs/PRODUCT_DIRECTION.md section 5). It serves a stored row and
+    # never composes one, so it is not a way for a stranger to spend
+    # money on a model call, and it carries no client, no watchlist and
+    # no entity that has not been approved -- all three guarded in
+    # tests/test_weekly_brief.py.
+    ("GET", "/api/v1/briefs/weekly"),
 }
 
 

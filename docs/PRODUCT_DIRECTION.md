@@ -349,7 +349,7 @@ operator time to set up.
 
 ---
 
-## 5. Weekly political summary
+## 5. Weekly political summary — DONE 27 November 2026
 
 Yes, on the basic tier, and it should also be **free, public, and emailed**
 — it is the cheapest acquisition channel this product can have. A weekly
@@ -363,6 +363,46 @@ sent by email. The story-clustering and reach measurements it needs exist.
 Cost per week is one call with perhaps 30,000 input tokens: about
 **€0.10**. The client-specific version (their entities, their window) is the
 same job scoped to a watchlist.
+
+### What shipped
+
+`src/intelligence/weekly_brief.py`, a Sunday 19:00 scheduler job per
+country, `GET /api/v1/briefs/weekly` (public) and
+`POST /api/v1/admin/briefs/weekly` (staff, run it now). Stored as a
+`saved_briefings` row with `client_id = NULL`, one per week — a re-run
+replaces it rather than leaving two briefs with no way to tell which is
+current. Rendered on the client's Cases & briefs page.
+
+Three decisions worth keeping:
+
+- **The public route reads, it never composes.** Composition costs a
+  model call, and an unauthenticated route that triggers one is a bill
+  anybody on the internet can run up. It is the only route in
+  `test_api_authorization.py`'s public allowlist that serves data, and
+  the allowlist entry says why.
+- **Stories are ranked by how many outlets carried them**, not by how
+  many articles they produced. Ten pieces from one portal is a
+  campaign; four from four portals is a week's news. A story carried
+  once says so in the brief, in those words.
+- **Only approved entities are named.** This has a cost the owner
+  should see: in the test week the most-reported name was the Interior
+  Minister, and he is `needs_review`, so the brief did not name him.
+  That is the right trade for a public document — a wrong name in a
+  private review queue is a task, in a newsletter it is a correction —
+  but it means the names section stays thin until the registry grows
+  or someone works the review queue.
+
+**Not built: the email.** The brief is composed, stored and served;
+nothing sends it. `scripts/scheduler.py` already has report delivery
+and an SMTP config (`docs/OWNER_ACTIONS.md` §2), so the remaining work
+is a subscriber list for the public newsletter and a template — plus
+whatever consent the ЗЗЛП requires for an unsolicited mailing list,
+which is a counsel question, not a code one.
+
+**Not measured: the model path.** As everywhere else in this product,
+no `AI_API_KEY` exists, so the brief that ships is the extractive one:
+headline, outlets, how widely carried, links. It is honest and dull.
+The Sonnet path is written and tested against a stub.
 
 ---
 

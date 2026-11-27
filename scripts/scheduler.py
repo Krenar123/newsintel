@@ -570,6 +570,44 @@ def job_retrain_model():
     session.close()
 
 
+def job_weekly_brief(country_code: str = "mk"):
+    """Write the free public weekly brief for the week that just ended.
+
+    Sunday evening, so the brief covers Monday through Sunday and is
+    waiting on Monday morning. It replaces the row for the same week
+    rather than adding one, so a re-run after a fixed source does not
+    leave a reader two briefs with no way to tell which is current.
+    """
+    from src.intelligence import weekly_brief as weekly
+
+    session = SessionFactory()
+    try:
+        brief = weekly.compose(session, country_code=country_code)
+        if not brief.stories:
+            # A week with no stored stories is a collection failure, not
+            # a quiet week, and publishing an empty newsletter hides it.
+            logger.warning(
+                "weekly_brief_skipped_no_stories",
+                country_code=country_code,
+                window=brief.window.as_dict(),
+            )
+            return
+        stored = weekly.store(session, brief)
+        session.commit()
+        logger.info(
+            "weekly_brief_published",
+            country_code=country_code,
+            briefing_id=stored.id,
+            stories=len(brief.stories),
+            mode=brief.generation.get("mode"),
+        )
+    except Exception as error:
+        session.rollback()
+        logger.error("weekly_brief_failed", country_code=country_code, error=str(error))
+    finally:
+        session.close()
+
+
 # ── Main: Schedule all jobs ──────────────────────────────────────────
 
 def main():
@@ -650,6 +688,17 @@ def main():
         id="monthly_reports",
         name="Monthly Report Delivery",
     )
+
+    # The free public weekly brief, Sunday 19:00 UTC. Late enough that
+    # Sunday's news is in, early enough to be sent before Monday.
+    for code in COUNTRIES:
+        scheduler.add_job(
+            job_weekly_brief,
+            CronTrigger(day_of_week="sun", hour=19, minute=0),
+            kwargs={"country_code": code},
+            id=f"weekly_brief_{code}",
+            name=f"Weekly Public Brief ({code})",
+        )
 
     # Retrain ML model weekly (Sunday midnight)
     scheduler.add_job(
