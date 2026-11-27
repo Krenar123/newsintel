@@ -52,11 +52,18 @@ def test_there_are_exactly_six_series_colours():
     assert len(_theme_series()) == 6
 
 
-def test_the_primary_series_is_the_brand_green():
-    """Magnitude charts use one hue, and it is the product's own --
-    derived from SERIES rather than written out again."""
+def test_the_primary_series_is_the_first_of_the_shared_palette():
+    """Magnitude charts use one hue, derived from SERIES rather than
+    written out again.
+
+    It used to be asserted against the brand colour, which worked only
+    because the accent and the first series happened to be the same
+    evergreen. The accent became terracotta on 27 November; the series
+    palette did not follow it, deliberately, because one accent spent
+    on every bar of every chart is no longer an accent.
+    """
     assert "export const SERIES_PRIMARY = SERIES[0];" in THEME
-    assert _theme_series()[0] == _css_token("green-500")
+    assert _theme_series()[0] == _css_token("series-1")
 
 
 def test_the_gridline_is_warm_like_the_canvas():

@@ -19,79 +19,97 @@ test("login explains workspace types without exposing client identities", async 
   await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
 });
 
-test("political figure receives a personalized, responsive workspace", async ({ page }) => {
-  await signIn(page, "mickoski@newsintel.local", "Demo123!", "Defense Desk");
+/* Every client account lands on the same screen. That is the whole
+   change of 27 November 2026: five persona workspaces, each with its
+   own heading, metric strip and tab bar, became one chat-first
+   dashboard (docs/PRODUCT_DIRECTION.md section 1). A persona-shaped
+   screen coming back is what these fail on. */
+const clientAccounts = [
+  { email: "figure@newsintel.local", workspace: "Defense Desk" },
+  { email: "party@newsintel.local", workspace: "Party War Room" },
+  { email: "pr@newsintel.local", workspace: "PR Agency" },
+  { email: "journalist@newsintel.local", workspace: "Research Desk" },
+  { email: "media@newsintel.local", workspace: "Analyst Console" },
+  { email: "diaspora@newsintel.local", workspace: "Daily Digest" },
+];
 
-  await expect(page.getByRole("heading", { name: "What needs your attention" })).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText(/Main critic identified|No supported attack pattern is active/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Latest mentions about you" })).toBeVisible();
-  await expect(page.getByText("Pilot readiness", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Mentions are shown separately from verified risks.")).toBeVisible();
-  await expect(page.getByLabel("Search people, topics, and articles")).toHaveCount(0);
+for (const account of clientAccounts) {
+  test(`${account.workspace} lands on the one client screen`, async ({ page }) => {
+    await signIn(page, account.email, "Demo123!", account.workspace);
 
-  await page.getByRole("button", { name: "7 days", exact: true }).click();
-  await expect(page.getByRole("button", { name: "7 days", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Last week", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "What needs your attention" })).toBeVisible({ timeout: 90_000 });
+    // The conversation is the page.
+    await expect(
+      page.getByPlaceholder("Ask about coverage, a claim, or what to say"),
+    ).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: /^Risks/ }).click();
-  await expect(page.getByRole("heading", { name: "Claims that may need a response" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "What needs your attention" })).toHaveCount(0);
+    // And the furniture that made it read as generated is not.
+    await expect(page.getByRole("heading", { name: "My Dashboard" })).toHaveCount(0);
+    await expect(page.getByText("News intelligence", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Coverage window", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Next move", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Success signal", { exact: true })).toHaveCount(0);
+  });
+}
 
-  await page.getByRole("button", { name: /^Mentions/ }).click();
-  await expect(page.getByRole("heading", { name: "Everything being said about you" })).toBeVisible();
-  await expect(page.getByText("A mention is not automatically an attack.", { exact: false })).toBeVisible();
+test("the status line reports today rather than a strip of tiles", async ({ page }) => {
+  await signIn(page, "figure@newsintel.local", "Demo123!", "Defense Desk");
 
-  await page.getByRole("button", { name: /^Cases/ }).click();
-  await expect(page.getByRole("heading", { name: "Saved evidence and response history" })).toBeVisible();
+  const status = page.locator(".status-facts");
+  await expect(status).toBeVisible({ timeout: 90_000 });
+  // A weekday and a month, which is what a line about today opens with.
+  await expect(status).toContainText(
+    /(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/,
+  );
+  // The window control is part of the line, not a labelled bar above it.
+  await page.getByRole("button", { name: "7d", exact: true }).click();
+  await expect(page.getByRole("button", { name: "7d", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(status).toContainText("in 7 days");
+});
 
+test("an answer arrives in the thread with its sources beside it", async ({ page }) => {
+  await signIn(page, "figure@newsintel.local", "Demo123!", "Defense Desk");
+
+  const starter = page.locator(".starter").first();
+  await expect(starter).toBeVisible({ timeout: 90_000 });
+  const asked = (await starter.textContent())?.trim() ?? "";
+  await starter.click();
+
+  // The question the reader clicked is in the thread, not left in the box.
+  await expect(page.locator(".turn-user")).toContainText(asked, { timeout: 90_000 });
+  await expect(page.getByPlaceholder("Ask about coverage, a claim, or what to say"))
+    .toHaveValue("");
+  await expect(page.locator(".turn-assistant").last()).toBeVisible();
+  // The sourced promise, made clickable.
+  await expect(page.locator(".rail-item").first()).toBeVisible({ timeout: 90_000 });
+});
+
+test("the client screen fits a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signIn(page, "figure@newsintel.local", "Demo123!", "Defense Desk");
+
+  await expect(page.locator(".status-facts")).toBeVisible({ timeout: 90_000 });
   const horizontalOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   expect(horizontalOverflow).toBe(false);
 });
 
-const clientWorkspaces = [
-  {
-    email: "party@newsintel.local",
-    workspace: "Party War Room",
-    heading: "Prepare the next public move",
-    metric: "Press scope",
-  },
-  {
-    email: "pr@newsintel.local",
-    workspace: "PR Agency Client Desk",
-    heading: "Manage client reputation from one place",
-    metric: "Client scope",
-  },
-  {
-    email: "journalist@newsintel.local",
-    workspace: "Journalist Research",
-    heading: "Find the story, source trail, and context",
-    metric: "Research scope",
-  },
-  {
-    email: "media@newsintel.local",
-    workspace: "Media Analyst",
-    heading: "Understand what is moving in the country",
-    metric: "Narratives",
-  },
-  {
-    email: "diaspora@newsintel.local",
-    workspace: "Diaspora Daily Digest",
-    heading: "Simple Macedonia briefing",
-    metric: "My interests",
-  },
-];
+test("a client can still reach their risks, cases and saved briefs", async ({ page }) => {
+  await signIn(page, "figure@newsintel.local", "Demo123!", "Defense Desk");
 
-for (const role of clientWorkspaces) {
-  test(`${role.workspace} receives its own decision-focused workspace`, async ({ page }) => {
-    await signIn(page, role.email, "Demo123!", role.workspace);
-    await expect(page.getByRole("heading", { name: role.heading })).toBeVisible({ timeout: 90_000 });
-    await expect(page.getByText(role.metric, { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Ask NewsIntel", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Alerts", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible({
+    timeout: 90_000,
   });
-}
+
+  await page.getByRole("button", { name: "Cases & briefs", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Saved briefs" })).toBeVisible();
+});
 
 test("admin sees audited legal review controls", async ({ page }) => {
   await signIn(page, "admin@newsintel.local", "ChangeMe123!", "Platform Control Room");

@@ -338,7 +338,6 @@ class TestNoTabIsOfferedAndThenRefused:
     import re
 
     APP = pathlib.Path("frontend/src/App.tsx")
-    WORKSPACES = pathlib.Path("frontend/src/clientWorkspaces.tsx")
 
     def test_no_effect_resets_the_tab_the_user_just_chose(self):
         import re
@@ -355,17 +354,3 @@ class TestNoTabIsOfferedAndThenRefused:
             + "\n---\n".join(offenders)
         )
 
-    def test_every_tab_a_persona_offers_has_a_view(self):
-        import re
-
-        offered = set(re.findall(
-            r'\{ id: "(\w+)"(?: as ClientTab)?, label:',
-            self.WORKSPACES.read_text(encoding="utf-8"),
-        ))
-        rendered = set(re.findall(
-            r'selectedTab === "(\w+)"',
-            self.WORKSPACES.read_text(encoding="utf-8"),
-        ))
-
-        assert offered, "the persona tab lists moved"
-        assert offered <= rendered, f"tabs with nothing behind them: {offered - rendered}"

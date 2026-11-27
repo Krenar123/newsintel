@@ -154,14 +154,12 @@ import {
   SESSION_EXPIRED_EVENT,
   api,
 } from "./api";
-import {
-  ClientPersonaWorkspace,
-  PoliticalFigureWorkspace,
-  clientMetricLabels,
-  clientTabItems,
-  type ClientTab,
-  type ClientWorkspaceComponents,
-} from "./clientWorkspaces";
+import { ClientDashboard } from "./clientDashboard";
+
+/** The staff view's own tabs. These were five persona workspaces with a
+ *  tab bar each; what is left is the one panel an operator uses to set a
+ *  client up, so the type is a local union rather than a module. */
+type ClientTab = "setup" | "briefs" | "reports";
 
 
 const views: Array<{ id: View; label: string; icon: React.ComponentType<{ size?: number }> }> = [
@@ -175,6 +173,7 @@ const views: Array<{ id: View; label: string; icon: React.ComponentType<{ size?:
   { id: "stories", label: "Stories", icon: CircleDot },
   { id: "trends", label: "Trends", icon: ChartNoAxesCombined },
   { id: "alerts", label: "Alerts", icon: Bell },
+  { id: "cases", label: "Cases", icon: BookOpenText },
 ];
 
 /** The sidebar in named sections rather than one flat run.
@@ -196,7 +195,7 @@ const STAFF_SECTIONS: Array<{ label: string; views: View[] }> = [
 const CLIENT_SECTIONS: Array<{ label: string; views: View[] }> = [
   { label: "", views: ["clients"] },
   { label: "Explore", views: ["articles", "entities", "stories", "trends"] },
-  { label: "", views: ["alerts"] },
+  { label: "", views: ["alerts", "cases"] },
 ];
 
 function navSections(user?: User) {
@@ -217,7 +216,7 @@ function visibleViews(user?: User) {
   if (!user) return views;
   if (user.role === "admin") return views;
   if (user.role === "analyst") return views.filter((item) => item.id !== "admin");
-  return views.filter((item) => ["clients", "articles", "entities", "stories", "trends", "alerts"].includes(item.id));
+  return views.filter((item) => ["clients", "articles", "entities", "stories", "trends", "alerts", "cases"].includes(item.id));
 }
 
 function navLabel(view: View, user?: User) {
@@ -229,6 +228,7 @@ function navLabel(view: View, user?: User) {
     stories: "Story Spread",
     trends: "Trends",
     alerts: "Alerts",
+    cases: "Cases & briefs",
   };
   return labels[view] ?? views.find((item) => item.id === view)?.label ?? "Workspace";
 }
@@ -372,115 +372,13 @@ function clientTypeLabel(value?: string) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-type PersonaConfig = {
-  title: string;
-  mission: string;
-  primaryWorkflow: string;
-  nextMove: string;
-  successSignal: string;
-  caution: string;
-  workflows: string[];
-  paidFeatures: string[];
-  setupChecklist: string[];
-};
-
-function clientPersonaConfig(client?: Client): PersonaConfig {
-  const fallback: PersonaConfig = {
-    title: "Client Intelligence Workspace",
-    mission: "Track the issues, entities, and sources this client cares about.",
-    primaryWorkflow: "Add watchlist items, monitor risk, and turn sourced coverage into briefings or alerts.",
-    nextMove: "Open the client dashboard and review the highest-risk watchlist item.",
-    successSignal: "Client sees relevant coverage, clear source trails, and one exportable briefing.",
-    caution: "Do not present weak single-source coverage as confirmed.",
-    workflows: ["Watchlist monitoring", "Risk signals", "Source-backed briefings"],
-    paidFeatures: ["Custom watchlists", "Alerts", "PDF exports"],
-    setupChecklist: ["Add priority entities or topics", "Create alerts for critical items", "Review recent source coverage"],
-  };
-  if (!client) return fallback;
-
-  const configs: Record<string, PersonaConfig> = {
-    political_party: {
-      title: "Party War Room",
-      mission: "Help the party prepare sourced positions, press conferences, and rapid responses without overclaiming.",
-      primaryWorkflow: "Start from a topic, generate a fact-grounded briefing, verify claims, export the PDF, then copy talking points.",
-      nextMove: "Generate a party briefing for the press-conference topic and review claim support.",
-      successSignal: "The team has an opening line, evidence bullets, Q&A prep, and do-not-say warnings.",
-      caution: "Legal and corruption claims stay as review notes unless official sources support them.",
-      workflows: ["Press conference briefing", "Opponent/topic monitoring", "Narrative and source spread", "Evidence-first response packs"],
-      paidFeatures: ["Campaign war room", "Daily briefings", "Response assistant", "PDF exports", "Advanced alerts"],
-      setupChecklist: ["Add party/opponent names", "Add campaign topics", "Create alerts for attack themes", "Keep legal references reviewed"],
-    },
-    political_figure: {
-      title: "Political Figure Defense Desk",
-      mission: "Protect a public figure by showing mentions, attacks, source trails, and safe response options.",
-      primaryWorkflow: "Monitor mentions, open response packs for negative stories, save cases, preserve evidence, and export legal-review dossiers.",
-      nextMove: "Open the strongest negative mention and generate a response pack before replying.",
-      successSignal: "The figure sees what was said, who reported it, whether it spread, and how to answer safely.",
-      caution: "Avoid personal counterattacks and preserve evidence before escalating.",
-      workflows: ["Mention monitoring", "Attack timeline", "Response pack", "Evidence archive", "Case PDF"],
-      paidFeatures: ["Political defense", "Response assistant", "Evidence archive", "In-app alerts", "Incident PDFs"],
-      setupChecklist: ["Add official name variants", "Add opponents and attack keywords", "Create mention alerts", "Save serious cases"],
-    },
-    pr_agency: {
-      title: "PR Agency Client Desk",
-      mission: "Let an agency manage multiple reputational accounts and produce sourced reporting for clients.",
-      primaryWorkflow: "Create one client per account, configure watchlists, monitor source spread, and export client-ready updates.",
-      nextMove: "Review client readiness and export the most urgent sourced update.",
-      successSignal: "Every account has watchlists, alerts, and a clear client-ready summary.",
-      caution: "Keep agency reports source-backed and separate speculation from verified coverage.",
-      workflows: ["Multi-client dashboards", "Source intelligence", "Sentiment shifts", "PDF exports"],
-      paidFeatures: ["Multiple clients", "White-label reports", "Advanced alerts", "Source reliability context"],
-      setupChecklist: ["Create client personas", "Add brand/person keywords", "Set alert thresholds", "Schedule daily reporting"],
-    },
-    journalist: {
-      title: "Journalist Research Desk",
-      mission: "Help journalists find story spread, source trails, timelines, and connected entities quickly.",
-      primaryWorkflow: "Use search, story clusters, entity profiles, and source trails to build a reporting map.",
-      nextMove: "Search the topic, inspect story spread, then open the key entity dossier.",
-      successSignal: "The reporter can see timeline, source attribution, related entities, and single-source risks.",
-      caution: "Treat platform summaries as research navigation, not as publishable copy.",
-      workflows: ["Cross-source validation", "Entity dossiers", "Timeline research", "Source comparison"],
-      paidFeatures: ["Research workspace", "Source attribution", "Knowledge graph", "Archive exports"],
-      setupChecklist: ["Add beats/topics", "Track institutions", "Review single-source stories", "Follow entity connections"],
-    },
-    media_analyst: {
-      title: "Media Analyst Console",
-      mission: "Turn Macedonian media flow into trends, narratives, trust signals, and executive summaries.",
-      primaryWorkflow: "Review daily brief, trend shifts, story clusters, and source health, then export analysis.",
-      nextMove: "Compare trend shifts with story clusters and source reliability.",
-      successSignal: "The analyst can explain what changed, where it spread, and which sources carried it.",
-      caution: "Do not over-read sentiment until noisy entities and weak sources are reviewed.",
-      workflows: ["Trend monitoring", "Narrative mapping", "Source reliability", "Daily digest"],
-      paidFeatures: ["Narrative analytics", "Trend exports", "Source intelligence", "Briefing PDFs"],
-      setupChecklist: ["Define topics", "Approve noisy entities", "Watch source health", "Review daily digest"],
-    },
-    business_risk: {
-      title: "Business Risk Monitor",
-      mission: "Track political, regulatory, corruption, and reputational signals that can affect companies or deals.",
-      primaryWorkflow: "Monitor companies, institutions, officials, and regulatory topics, then create due-diligence briefs.",
-      nextMove: "Open risk scoring and export evidence for the highest-risk company or institution.",
-      successSignal: "Decision makers see source-backed risk drivers, dates, and citation trails.",
-      caution: "Do not treat media allegations as proven legal or financial facts.",
-      workflows: ["Entity monitoring", "Regulatory topics", "Risk score", "Evidence exports"],
-      paidFeatures: ["Political risk scoring", "Due-diligence packs", "Advanced alerts", "PDF exports"],
-      setupChecklist: ["Add target companies", "Add regulators/institutions", "Track corruption/legal topics", "Export evidence packs"],
-    },
-    diaspora: {
-      title: "Diaspora Digest",
-      mission: "Give people outside Macedonia a clear, sourced digest of what matters without needing to follow every portal.",
-      primaryWorkflow: "Review the daily brief, top stories, trending entities, and explainers in the preferred language.",
-      nextMove: "Open the daily brief and save topics for the next digest.",
-      successSignal: "Reader gets a clear, sourced snapshot without needing to follow every portal.",
-      caution: "Avoid jargon and keep links to original sources visible.",
-      workflows: ["Daily digest", "Top stories", "Entity explainers", "Source links"],
-      paidFeatures: ["Email digest", "Language preference", "Saved topics", "Brief PDFs"],
-      setupChecklist: ["Pick language", "Add hometown/topics", "Track institutions", "Send daily digest"],
-    },
-  };
-  return configs[client.client_type] ?? fallback;
-}
-
-function PersonaSwitcher({
+/** Which client an operator is looking at.
+ *
+ *  It used to print a persona title and a scripted "next move" under
+ *  each tile -- copy written for a demo, shown to staff every day. A
+ *  switcher needs the client's name and what kind of account it is.
+ */
+function ClientSwitcher({
   clients,
   activeClientId,
   onSelect,
@@ -489,32 +387,23 @@ function PersonaSwitcher({
   activeClientId?: number;
   onSelect: (id: number) => void;
 }) {
-  const priority = ["political_party", "political_figure", "media_analyst", "journalist", "pr_agency", "business_risk", "diaspora"];
-  const demoClients = [...clients].sort((left, right) => {
-    const leftRank = priority.indexOf(left.client_type);
-    const rightRank = priority.indexOf(right.client_type);
-    return (leftRank === -1 ? 99 : leftRank) - (rightRank === -1 ? 99 : rightRank);
-  });
-  if (!demoClients.length) return null;
+  if (!clients.length) return null;
+  const sorted = [...clients].sort((left, right) => left.name.localeCompare(right.name));
 
   return (
-    <section className="persona-switcher" aria-label="Role dashboards">
-      {demoClients.slice(0, 7).map((client) => {
-        const config = clientPersonaConfig(client);
-        const selected = activeClientId === client.id;
-        return (
-          <button
-            className={`persona-tile ${selected ? "is-active" : ""}`}
-            key={client.id}
-            type="button"
-            onClick={() => onSelect(client.id)}
-          >
-            <span>{clientTypeLabel(client.client_type)}</span>
-            <strong>{config.title}</strong>
-            <p>{config.nextMove}</p>
-          </button>
-        );
-      })}
+    <section className="client-switcher" aria-label="Clients">
+      {sorted.map((client) => (
+        <button
+          className={`client-chip ${activeClientId === client.id ? "is-active" : ""}`}
+          key={client.id}
+          type="button"
+          aria-pressed={activeClientId === client.id}
+          onClick={() => onSelect(client.id)}
+        >
+          <strong>{client.name}</strong>
+          <span>{clientTypeLabel(client.client_type)}</span>
+        </button>
+      ))}
     </section>
   );
 }
@@ -655,75 +544,22 @@ function TrendMovementChart({ trends }: { trends: Trend[] }) {
 
 const ADMIN_SECTIONS = ["Today's work", "Ingestion", "Data quality", "Platform"];
 
-function workspaceModeConfig(user: User, client?: Client) {
-  if (user.role === "admin") {
-    return {
-      eyebrow: "Admin Operations",
-      title: "Platform Control Room",
-      detail: "Source health, scheduler freshness, data quality, clients, backups, and launch readiness.",
-      tags: ["Fix queue", "Source validation", "Scheduler", "Backups"],
-      // These name the parts of the page, they do not report trouble.
-      tone: "neutral",
-      nextMove: "Clear P0 fix-queue items, confirm scheduler freshness, then run smoke before a demo.",
-      successSignal: "Sources are healthy, backups exist, legal/search quality is visible, and smoke is green.",
-      caution: "Do not start a pilot without fresh ingestion, backups, and clean source validation.",
-    };
-  }
-  if (user.role === "analyst") {
-    return {
-      eyebrow: "Analyst Workspace",
-      title: "Research and Source Intelligence",
-      detail: "Search topics, compare source spread, inspect entities, and prepare sourced analysis.",
-      tags: ["Search", "Stories", "Entities", "Trends"],
-      tone: "gold",
-      nextMove: "Start with topic search, then compare story spread and entity dossiers.",
-      successSignal: "Analysis has dates, sources, citations, and clear single-source warnings.",
-      caution: "Do not treat summaries as facts without opening the original source trail.",
-    };
-  }
-  const persona = clientPersonaConfig(client);
-  return {
-    eyebrow: client?.client_type?.replaceAll("_", " ") || "Client Workspace",
-    title: persona.title,
-    detail: persona.primaryWorkflow,
-    tags: persona.workflows.slice(0, 4),
-    tone: "green",
-    nextMove: persona.nextMove,
-    successSignal: persona.successSignal,
-    caution: persona.caution,
-  };
-}
-
-function WorkspaceModeStrip({ user, client }: { user: User; client?: Client }) {
-  const mode = workspaceModeConfig(user, client);
-  return (
-    <section className="mode-strip">
-      <div>
-        <p className="eyebrow">{mode.eyebrow}</p>
-        <strong>{mode.title}</strong>
-        <p>{mode.detail}</p>
-      </div>
-      <div className="tag-row">
-        {mode.tags.map((tag) => (
-          <Pill tone={mode.tone} key={tag}>{tag}</Pill>
-        ))}
-      </div>
-      <div className="mode-cues">
-        <article>
-          <span>Next move</span>
-          <strong>{mode.nextMove}</strong>
-        </article>
-        <article>
-          <span>Success signal</span>
-          <strong>{mode.successSignal}</strong>
-        </article>
-        <article>
-          <span>Caution</span>
-          <strong>{mode.caution}</strong>
-        </article>
-      </div>
-    </section>
-  );
+/** One line telling staff which console they are in.
+ *
+ *  It was a boxed strip with a caption, a title, a paragraph, a row of
+ *  feature pills, and a NEXT MOVE / SUCCESS SIGNAL / CAUTION sidecar --
+ *  onboarding copy rendered permanently, on every page, for people who
+ *  work here every day. Clients no longer see it at all; staff get the
+ *  sentence.
+ */
+function WorkspaceModeStrip({ user }: { user: User }) {
+  const detail = user.role === "admin"
+    ? "Source health, scheduler freshness, data quality, clients, backups, and launch readiness."
+    : user.role === "analyst"
+      ? "Search topics, compare source spread, inspect entities, and prepare sourced analysis."
+      : "";
+  if (!detail) return null;
+  return <p className="mode-line">{detail}</p>;
 }
 
 function DataFreshnessStrip({ status }: { status?: import("./api").SchedulerStatus }) {
@@ -954,10 +790,13 @@ export function App() {
   const [selectedIncident, setSelectedIncident] = useState<Incident | undefined>();
   const [selectedTimeline, setSelectedTimeline] = useState<AttackTimeline | undefined>();
   const [responseDraftLanguage, setResponseDraftLanguage] = useState<DraftLanguage>("en");
-  const [clientChatQuestion, setClientChatQuestion] = useState("What is the latest about me?");
+  const [clientChatQuestion, setClientChatQuestion] = useState("");
   const [clientChatAnswer, setClientChatAnswer] = useState<ClientChatResponse | undefined>();
   const [clientChatConversationId, setClientChatConversationId] = useState<number | undefined>();
   const [clientChatStatus, setClientChatStatus] = useState("");
+  // The conversation shows a waiting turn, so "is it working" is a
+  // state of the thread rather than a sentence under the input.
+  const [clientChatPending, setClientChatPending] = useState(false);
   const [selectedStoryCluster, setSelectedStoryCluster] = useState<StoryCluster | undefined>();
   const [selectedClientId, setSelectedClientId] = useState<number | undefined>();
   const [clientForm, setClientForm] = useState<ClientInput>({
@@ -1075,11 +914,6 @@ export function App() {
     const match = DRAFT_LANGUAGES.find((item) => item.code === packClientLanguage);
     if (match) setResponseDraftLanguage(match.code);
   }, [packClientLanguage]);
-  const workspaceComponents = useMemo<ClientWorkspaceComponents>(() => ({
-    ArticleCard,
-    RiskCard,
-    IncidentCard,
-  }), []);
   // Fetch what this user's own nav offers. Deriving both from visibleViews
   // is the point: a client's nav listed News, People & Orgs, Story Spread,
   // Trends and Alerts while a separate staff-only flag disabled every one of
@@ -1095,8 +929,13 @@ export function App() {
   const staffAccess = currentUser?.role === "admin" || currentUser?.role === "analyst";
   // Same source of truth as every other page: a client always loads their own
   // workspace, staff load it while they are looking at it.
+  /* Cases and briefs is a client page like the dashboard is, and it
+     reads the same three queries. Without it here an operator opening
+     that page saw three empty panels and no request in the network
+     tab -- the exact drift test_client_nav_access.py exists to catch. */
   const clientPageDataEnabled =
-    canSeeView("clients") && (currentUser?.role === "client" || view === "clients");
+    (canSeeView("clients") || canSeeView("cases"))
+    && (currentUser?.role === "client" || view === "clients" || view === "cases");
 
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 60_000 });
   const countries = useQuery({
@@ -1237,51 +1076,21 @@ export function App() {
   const clientDailyBrief = useQuery({
     queryKey: ["client-daily-brief", activeClientId],
     queryFn: () => api.clientDailyBrief(activeClientId!),
-    enabled: Boolean(activeClientId && clientPageDataEnabled && clientDashboard.data?.client.client_type && clientDashboard.data.client.client_type !== "political_figure"),
+    /* The figure was excluded because its own workspace
+       rendered a brief of its own. That workspace is gone and
+       the exclusion went with it: every client now reaches the
+       brief from the same page. */
+    enabled: Boolean(activeClientId && clientPageDataEnabled),
   });
   // Only agencies watch several names, and the endpoint refuses anyone else.
-  // The window comes from the control above the panel: pinned to seven
-  // days with the window left out of the key, the desk printed "in the
-  // last 7 days" under metrics the page had just computed over thirty,
-  // and the selector did nothing to the one panel that fills the screen.
-  const agencyTriage = useQuery({
-    queryKey: ["agency-triage", activeClientId, clientWindowDays],
-    queryFn: () => api.agencyTriage(activeClientId!, clientWindowDays),
-    enabled: Boolean(
-      activeClientId
-      && clientPageDataEnabled
-      && clientDashboard.data?.client.client_type === "pr_agency",
-    ),
-  });
-  // Only clients who publish their own reporting carry the risk of
-  // repeating an unconfirmed story, and the endpoint refuses anyone else.
-  const verificationDesk = useQuery({
-    queryKey: ["verification-desk", activeClientId],
-    queryFn: () => api.verificationDesk(activeClientId!),
-    enabled: Boolean(
-      activeClientId
-      && clientPageDataEnabled
-      && ["journalist", "media_analyst"].includes(
-        clientDashboard.data?.client.client_type || "",
-      ),
-    ),
-  });
-  // Only a client whose own name is the coverage has a previous line to
-  // stay consistent with, and the endpoint refuses anyone else.
-  const attackChanges = useQuery({
-    queryKey: ["attack-changes", activeClientId],
-    queryFn: () => api.attackChanges(activeClientId!),
-    enabled: Boolean(
-      activeClientId
-      && clientPageDataEnabled
-      && clientDashboard.data?.client.client_type === "political_figure",
-    ),
-  });
-  const savedTopics = useQuery<SavedTopicWatch[]>({
-    queryKey: ["client-saved-topics", activeClientId],
-    queryFn: () => api.clientSavedTopics(activeClientId!),
-    enabled: Boolean(activeClientId && clientPageDataEnabled && clientDashboard.data?.client.client_type && clientDashboard.data.client.client_type !== "political_figure"),
-  });
+  /* Four client queries were removed here on 27 November 2026 with the
+     persona workspaces that rendered them: the PR agency's triage, the
+     newsroom's verification desk, the figure's attack-change report,
+     and saved topic watches. Nothing displayed them any more, so every
+     client page load was paying for four requests whose answers were
+     dropped. The endpoints are untouched -- /triage, /verification,
+     /changes and /saved-topics still answer -- and docs/PRODUCT_DIRECTION.md
+     section 1 records that those panels have not been re-homed. */
   const reports = useQuery({
     queryKey: ["reports", activeClientId, currentUser?.role],
     queryFn: () => api.reports(currentUser?.role === "admin" || currentUser?.role === "analyst" ? activeClientId : undefined),
@@ -1324,7 +1133,6 @@ export function App() {
   const clientData = clients.data ?? [];
   const clientDash = clientDashboard.data;
   const clientDailyBriefData = clientDailyBrief.data;
-  const savedTopicData = savedTopics.data ?? [];
   const reportData = reports.data ?? [];
   const subscriptionData = subscriptions.data ?? [];
   const savedBriefingData = savedBriefings.data ?? [];
@@ -1340,7 +1148,6 @@ export function App() {
   const navigation = visibleViews(currentUser);
   const modeClient = clientDash?.client || clientData.find((client) => client.id === activeClientId);
   const isPoliticalFigureClient = clientDash?.client.client_type === "political_figure";
-  const visibleClientTabs = clientTabItems(clientDash?.client, staffAccess);
 
   useEffect(() => {
     setClientChatConversationId(undefined);
@@ -1673,8 +1480,14 @@ export function App() {
     if (!activeClientId) return;
     const question = (questionOverride ?? clientChatQuestion).trim();
     if (!question) return;
-    setClientChatQuestion(question);
+    /* The thread shows the question now, so the input empties as it is
+       sent -- it used to be refilled with what was just asked, and the
+       reader had to clear a sentence before typing the next one. It
+       comes back if the call fails, because the alternative is losing
+       what they wrote. */
+    setClientChatQuestion("");
     setClientChatStatus("Searching permitted client data...");
+    setClientChatPending(true);
     try {
       const answer = await api.clientChat(activeClientId, {
         question,
@@ -1688,7 +1501,10 @@ export function App() {
       setClientChatStatus(answer.saved_briefing_id ? `Saved to chat history #${answer.saved_briefing_id}.` : "Answer ready.");
       queryClient.invalidateQueries({ queryKey: ["saved-briefings", activeClientId] });
     } catch (error) {
+      setClientChatQuestion(question);
       setClientChatStatus(error instanceof Error ? error.message : "Could not answer from client data");
+    } finally {
+      setClientChatPending(false);
     }
   }
 
@@ -2244,6 +2060,11 @@ export function App() {
     return <LoginScreen onLogin={handleLogin} />;
   }
 
+  /* The client's own screen, where the chrome goes quiet. Everything
+     else -- the article list, entities, alerts -- keeps its heading,
+     because those pages are not self-describing. */
+  const isClientDesk = currentUser.role === "client" && view === "clients";
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -2253,7 +2074,7 @@ export function App() {
             <h1>NewsIntel</h1>
             <p>
               {currentUser.role === "client"
-                ? clientPersonaConfig(modeClient).title
+                ? modeClient?.name ?? "Client workspace"
                 : currentUser.role === "admin"
                   ? "Platform control room"
                   : "Analyst console"}
@@ -2306,10 +2127,18 @@ export function App() {
       </aside>
 
       <main className="workspace">
-        <header className="topbar">
+        <header className={`topbar ${isClientDesk ? "topbar-quiet" : ""}`}>
           <div>
-            <p className="eyebrow">{view === "overview" ? country?.name ?? "North Macedonia" : "News intelligence"}</p>
-            <h2>{navLabel(view, currentUser)}</h2>
+            {/* A caption saying the dashboard is a dashboard, over a
+                heading saying "My Dashboard", above a line that already
+                says what day it is and what happened. The client screen
+                keeps the line. */}
+            {isClientDesk ? null : (
+              <>
+                <p className="eyebrow">{view === "overview" ? country?.name ?? "North Macedonia" : "News intelligence"}</p>
+                <h2>{navLabel(view, currentUser)}</h2>
+              </>
+            )}
           </div>
           <div className="topbar-actions">
             {currentUser.role !== "client" ? (
@@ -2350,14 +2179,10 @@ export function App() {
         </header>
         {currentUser.role === "client" && !clientDash ? (
           <div className="workspace-loading-strip" role="status">
-            <div>
-              <p className="eyebrow">Private workspace</p>
-              <strong>Loading intelligence for {currentUser.name}</strong>
-            </div>
-            <span>Checking mentions, sources, and permissions...</span>
+            <span>Loading the mentions and sources permitted for this account…</span>
           </div>
-        ) : currentUser.role === "client" && isPoliticalFigureClient ? null : (
-          <WorkspaceModeStrip user={currentUser} client={modeClient} />
+        ) : currentUser.role === "client" ? null : (
+          <WorkspaceModeStrip user={currentUser} />
         )}
 
         {view === "overview" ? (
@@ -2923,7 +2748,7 @@ export function App() {
         {view === "clients" ? (
           <section className="view">
             {staffAccess ? (
-              <PersonaSwitcher clients={clientData} activeClientId={activeClientId} onSelect={setSelectedClientId} />
+              <ClientSwitcher clients={clientData} activeClientId={activeClientId} onSelect={setSelectedClientId} />
             ) : null}
             {staffAccess ? (
               <PilotReadinessRibbon
@@ -3210,129 +3035,23 @@ export function App() {
                     </div>
                   </Panel>
                 ) : (
-                <>
-                <div className="client-context-bar" aria-label="Dashboard coverage window">
-                  <div>
-                    <span>Coverage window</span>
-                    <strong>{clientWindowDays === 7 ? "Last week" : clientWindowDays === 30 ? "Last 30 days" : "Last 90 days"}</strong>
-                  </div>
-                  <div className="window-selector" role="group" aria-label="Choose coverage period">
-                    {([7, 30, 90] as const).map((days) => (
-                      <button
-                        className={clientWindowDays === days ? "is-active" : ""}
-                        key={days}
-                        type="button"
-                        aria-pressed={clientWindowDays === days}
-                        onClick={() => setClientWindowDays(days)}
-                      >
-                        {days === 7 ? "7 days" : days === 30 ? "30 days" : "90 days"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {!isPoliticalFigureClient ? (
-                <div className="metric-grid compact-metrics">
-                  <Metric
-                    label={clientMetricLabels(clientDash?.client, clientWindowDays)[0].label}
-                    value={clientDash?.metrics.watchlist_items ?? "-"}
-                    caption={clientMetricLabels(clientDash?.client, clientWindowDays)[0].caption}
-                    icon={ShieldCheck}
-                  />
-                  <Metric
-                    label={clientMetricLabels(clientDash?.client, clientWindowDays)[1].label}
-                    value={clientDash?.metrics.matched_articles ?? "-"}
-                    caption={clientMetricLabels(clientDash?.client, clientWindowDays)[1].caption}
-                    icon={Newspaper}
-                    previous={clientDash?.metrics.previous_matched_articles as number | undefined}
-                  />
-                  <Metric
-                    label={clientMetricLabels(clientDash?.client, clientWindowDays)[2].label}
-                    /* Items that need action, not every watchlist item
-                       with any coverage at all: this tile is captioned
-                       "needs action" / "needs review", and binding it to
-                       risk_items counted a neutral policy story and a
-                       tracked opponent among the things on fire. */
-                    value={clientDash?.metrics.high_risk_items ?? "-"}
-                    caption={clientMetricLabels(clientDash?.client, clientWindowDays)[2].caption}
-                    icon={Bell}
-                    accent
-                  />
-                  <Metric
-                    label={clientMetricLabels(clientDash?.client, clientWindowDays)[3].label}
-                    value={incidentData.length}
-                    caption={clientMetricLabels(clientDash?.client, clientWindowDays)[3].caption}
-                    icon={BookOpenText}
-                  />
-                </div>
-                ) : null}
-
-                <div className={`client-tabbar ${isPoliticalFigureClient ? "figure-tabs" : ""}`}>
-                  {visibleClientTabs.map(({ id, label, detail }) => (
-                    <button
-                      className={`client-tab ${clientTab === id ? "is-active" : ""}`}
-                      key={id}
-                      type="button"
-                      onClick={() => setClientTab(id)}
-                    >
-                      <strong>{label}</strong>
-                      <span>{detail}</span>
-                    </button>
-                  ))}
-                </div>
-
-                {isPoliticalFigureClient ? (
-                  <PoliticalFigureWorkspace
-                    components={workspaceComponents}
-                    dateLabel={dateLabel}
-                    clientDash={clientDash}
-                    changes={attackChanges.data}
-                    selectedTab={clientTab}
-                    incidents={incidentData}
-                    status={[responsePackStatus, timelineStatus, incidentSaveStatus, watchlistAlertStatus].filter(Boolean).join(" ")}
-                    onSelectTab={setClientTab}
-                    onResponsePack={openResponsePack}
-                    onTimeline={openAttackTimeline}
-                    onSaveCase={saveRiskItemAsIncident}
-                    onCreateAlert={createWatchlistAlert}
-                    onInspectArticle={setSelectedArticle}
-                    chatQuestion={clientChatQuestion}
-                    chatAnswer={clientChatAnswer}
-                    chatStatus={clientChatStatus}
-                    onChatQuestionChange={setClientChatQuestion}
-                    onAskChat={askClientChat}
-                    onNewChat={startNewClientChat}
-                  />
-                ) : (
-                  <ClientPersonaWorkspace
-                    components={workspaceComponents}
-                    dateLabel={dateLabel}
-                    clientDash={clientDash}
-                    selectedTab={clientTab}
-                    incidents={incidentData}
-                    savedBriefings={savedBriefingData}
-                    savedTopics={savedTopicData}
-                    dailyBrief={clientDailyBriefData}
-                    triage={agencyTriage.data}
-                    verification={verificationDesk.data}
-                    status={[responsePackStatus, timelineStatus, incidentSaveStatus, watchlistAlertStatus].filter(Boolean).join(" ")}
-                    chatQuestion={clientChatQuestion}
-                    chatAnswer={clientChatAnswer}
-                    chatStatus={clientChatStatus}
-                    onChatQuestionChange={setClientChatQuestion}
-                    onAskChat={askClientChat}
-                    onNewChat={startNewClientChat}
-                    onSelectTab={setClientTab}
-                    onResponsePack={openResponsePack}
-                    onTimeline={openAttackTimeline}
-                    onSaveCase={saveRiskItemAsIncident}
-                    onCreateAlert={createWatchlistAlert}
-                    onInspectArticle={setSelectedArticle}
-                    onDemoBriefing={generateDemoBriefing}
-                  />
-
-                )}
-
-                </>
+                <ClientDashboard
+                  client={clientDash?.client}
+                  dash={clientDash}
+                  dailyBrief={clientDailyBriefData}
+                  windowDays={clientWindowDays}
+                  onWindowChange={setClientWindowDays}
+                  chatQuestion={clientChatQuestion}
+                  chatAnswer={clientChatAnswer}
+                  chatStatus={clientChatStatus}
+                  pending={clientChatPending}
+                  onChatQuestionChange={setClientChatQuestion}
+                  onAskChat={askClientChat}
+                  onNewChat={startNewClientChat}
+                  onInspectArticle={setSelectedArticle}
+                  onOpenRisks={() => setView("alerts")}
+                  onOpenMentions={() => setView("articles")}
+                />
                 )}
 
               </div>
@@ -3685,6 +3404,36 @@ export function App() {
 
         {view === "alerts" ? (
           <section className="view">
+            {/* What needs attention, which is what the status line on the
+                client's own screen links to. The risk list used to live
+                inside the persona workspaces; when those went it had
+                nowhere to be, and a client could reach their alert rules
+                but not the findings those rules had produced. */}
+            {clientDash?.risk_items?.length ? (
+              <Panel title="Needs attention">
+                <div className="alert-list">
+                  {clientDash.risk_items.map((item) => (
+                    <RiskCard
+                      item={item}
+                      key={item.watchlist_item_id}
+                      /* A newsroom reads an evidence trail; someone
+                         following the news from abroad has no
+                         reputation to defend and was being offered a
+                         response pack and a case file anyway. */
+                      researchMode={
+                        clientDash.client.client_type === "journalist"
+                        || clientDash.client.client_type === "media_analyst"
+                      }
+                      readerMode={clientDash.client.client_type === "diaspora"}
+                      onResponsePack={openResponsePack}
+                      onTimeline={openAttackTimeline}
+                      onSaveCase={saveRiskItemAsIncident}
+                      onCreateAlert={createWatchlistAlert}
+                    />
+                  ))}
+                </div>
+              </Panel>
+            ) : null}
             <Panel
               eyebrow="Monitoring"
               title="Alert Rules"
@@ -3713,6 +3462,82 @@ export function App() {
                   <div className="empty-state">No alerts configured yet.</div>
                 )}
                 {alertOpsStatus ? <div className="empty-state">{alertOpsStatus}</div> : null}
+              </div>
+            </Panel>
+          </section>
+        ) : null}
+
+        {view === "cases" ? (
+          <section className="view">
+            {/* The brief, the saved outputs and the case files. These
+                were three tabs inside the persona workspaces; when
+                those were deleted the work they held had nowhere to
+                live, and a client could no longer reach a case they
+                had opened. Rebuilt plainly: the four-filter briefing
+                board that used to sit here was a search box over a
+                list most accounts can read in one screen. */}
+            {clientDailyBriefData ? (
+              <Panel title="Today's brief">
+                <h3 className="brief-headline">{clientDailyBriefData.headline}</h3>
+                <p className="brief-summary">{clientDailyBriefData.summary}</p>
+                <Recommendations items={clientDailyBriefData.recommended_actions} />
+                <button className="text-button" type="button" onClick={generateClientBriefPdf}>
+                  Export as PDF
+                </button>
+                {clientBriefReportStatus ? <p className="muted">{clientBriefReportStatus}</p> : null}
+              </Panel>
+            ) : null}
+
+            <Panel title="Cases">
+              <div className="alert-list">
+                {incidents.isError ? (
+                  <div className="empty-state">
+                    Could not load your cases. This does not mean you have none
+                    &mdash; it means we could not check.
+                  </div>
+                ) : incidents.isLoading ? (
+                  <div className="empty-state">Loading your cases&hellip;</div>
+                ) : incidentData.length ? incidentData.map((incident) => (
+                  <IncidentCard incident={incident} key={incident.id} onOpen={setSelectedIncident} />
+                )) : (
+                  <div className="empty-state">
+                    No cases yet. Save a finding from Alerts to open one.
+                  </div>
+                )}
+              </div>
+            </Panel>
+
+            <Panel title="Saved briefs">
+              <div className="saved-brief-list">
+                {savedBriefings.isError ? (
+                  <div className="empty-state">
+                    Could not load your saved briefs. This does not mean you
+                    have none &mdash; it means we could not check.
+                  </div>
+                ) : savedBriefings.isLoading ? (
+                  <div className="empty-state">Loading saved briefs&hellip;</div>
+                ) : savedBriefingData.length ? savedBriefingData.map((briefing) => (
+                  <article className="saved-brief-row" key={briefing.id}>
+                    <div>
+                      <strong>{briefing.title}</strong>
+                      <span>{termLabel(briefing.briefing_type)} &middot; {dateLabel(briefing.created_at)}</span>
+                    </div>
+                    <div className="saved-brief-actions">
+                      <button className="text-button" type="button" onClick={() => setSelectedSavedBriefing(briefing)}>
+                        Open
+                      </button>
+                      <button className="text-button" type="button" onClick={() => exportSavedBriefing(briefing.id)}>
+                        Export
+                      </button>
+                    </div>
+                  </article>
+                )) : (
+                  <div className="empty-state">
+                    Nothing saved yet. An answer you ask for on the dashboard is
+                    saved here.
+                  </div>
+                )}
+                {savedBriefingStatus ? <div className="empty-state">{savedBriefingStatus}</div> : null}
               </div>
             </Panel>
           </section>

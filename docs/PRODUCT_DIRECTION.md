@@ -26,7 +26,7 @@ makes an attack attribution safe to show a politician. Price for those.
 
 ---
 
-## 1. The interface
+## 1. The interface — DONE 27 November 2026
 
 ### Why it reads as generated
 
@@ -106,6 +106,59 @@ the content*.
 This is a rewrite of the client-facing frontend, not a restyle. It is also
 the cheapest large change in this list, because it is mostly deletion, and
 the backend endpoints it needs already exist.
+
+### What shipped, 27 November 2026
+
+`frontend/src/clientDashboard.tsx` is the one client screen: status
+line, conversation, source rail. `clientWorkspaces.tsx` is deleted —
+1,836 lines — along with the persona config, the persona switcher
+tiles, the NEXT MOVE / SUCCESS SIGNAL / CAUTION sidecar, the
+four-tile metric strips and the client tab bars. The frontend is
+1,500 lines shorter than it was.
+
+The palette is terracotta on paper (`--accent-*`, `#faf9f5` canvas),
+the sidebar is light, and the display font is gone — one sans,
+headings differ by size and weight. The chart series palette did
+**not** follow the accent: one accent spent on every bar of every
+chart is not an accent.
+
+What moved rather than went:
+
+- **Risks** are on Alerts, under "Needs attention", rendered by the
+  surviving `cards.tsx` RiskCard with its response-pack, timeline,
+  save-case and alert actions.
+- **Cases and briefs** are a new page: today's brief with its
+  recommended actions and PDF export, the case files, and the saved
+  briefs as a plain list. The four-filter briefing board it replaced
+  was a search box over a list most accounts read in one screen.
+- The daily brief now loads for **every** client. The political
+  figure was excluded because its own workspace rendered a brief of
+  its own.
+
+### What was removed and not re-homed
+
+Three persona panels have no page any more, and their four client
+queries were deleted with them — until then every client page load
+paid for four requests whose answers nothing displayed:
+
+- the PR agency's **triage** (`/triage`),
+- the newsroom's **verification desk** (`/verification`), whose
+  "Published together" line is the one piece of behaviour worth
+  keeping if it is ever rebuilt — it has to check
+  `same_moment_sources.length > 1`, because that list always
+  contains the first outlet,
+- the figure's **attack-change report** (`/changes`) and **saved
+  topic watches** (`/saved-topics`).
+
+The endpoints are untouched and still answer. The chat answers most
+of what those panels showed, which is the case for leaving them out;
+if a client asks for one back, it is a page, not a persona.
+
+`frontend/tests/e2e/role-workspaces.spec.ts` was rewritten against
+the new screen. It has never been run on the development machine —
+Playwright's browsers are not installed and the release gate does
+not invoke it — so it is a specification of the screen, not a
+measurement of it.
 
 ---
 
