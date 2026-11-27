@@ -113,6 +113,23 @@ class LegalSourceStatus(str, enum.Enum):
     LAWYER_VERIFIED = "lawyer_verified"
 
 
+class RoleSourceKind(str, enum.Enum):
+    """Where a claim about who held an office came from.
+
+    Stored rather than inferred, because the four are not equally
+    good: the Assembly publishes its own members, Wikidata is
+    volunteer-curated under CC0, an official site is a primary source
+    nobody indexes, and an article is a journalist's sentence. A
+    product that says "he was minister there in 2021" has to be able
+    to say who says so.
+    """
+
+    ASSEMBLY = "assembly"
+    WIKIDATA = "wikidata"
+    OFFICIAL_SITE = "official_site"
+    ARTICLE = "article"
+
+
 class EntityStatus(str, enum.Enum):
     AUTO = "auto"
     APPROVED = "approved"
@@ -322,6 +339,88 @@ class FeatureUsage(Base):
             "client_id", "feature", "period_start", name="uq_feature_usage_window"
         ),
     )
+
+
+class EntityRole(Base):
+    """Who held which office, where, and when.
+
+    The memory the product was missing. "Who worked at the Ministry of
+    X in 2022" and "the accuser was himself minister there in 2021"
+    are both one query against this table and neither was answerable
+    before it existed (docs/PRODUCT_DIRECTION.md section 3a).
+
+    Dates are nullable and most rows arrive without them. Wikidata
+    records that somebody held an office far more often than it
+    records when, so a row with no start date is a true statement
+    about the office and useless for a question about a year. Nothing
+    may silently treat an undated row as covering the year being
+    asked about; `covers_year` is the one place that rule lives.
+    """
+
+    __tablename__ = "entity_roles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entity_id: Mapped[int] = mapped_column(
+        ForeignKey("entities.id"), index=True, comment="The person"
+    )
+    institution_entity_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("entities.id"), index=True,
+        comment="The institution, where it is itself a known entity",
+    )
+    #: As the source names the office, in the source's own language.
+    role: Mapped[str] = mapped_column(String(300), index=True)
+    #: Normalised for grouping; the registry's canonicaliser.
+    role_key: Mapped[str] = mapped_column(String(300), index=True)
+    #: As the source names the institution, when there is no entity row.
+    institution_name: Mapped[Optional[str]] = mapped_column(String(300), index=True)
+    started_on: Mapped[Optional[datetime.date]] = mapped_column(DateTime, index=True)
+    ended_on: Mapped[Optional[datetime.date]] = mapped_column(DateTime, index=True)
+    source_kind: Mapped[RoleSourceKind] = mapped_column(
+        Enum(RoleSourceKind), index=True
+    )
+    source_url: Mapped[str] = mapped_column(String(1000))
+    #: The source's own id for this claim -- a Wikidata statement id, an
+    #: Assembly member id. Re-running an import updates the row it
+    #: already wrote instead of adding a second copy of the same fact.
+    source_ref: Mapped[Optional[str]] = mapped_column(String(200), index=True)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=func.now())
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, default=func.now(), onupdate=func.now()
+    )
+
+    entity: Mapped["Entity"] = relationship(foreign_keys=[entity_id])
+    institution: Mapped[Optional["Entity"]] = relationship(
+        foreign_keys=[institution_entity_id]
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "source_kind", "source_ref", name="uq_entity_role_source_ref",
+        ),
+        Index("ix_entity_role_entity_started", "entity_id", "started_on"),
+        Index("ix_entity_role_institution_started", "institution_entity_id", "started_on"),
+    )
+
+    @property
+    def is_dated(self) -> bool:
+        return self.started_on is not None
+
+    def covers_year(self, year: int) -> bool:
+        """Whether this row can answer a question about that year.
+
+        An undated row cannot, and saying so is the whole point: the
+        source records that the person held the office, not when, and
+        treating that as "yes, in 2022" invents a fact that would be
+        quoted back at a client in public.
+        """
+        if self.started_on is None:
+            return False
+        if self.started_on.year > year:
+            return False
+        if self.ended_on is not None and self.ended_on.year < year:
+            return False
+        return True
 
 
 class FeatureUsageEvent(Base):

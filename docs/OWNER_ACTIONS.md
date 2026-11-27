@@ -235,6 +235,38 @@ means it will name almost nobody — working the entity review queue is
 what makes the brief read like a newsletter rather than a list of
 headlines. Nothing emails it yet; see `docs/PRODUCT_DIRECTION.md` §5.
 
+## 6c. Import Who Held Which Office
+
+Offices come from Wikidata, which is CC0 and carries ministers, mayors
+and party leaders with start and end dates. One SPARQL query per run:
+
+```bash
+python scripts/import_wikidata_roles.py --dry-run
+```
+
+```bash
+python scripts/import_wikidata_roles.py --apply
+```
+
+Three things to expect.
+
+**It may refuse.** The query service was in an active outage on 28
+November 2026, rate-limiting to one request a minute. A run that
+cannot fetch writes nothing and says so — a half-imported office table
+has gaps that look like facts. Wait a minute and run it again.
+
+**Most statements have no dates.** Wikidata records that somebody held
+an office far more often than when. Undated rows are stored and will
+never answer a question about a year; the script prints how many.
+
+**New names land in the review queue.** A person the registry does not
+hold is created as `needs_review`, not approved, with their
+wikidata.org link attached. Approving them is the fastest work in that
+queue — a name, an office and a citation — and until somebody does,
+those names stay out of client-facing answers. Pass
+`--no-create-entities` to attach offices only to names you already
+hold.
+
 ## 7. Apply Database Migrations
 
 Run this once per deployment, before starting the API, and never from two

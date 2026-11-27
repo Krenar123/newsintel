@@ -369,3 +369,79 @@ def test_an_unreviewed_name_is_never_the_subject(db):
     )
 
     assert found is None
+
+
+# --- offices in the answer ---------------------------------------------
+
+from src.api.main import _client_chat_answer  # noqa: E402
+
+
+def _answer(**overrides) -> str:
+    from src.models.database import ClientType, SubscriptionPlan
+
+    class StubClient:
+        name = "Demo Client"
+        client_type = ClientType.POLITICAL_FIGURE
+        plan = SubscriptionPlan.BASIC
+
+    kwargs = dict(
+        client=StubClient(), question="Has this come up before?", mode="history",
+        articles=[], risk_items=[], source_counts=[], matched_entities=[],
+        citations=[], legal_context=[],
+        precedent_result={
+            "entity_name": "Артан Груби",
+            "headline": "2 earlier episode(s) stored.",
+            "guidance": "Read the linked episodes before using them.",
+            "episodes": [],
+            "archive": {"note": ""},
+        },
+    )
+    kwargs.update(overrides)
+    return _client_chat_answer(**kwargs)
+
+
+def test_the_history_answer_says_what_office_the_subject_held():
+    """The owner's example turns on it: an allegation about something
+    somebody did in an institution is a different thing when the
+    product can say they ran it."""
+    answer = _answer(office_result={
+        "roles_held": 1, "dated": 1, "undated": 0, "current": [],
+        "history": [{
+            "role": "пратеник во Собранието",
+            "started_on": "2016-12-30", "ended_on": "2020-08-04",
+            "source_kind": "wikidata",
+            "source_url": "https://www.wikidata.org/wiki/Q1",
+        }],
+        "note": "",
+    })
+
+    assert "пратеник во Собранието" in answer
+    assert "2016-12-30" in answer
+    assert "2020-08-04" in answer
+
+
+def test_an_undated_office_is_not_given_a_date_in_the_answer():
+    """It would be the product's sentence, not the source's."""
+    answer = _answer(office_result={
+        "roles_held": 1, "dated": 0, "undated": 1, "current": [],
+        "history": [{
+            "role": "Министер за образование",
+            "started_on": None, "ended_on": None,
+            "source_kind": "wikidata",
+            "source_url": "https://www.wikidata.org/wiki/Q1",
+        }],
+        "note": "1 of these carry no dates in the source, so they say the "
+                "office was held and not when.",
+    })
+
+    assert "held Министер за образование from" not in answer
+    assert "no dates in the source" in answer
+
+
+def test_the_answer_survives_a_subject_with_no_offices():
+    answer = _answer(office_result={
+        "roles_held": 0, "dated": 0, "undated": 0, "current": [],
+        "history": [], "note": "",
+    })
+
+    assert "2 earlier episode(s) stored." in answer
