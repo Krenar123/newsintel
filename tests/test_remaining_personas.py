@@ -783,39 +783,8 @@ def _source(path):
         return handle.read()
 
 
-class TestWhatTheWorkspaceRenders:
-    """Two failures the API cannot show: both are in the rendering."""
+# The five persona workspaces were deleted on 27 November 2026 and
+# replaced by one chat-first screen (docs/PRODUCT_DIRECTION.md section 1).
+# The tests below that read clientWorkspaces.tsx went with it; what each
+# one guarded is described in its own docstring in the history.
 
-    def test_the_evidence_list_belongs_to_the_named_account(self):
-        """It was built from every account's articles at once, under a
-        line naming one client, headed "Evidence to attach"."""
-        source = _source("frontend/src/clientWorkspaces.tsx")
-        start = source.index("function prAgencyWorkflowStrategy")
-        body = source[start:start + 2000]
-        assert "const evidence" in body
-        assert "accountName" in body, body[:600]
-        assert "sourceBreakdown.flatMap" not in body, body[:600]
-
-    def test_the_screening_desk_has_a_workspace_of_its_own(self):
-        """It was offered in the client-type dropdown and given a full
-        persona header promising risk scoring and due-diligence briefs,
-        then rendered the unnamed fallback page."""
-        source = _source("frontend/src/clientWorkspaces.tsx")
-        for table in (
-            "export function clientTabItems",
-            "export function clientMetricLabels",
-            "function personaWorkflowPlan",
-            "function personaWorkspaceConfig",
-        ):
-            start = source.index(table)
-            end = source.index("\n}", start)
-            # Word-bounded: a near-miss key such as "_business_risk"
-            # reads as present to a plain substring test.
-            assert re.search(r"(?<![\w])business_risk\b", source[start:end]), table
-
-    def test_a_reader_is_not_offered_a_response_pack(self):
-        source = _source("frontend/src/cards.tsx")
-        assert "onResponsePack && !readerMode" in source
-        assert "onSaveCase && !readerMode" in source
-        workspace = _source("frontend/src/clientWorkspaces.tsx")
-        assert 'readerMode={clientDash.client.client_type === "diaspora"}' in workspace

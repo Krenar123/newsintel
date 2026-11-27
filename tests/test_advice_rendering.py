@@ -112,27 +112,9 @@ def test_the_component_the_others_defer_to_still_exists():
     )
 
 
-def test_the_persona_metric_tile_names_its_own_number():
-    """The tile showed `metrics.matched_articles` under a label chosen
-    per persona: "Research leads", "Press prep", "Client issues",
-    "Exposure", "Digest items". Six of the seven named something the
-    number was not -- a journalist read "Research leads 9" with nine
-    matched articles and no leads -- while the strip directly above it
-    already said "Articles 9"."""
-    workspaces = (FRONTEND / "clientWorkspaces.tsx").read_text(encoding="utf-8")
-
-    assert "primaryMetric" not in workspaces, (
-        "primaryMetric is back: a per-persona word placed over the "
-        "matched-article count, which is not what any of those words mean."
-    )
-
-    tile = re.search(
-        r'<article className="persona-metric-card">\s*<span>([^<]*)</span>\s*'
-        r"<strong>\{clientDash\.metrics\.matched_articles\}</strong>",
-        workspaces,
-    )
-    assert tile, "the matched-articles tile is gone or rebuilt"
-    assert tile.group(1).strip().lower() == "matched articles", (
-        f"The tile over matched_articles is labelled {tile.group(1)!r}, "
-        "which is not what the number counts."
-    )
+# The per-persona metric tile over `metrics.matched_articles` -- labelled
+# "Research leads", "Press prep", "Exposure" and so on, none of which the
+# number counted -- went with the persona workspaces on 27 November 2026.
+# The client screen states the count in a sentence that names what it is
+# counting; tests/test_unattributed_attacks.py guards that it is not the
+# server-side cap printed as a total.

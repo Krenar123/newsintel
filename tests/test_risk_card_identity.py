@@ -12,54 +12,19 @@ product looks broken.
 Two separate failures sat in that one card and both are guarded here:
 the heading that named the wrong thing, and a fallback that printed one
 sentence twice when no exact extract had been preserved.
+
+The political figure's workspace was deleted on 27 November 2026 when the five persona screens collapsed into one chat-first dashboard (docs/PRODUCT_DIRECTION.md section 1). What that component did is recorded above; the tests that read its JSX are gone with it.
+
+What survives here is the card a client still sees -- cards.tsx RiskCard,
+now reached from Alerts -- and the one defect that card shares with the
+deleted one: a count and a breakdown that do not say what they count.
 """
 
 import pathlib
 import re
 
 FRONTEND = pathlib.Path(__file__).resolve().parents[1] / "frontend" / "src"
-WORKSPACES = FRONTEND / "clientWorkspaces.tsx"
 CARDS = FRONTEND / "cards.tsx"
-
-
-def _figure_attack_card() -> str:
-    """The JSX of the one card this module is about."""
-    text = WORKSPACES.read_text(encoding="utf-8")
-    start = text.index('className="figure-attack-card"')
-    end = text.index("figure-action-row", start)
-    return text[start:end]
-
-
-def test_the_card_is_headed_by_the_item_it_tracks():
-    block = _figure_attack_card()
-    assert "<h3>{item.label}</h3>" in block, (
-        "the heading is what makes one row different from the next; it has "
-        "to be the tracked item, not whoever is quoted in the lead report"
-    )
-
-
-def test_the_critic_is_named_but_not_as_the_heading():
-    block = _figure_attack_card()
-    assert "Claimed by" in block, "the critic still has to be named somewhere"
-    heading = re.search(r"<h3>(.*?)</h3>", block, re.S)
-    assert heading is not None
-    assert "attacker" not in heading.group(1), (
-        "two tracked items sharing one lead report then get the same heading"
-    )
-
-
-def test_the_explanation_is_not_printed_twice():
-    """The bold claim line and the paragraph under it are different text.
-
-    `attackExplanation(item)` used to be both the fallback for the claim
-    line and the body paragraph, so a row with no preserved allegation or
-    quote rendered the identical sentence twice, once in bold.
-    """
-    block = _figure_attack_card()
-    assert block.count("attackExplanation(item)") == 1, (
-        "the claim line and the explanation paragraph fall back to the same "
-        "sentence; guard the claim line so it renders only when there is one"
-    )
 
 
 def test_a_count_and_its_breakdown_say_what_they_count():

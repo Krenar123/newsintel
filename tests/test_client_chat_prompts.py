@@ -20,6 +20,7 @@ added to the UI without a route that answers it fails here.
 """
 
 import datetime
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -43,13 +44,30 @@ from src.models.database import (
 
 PASSWORD = "Str0ng-Passw0rd!"
 
-# Copied from the figure workspace's own button list.
-FIGURE_PROMPTS = [
-    "What is the latest about me?",
-    "Who is criticizing me and why?",
-    "Which portals are spreading this?",
-    "What can I safely say in response?",
-]
+def _offered_prompts() -> list[str]:
+    """The starter questions the client screen actually offers.
+
+    Read out of the component rather than restated here, because the
+    failure this module is about was prompts the product offers and
+    cannot answer. Two of them are templates built from the client's
+    own watchlist, so the placeholder is filled with a label of the
+    shape a real one has.
+    """
+    import pathlib
+    import re
+
+    source = pathlib.Path("frontend/src/clientDashboard.tsx").read_text(encoding="utf-8")
+    body = source[source.index("function starterQuestions("):]
+    body = body[:body.index("\nexport function")]
+    literals = re.findall(r'[`"]([^`"]*\?)[`"]', body)
+    assert literals, "the starter-question list moved out of starterQuestions"
+    return [
+        re.sub(r"\$\{[^}]+\}", "personal attack signals", literal)
+        for literal in literals
+    ]
+
+
+FIGURE_PROMPTS = _offered_prompts()
 
 NOT_FOUND_MARKERS = (
     "did not find stored coverage",
@@ -209,23 +227,13 @@ def test_the_attack_answer_says_what_happened_rather_than_counting(
     assert any(name in answer for name in ("Telma", "Sitel", "Kanal5"))
 
 
-def test_the_prompt_list_here_is_the_one_the_workspace_renders():
-    """Otherwise a prompt added to the UI is never exercised.
-
-    Read out of the component rather than restated, because the whole
-    failure above was prompts the product offers and cannot answer.
-    """
-    import pathlib
-    import re
-
-    source = pathlib.Path("frontend/src/clientWorkspaces.tsx").read_text(encoding="utf-8")
-    block = re.search(
-        r'figure-question-list"[^>]*>\s*\{\s*\[(.*?)\]\.map', source, re.DOTALL
-    )
-    assert block, "the figure workspace's suggested-question list moved"
-    rendered = re.findall(r'"([^"]+\?)"', block.group(1))
-
-    assert rendered == FIGURE_PROMPTS, (
-        "the workspace offers prompts this test does not exercise: "
-        f"{sorted(set(rendered) ^ set(FIGURE_PROMPTS))}"
-    )
+def test_every_offered_prompt_is_one_this_module_exercises():
+    """A starter added to the screen without a route that answers it
+    has to fail here rather than in front of a client."""
+    assert FIGURE_PROMPTS, "no starter questions were found in the component"
+    assert all(prompt.endswith("?") for prompt in FIGURE_PROMPTS)
+    # The chips are rendered from exactly this function, so a question
+    # added anywhere else in the component is not offered.
+    source = Path("frontend/src/clientDashboard.tsx").read_text(encoding="utf-8")
+    assert "const starters = starterQuestions(dash);" in source
+    assert "{starters.map((question) => (" in source

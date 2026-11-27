@@ -327,23 +327,9 @@ class TestTheChatIsNotAWayRoundTheDeskGate:
         assert response.json()["mode"] != "verification"
 
 
-def test_one_outlet_is_not_described_as_publishing_together():
-    """same_moment_sources always contains the first outlet.
-
-    Rendered unconditionally, the desk printed "Published together:
-    Portal A" under the row it had just called single-source, and
-    "Published together: Telma" under a story Telma broke alone.
-    Structural, because the string never reaches the API.
-    """
-    import pathlib
-    import re
-
-    source = pathlib.Path("frontend/src/clientWorkspaces.tsx").read_text(encoding="utf-8")
-    block = re.search(
-        r"\{story\.same_moment_sources\.length \? \((.*?)\) : null\}", source, re.DOTALL
-    )
-    assert block, "the verification-desk source line moved"
-
-    assert "same_moment_sources.length > 1" in block.group(1), (
-        "'Published together' is printed without checking there is more than one outlet"
-    )
+# The verification desk's "Published together" line was rendered by the
+# journalist persona workspace, deleted on 27 November 2026 with the other
+# four (docs/PRODUCT_DIRECTION.md section 1). It printed one outlet's name
+# under a row it had just called single-source, because same_moment_sources
+# always contains the first outlet; if that panel is ever rebuilt, the guard
+# is `same_moment_sources.length > 1`.

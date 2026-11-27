@@ -242,36 +242,56 @@ from pathlib import Path  # noqa: E402
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend" / "src"
 
 
-def test_the_risk_panel_does_not_claim_there_is_nothing():
+def test_the_status_line_reports_an_attack_with_no_named_speaker():
     """The sentence a client read while unattributed attacks sat in the
-    database was "No sourced risk reports in the selected window."."""
-    source = (FRONTEND / "clientWorkspaces.tsx").read_text(encoding="utf-8")
-    panel = source[source.index('selectedTab === "risks"'):]
-    panel = panel[:panel.index('selectedTab === "cases"')]
+    database was "No sourced risk reports in the selected window."
 
-    assert "unattributedItems.map" in panel, "the findings are rendered"
+    The persona workspaces that carried that panel were deleted on 27
+    November; the first thing a client now reads is the status line in
+    clientDashboard.tsx, and the finding has to survive the move.
+
+    Asserted on the condition rather than on the string: an earlier
+    version of this checked that the wording appeared somewhere in the
+    file, which stayed true when the guard around it was replaced by
+    `false` and the fact stopped rendering.
+    """
+    source = (FRONTEND / "clientDashboard.tsx").read_text(encoding="utf-8")
+
+    assert "item.unattributed_attack_count ?? 0" in source, (
+        "the count is not read from the risk items, so the fact cannot "
+        "be true of anything"
+    )
+    fact = source[source.index("if (unnamed) {"):]
+    fact = fact[:fact.index("if (dailyBrief")]
+    assert "speaker not established" in fact
     # The operator-facing half: a name in the review queue is the one
     # thing standing between the client and an attributed report, and
     # saying so is what turns a gap into something somebody can clear.
-    assert "{namesAwaitingReview > 0" in panel
-    assert "waiting in the review queue" in panel
-    assert "No sourced risk reports" in panel
-    empty = panel[panel.index("No sourced risk reports") - 300:panel.index("No sourced risk reports")]
-    assert "!attackItems.length && !unattributedItems.length" in empty, (
-        "the empty state must be true before it is shown"
+    assert "awaiting review" in fact
+    assert "names_awaiting_review" in source
+
+
+def test_a_capped_count_is_not_printed_as_a_total():
+    """The same defect as the tile that read "Sourced risk reports: 0"
+    over a panel listing two findings: a number that is right about its
+    own unit and wrong about the question being asked.
+
+    `matched_articles` stops counting at a server-side cap, and the
+    dashboard printed the cap. A client with two thousand mentions and
+    one with exactly five hundred both read "500".
+    """
+    source = (FRONTEND / "clientDashboard.tsx").read_text(encoding="utf-8")
+
+    assert "matched_articles_capped" in source, "the cap flag is never read"
+    helper = source[source.index("function countLabel("):]
+    helper = helper[:helper.index("\n\n")]
+    assert "capped ?" in helper and "}+`" in helper, (
+        "a capped count has to be shown as a floor, not as a total"
     )
-
-
-def test_the_snapshot_tile_names_the_other_count():
-    """A reader scanning tiles stops at the number. "Sourced risk
-    reports: 0" over a panel listing two findings is one screen giving
-    two answers to one question."""
-    source = (FRONTEND / "clientWorkspaces.tsx").read_text(encoding="utf-8")
-    index = source.index("<span>Sourced risk reports</span>")
-    tile = source[index:index + 700]
-
-    assert "{unattributedCount ? (" in tile, "the caption must be reachable"
-    assert "{unattributedCount} more, speaker not established" in tile
+    # And the status line has to use it rather than the raw number.
+    line = source[source.index('key: "mentions"'):]
+    line = line[:line.index('key: "attacks"')]
+    assert "countLabel(matched, capped)" in line
 
 
 def test_the_risk_card_pill_does_not_read_zero_over_an_attack():

@@ -1,7 +1,9 @@
 :root {
   color-scheme: light;
-  --font-sans: "Aptos", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-display: "Aptos Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* One sans for everything. The display face went with the rest of
+     the template look; headings differ by size and weight only. */
+  --font-display: var(--font-sans);
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
   /* ------------------------------------------------------------------
      The palette is warm paper, near-black ink and one deep evergreen.
@@ -17,30 +19,35 @@
      print, which is the business it is in.
      ------------------------------------------------------------------ */
 
-  /* Evergreen. The signature: deep and slightly blue, institutional
-     rather than mint. 600 is the action colour, 50 the quiet fill. */
-  --green-50: #e9f2ec;
-  --green-100: #d0e6d9;
-  --green-200: #a6cfba;
-  --green-400: #2d8a63;
-  --green-500: #17714f;
-  --green-600: #0f5b3f;
-  --green-700: #0b4731;
-  --green-900: #072e20;
+  /* Terracotta. One accent, spent on the single primary action on a
+     screen and nothing else. It replaced a deep evergreen in November
+     2026: the owner's objection was not the hue, it was that an
+     evergreen accent on a dark sidebar under a display font is the
+     default dress of a generated admin template. 600 is the action
+     colour, 50 the quiet fill. */
+  --accent-50: #fbf0ec;
+  --accent-100: #f6ded4;
+  --accent-200: #eebfab;
+  --accent-400: #d97757;
+  --accent-500: #c7613f;
+  --accent-600: #b04f2f;
+  --accent-700: #8f3e24;
+  --accent-900: #5a2715;
 
-  /* Warm neutrals. The canvas is a shade deeper than it was so that a
-     white panel lifts off it instead of dissolving into it. */
-  --ink: #1c1f1b;
-  --muted: #5b615a;
-  --subtle: #7d837b;
-  --line: #dcded6;
-  --line-strong: #c3c7bc;
+  /* Warm neutrals. Paper, not a dashboard canvas: the client screen is
+     mostly text on a page, so the background carries the warmth and
+     panels are used sparingly rather than nested. */
+  --ink: #1f1e1b;
+  --muted: #5e5c55;
+  --subtle: #807d74;
+  --line: #e6e3da;
+  --line-strong: #d2cec2;
   --panel: #ffffff;
-  --sunken: #f7f7f3;
-  --canvas: #eeede7;
-  --sidebar: #191c18;
-  --sidebar-2: #242823;
-  --sidebar-line: rgba(255, 255, 255, 0.09);
+  --sunken: #f2f0e9;
+  --canvas: #faf9f5;
+  --sidebar: #f2f0e9;
+  --sidebar-2: #e9e6dd;
+  --sidebar-line: rgba(31, 30, 27, 0.10);
 
   /* Severity. Reserved: these never decorate anything, they only ever
      report how much trouble an item is in. */
@@ -76,16 +83,16 @@
   /* The names the rest of the stylesheet already uses, pointed at the
      ramp above. Keeping them means one block decides the palette
      instead of three thousand lines of hex. */
-  --teal: var(--green-600);
-  --teal-soft: var(--green-50);
+  --teal: var(--accent-600);
+  --teal-soft: var(--accent-50);
   --coral: var(--critical-600);
   --gold: var(--warn-600);
-  --green: var(--green-500);
+  --green: var(--accent-500);
   --blue: var(--info-600);
   --violet: #6b6a58;
   --paper: #fbfbf8;
   --warm: var(--sunken);
-  --focus: var(--green-400);
+  --focus: var(--accent-400);
   --shadow-soft: var(--shadow-sm);
 }
 
@@ -166,7 +173,7 @@ strong {
   top: 0;
   height: 100vh;
   padding: 24px;
-  color: #f4f3ef;
+  color: var(--ink);
   background: var(--sidebar);
   display: flex;
   flex-direction: column;
@@ -175,7 +182,7 @@ strong {
      sign-out button underneath it simply could not be reached. */
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #3a3f38 transparent;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .brand {
@@ -190,8 +197,8 @@ strong {
   display: grid;
   place-items: center;
   border-radius: 9px;
-  color: var(--green-50);
-  background: var(--green-600);
+  color: var(--accent-50);
+  background: var(--accent-600);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -211,7 +218,7 @@ strong {
 
 .brand p,
 .api-base {
-  color: #aeb5ad;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -227,7 +234,7 @@ strong {
   gap: 10px;
   border: 0;
   border-radius: 8px;
-  color: #d0d4ce;
+  color: var(--muted);
   background: transparent;
   text-align: left;
   padding: 0 14px;
@@ -235,14 +242,14 @@ strong {
 }
 
 .nav-item:hover {
-  color: #ffffff;
+  color: var(--ink);
   background: var(--sidebar-2);
 }
 
 .nav-item.is-active {
-  color: #ffffff;
+  color: var(--ink);
   background: var(--sidebar-2);
-  box-shadow: inset 3px 0 0 var(--green-400);
+  box-shadow: inset 3px 0 0 var(--accent-400);
   font-weight: 600;
 }
 
@@ -1147,7 +1154,7 @@ strong {
   min-height: 30px;
   border: 1px solid transparent;
   border-radius: 7px;
-  color: var(--green-600);
+  color: var(--accent-600);
   background: transparent;
   padding: 4px 8px;
   font-weight: 600;
@@ -1155,8 +1162,8 @@ strong {
 }
 
 .text-button:hover {
-  color: var(--green-700);
-  background: var(--green-50);
+  color: var(--accent-700);
+  background: var(--accent-50);
 }
 
 .text-button:disabled {
@@ -1231,7 +1238,7 @@ strong {
 .pill.positive {
   color: var(--ok-900);
   background: var(--ok-50);
-  border-color: var(--green-200);
+  border-color: var(--accent-200);
 }
 
 .pill.neutral {
@@ -1870,16 +1877,16 @@ strong {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px solid var(--green-600);
-  background: var(--green-600);
+  border: 1px solid var(--accent-600);
+  background: var(--accent-600);
   color: #fff;
   font: inherit;
   box-shadow: var(--shadow-sm);
 }
 
 .primary-button:hover {
-  background: var(--green-700);
-  border-color: var(--green-700);
+  background: var(--accent-700);
+  border-color: var(--accent-700);
 }
 
 .client-dashboard {
@@ -2216,13 +2223,13 @@ strong {
 }
 
 .client-tab.is-active {
-  border-color: var(--green-600);
-  background: var(--green-50);
-  box-shadow: inset 0 0 0 1px var(--green-600);
+  border-color: var(--accent-600);
+  background: var(--accent-50);
+  box-shadow: inset 0 0 0 1px var(--accent-600);
 }
 
 .client-tab.is-active strong {
-  color: var(--green-700);
+  color: var(--accent-700);
   font-weight: 650;
 }
 
@@ -2649,9 +2656,9 @@ strong {
 }
 
 .secondary-button:hover {
-  border-color: var(--green-400);
-  color: var(--green-700);
-  background: var(--green-50);
+  border-color: var(--accent-400);
+  color: var(--accent-700);
+  background: var(--accent-50);
 }
 
 .figure-clear-state {
@@ -3534,13 +3541,13 @@ strong {
 }
 
 .figure-tabs .client-tab.is-active {
-  border-color: var(--green-600);
+  border-color: var(--accent-600);
   background: transparent;
   box-shadow: none;
 }
 
 .figure-tabs .client-tab.is-active strong {
-  color: var(--green-700);
+  color: var(--accent-700);
   font-weight: 650;
 }
 
@@ -3553,7 +3560,7 @@ strong {
 }
 
 .figure-tabs .client-tab.is-active:hover {
-  border-color: var(--green-600);
+  border-color: var(--accent-600);
 }
 
 .figure-dashboard-shell {
@@ -4094,7 +4101,7 @@ strong {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--green-700);
+  color: var(--accent-700);
 }
 
 .section-heading p {
@@ -4128,9 +4135,9 @@ strong {
 }
 
 .section-nav a:hover {
-  border-color: var(--green-400);
-  color: var(--green-700);
-  background: var(--green-50);
+  border-color: var(--accent-400);
+  color: var(--accent-700);
+  background: var(--accent-50);
 }
 
 /* So a jumped-to heading does not sit underneath the bar. */
@@ -4166,3 +4173,541 @@ strong {
   color: var(--subtle);
 }
 
+
+/* ==================================================================
+   The client screen: status line, conversation, source rail.
+   docs/PRODUCT_DIRECTION.md §1.
+
+   What is deliberately absent: panel borders around each zone, an
+   uppercase label over anything, and any tile. The page is text on
+   paper with one accent, and the only boxes are the two things a
+   reader acts on -- the input, and a source they can open.
+   ================================================================== */
+
+.desk {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  /* Tall enough that the input sits at the foot of the window on an
+     empty conversation instead of hanging under four chips with the
+     rest of the page blank below it. */
+  min-height: calc(100vh - 150px);
+}
+
+/* One row of facts about today. Each is a sentence, so a fact with
+   nothing to report leaves rather than showing a zero. */
+.status-line {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* One paragraph, so the facts wrap like a sentence. Laid out as flex
+   items they stacked one per line and read as a bulleted list, which
+   is the tile strip again with the borders taken off. */
+.status-facts {
+  margin: 0;
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.status-fact {
+  display: inline;
+}
+
+.status-dot {
+  /* Punctuation, so it has to be read as punctuation: at --line-strong
+     on paper it was invisible and the facts ran together. */
+  color: var(--subtle);
+}
+
+.status-link {
+  /* Inline, not the browser's inline-block default: a long fact as an
+     inline-block cannot break mid-sentence, so each one claimed a line
+     of its own and the row became the tile strip in prose. */
+  display: inline;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--subtle);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.status-link:hover {
+  text-decoration-color: var(--accent-600);
+}
+
+.status-window {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.status-window button {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--subtle);
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.status-window button:hover {
+  color: var(--ink);
+}
+
+.status-window button.is-active {
+  color: var(--ink);
+  background: var(--sunken);
+  font-weight: 600;
+}
+
+.desk-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 40px;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The conversation. Full width of its column, no card: a message list
+   reads as a transcript, and a transcript in a box reads as a widget. */
+.conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  flex: 1;
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  flex: 1;
+  /* Room for the composer, which sits above the page fold. */
+  padding-bottom: 8px;
+}
+
+.thread-empty p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.65;
+  max-width: 58ch;
+}
+
+.thread-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  border-left: 2px solid var(--line-strong);
+  padding-left: 12px;
+}
+
+.turn-body {
+  font-size: 15.5px;
+  line-height: 1.68;
+  color: var(--ink);
+  white-space: pre-wrap;
+  max-width: 68ch;
+}
+
+/* The reader's own words, set apart by fill rather than by alignment:
+   a right-aligned bubble makes a long question unreadable. */
+.turn-user .turn-body {
+  width: fit-content;
+  background: var(--sunken);
+  border-radius: 12px;
+  padding: 12px 16px;
+  color: var(--ink);
+}
+
+.turn-pending {
+  color: var(--subtle);
+  font-style: italic;
+}
+
+/* A citation marker, inline in the sentence it supports. */
+.cite {
+  border: 0;
+  background: var(--accent-50);
+  color: var(--accent-700);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 2px 5px;
+  margin: 0 1px;
+  border-radius: 4px;
+  cursor: pointer;
+  vertical-align: 1px;
+}
+
+.cite:hover {
+  background: var(--accent-100);
+}
+
+.composer {
+  position: sticky;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--canvas);
+  padding-top: 8px;
+}
+
+/* Starter questions, as text rather than as buttons that look like
+   features. They are only here while the conversation is empty. */
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.starter {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.starter:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--panel);
+  padding: 10px 10px 10px 16px;
+  box-shadow: 0 1px 2px rgba(31, 30, 27, 0.04);
+}
+
+.composer-row:focus-within {
+  border-color: var(--accent-400);
+}
+
+.composer-input {
+  flex: 1;
+  border: 0;
+  outline: none;
+  resize: none;
+  font: inherit;
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: none;
+  padding: 6px 0;
+  max-height: 180px;
+  field-sizing: content;
+}
+
+.composer-send {
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent-600);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 9px 18px;
+  cursor: pointer;
+}
+
+.composer-send:disabled {
+  background: var(--line-strong);
+  cursor: default;
+}
+
+.composer-footer {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--subtle);
+  min-height: 18px;
+}
+
+.link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-button:hover {
+  color: var(--accent-600);
+}
+
+/* The sources behind the current answer. The promise this product
+   makes, made clickable -- not a panel titled "Evidence". */
+.source-rail {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: 13.5px;
+  scrollbar-width: thin;
+}
+
+.rail-head {
+  margin: 0;
+  color: var(--subtle);
+  font-size: 13px;
+}
+
+.rail-quiet {
+  line-height: 1.6;
+}
+
+.rail-item {
+  display: grid;
+  gap: 4px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  transition: border-color 160ms ease;
+}
+
+.rail-item.is-flashed {
+  border-left-color: var(--accent-400);
+}
+
+.rail-meta {
+  margin: 0;
+  color: var(--subtle);
+  font-size: 12.5px;
+}
+
+.rail-label {
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--accent-700);
+  font-weight: 600;
+}
+
+.rail-claim {
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.rail-actions {
+  margin: 2px 0 0;
+  display: flex;
+  gap: 12px;
+}
+
+.rail-actions a {
+  color: var(--muted);
+  font-size: 13px;
+  text-underline-offset: 3px;
+}
+
+.rail-actions a:hover {
+  color: var(--accent-600);
+}
+
+/* Below this the rail would be a column of clipped text beside a
+   column of clipped text. The citation markers stay, and the sources
+   are reachable through them. */
+@media (max-width: 1100px) {
+  .desk-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .source-rail {
+    position: static;
+    max-height: none;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 719px) {
+  .status-line {
+    font-size: 13.5px;
+  }
+
+  /* The window control drops to its own line rather than taking a
+     share of a 375px row: as a 100%-wide flex item beside the facts it
+     squeezed them into a column about twelve characters across. */
+  .status-line {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .status-facts {
+    flex: 1 1 100%;
+  }
+
+  .status-window {
+    flex: none;
+  }
+
+  .turn-body {
+    font-size: 15px;
+  }
+
+  .composer {
+    bottom: 0;
+    padding-bottom: 10px;
+  }
+}
+
+/* The client's own screen has no page title: the status line is the
+   heading, and a bar above it saying "My Dashboard" was the caption
+   problem one level up. */
+.topbar-quiet {
+  padding: 0;
+  border-bottom: 0;
+  min-height: 0;
+}
+
+/* Nothing in the bar but the refresh button, so it sits on the status
+   line's row instead of reserving a band of empty page above it --
+   but only where the row has width to spare. On a phone the two
+   overlapped and the button sat on top of the sentence. */
+@media (min-width: 720px) {
+  .topbar-quiet {
+    margin-bottom: -44px;
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/* Which client an operator is looking at. Plain chips: the tiles this
+   replaced carried a persona title and a scripted next move, which is
+   demo copy shown to staff every working day. */
+.client-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.client-chip {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  padding: 9px 14px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.client-chip strong {
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.client-chip span {
+  font-size: 12.5px;
+  color: var(--subtle);
+}
+
+.client-chip.is-active {
+  border-color: var(--accent-400);
+  background: var(--accent-50);
+}
+
+.mode-line {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Cases and briefs. A plain list: what replaced it here was a board
+   with four filter selects over a list most accounts read in one
+   screen. */
+.brief-headline {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.brief-summary {
+  margin: 0 0 12px;
+  color: var(--muted);
+  line-height: 1.65;
+  max-width: 68ch;
+  white-space: pre-wrap;
+}
+
+.brief-actions {
+  margin: 0 0 14px;
+  padding-left: 18px;
+  color: var(--ink);
+  line-height: 1.7;
+}
+
+.saved-brief-list {
+  display: grid;
+  gap: 2px;
+}
+
+.saved-brief-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.saved-brief-row:last-child {
+  border-bottom: 0;
+}
+
+.saved-brief-row strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.saved-brief-row span {
+  font-size: 13px;
+  color: var(--subtle);
+}
+
+.saved-brief-actions {
+  display: flex;
+  gap: 14px;
+  flex: none;
+}

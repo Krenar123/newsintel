@@ -13,4 +13,8 @@ export type View =
   | "sources"
   | "stories"
   | "trends"
-  | "alerts";
+  | "alerts"
+  /** The client's own cases and briefs. They used to be two tabs
+   *  inside a persona workspace; the workspaces went and the work
+   *  they held needed somewhere to be. */
+  | "cases";
