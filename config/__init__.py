@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     rag_max_per_source: int = 4
     rag_max_evidence: int = 16
 
+    # The free public weekly brief. One call a week, so this is the one
+    # place a stronger model is affordable on a free product: roughly
+    # 30k input tokens on Sonnet is about 10 cents a week.
+    weekly_brief_model: str = "claude-sonnet-5-5"
+    weekly_brief_max_output_tokens: int = 2400
+    weekly_brief_effort: str = "medium"
+
     # Entity intelligence. The local models are measurably poor on
     # Macedonian (docs/DEMO_FINDINGS.md section 3), so a model may be
     # asked for candidates instead. Off by default: it costs money per

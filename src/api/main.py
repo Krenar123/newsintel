@@ -61,6 +61,7 @@ from src.intelligence.verification import (
     build_verification_desk,
     does_own_reporting,
 )
+from src.intelligence import weekly_brief
 from src.intelligence.digest import (
     build_reader_digest,
     is_general_reader,
@@ -2522,6 +2523,78 @@ def get_daily_intelligence_brief(
         "narratives": narratives,
         "top_articles": [article_to_response(article) for article in articles],
         "recommended_actions": recommended_actions,
+    }
+
+
+@app.get("/api/v1/briefs/weekly")
+def get_public_weekly_brief(
+    country_code: str = "mk",
+    db: Session = Depends(get_db),
+):
+    """The free weekly brief. The one endpoint here with no bearer token.
+
+    That is deliberate and it is the product decision in
+    docs/PRODUCT_DIRECTION.md section 5: a weekly "what happened, with
+    sources" that a reader can forward is the cheapest way this product
+    gets its next client, and a newsletter behind a login is not
+    forwarded.
+
+    It **reads** a stored brief and never composes one. Composition
+    costs a model call, and an unauthenticated route that triggers one
+    is a bill anybody on the internet can run up; the brief is written
+    once a week by the scheduler, or by an operator through the admin
+    route below.
+
+    What it serves is what would be in the email: headlines, outlets,
+    how widely each story was carried, and links to the portals. No
+    client, no watchlist, and no entity that has not been approved.
+    """
+    stored = weekly_brief.latest(db, country_code=country_code)
+    if not stored:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "No weekly brief has been published yet. It is written on "
+                "Sunday evening."
+            ),
+        )
+    payload = dict(stored.payload or {})
+    return {
+        "id": stored.id,
+        "title": stored.title,
+        "country_code": stored.country_code,
+        "published_at": stored.updated_at or stored.created_at,
+        **payload,
+    }
+
+
+@app.post("/api/v1/admin/briefs/weekly")
+def compose_weekly_brief(
+    country_code: str = "mk",
+    db: Session = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """Write this week's brief now, rather than waiting for Sunday.
+
+    Re-running replaces the brief for the same week instead of adding
+    a second one, so an operator who fixes a source and runs it again
+    does not leave two briefs with no way to tell which is current.
+    """
+    brief = weekly_brief.compose(db, country_code=country_code)
+    stored = weekly_brief.store(db, brief)
+    db.commit()
+    logger.info(
+        "weekly_brief_composed",
+        country_code=country_code,
+        stories=len(brief.stories),
+        mode=brief.generation.get("mode"),
+    )
+    return {
+        "id": stored.id,
+        "title": stored.title,
+        "stories": len(brief.stories),
+        "generation": brief.generation,
+        "window": brief.window.as_dict(),
     }
 
 

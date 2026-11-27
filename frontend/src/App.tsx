@@ -1106,6 +1106,17 @@ export function App() {
     queryFn: () => api.savedBriefings(activeClientId!),
     enabled: Boolean(activeClientId && clientPageDataEnabled && clientDashboard.data),
   });
+  /* The free weekly brief. Every client sees it and so does anyone
+     with the URL; it is a stored row, so asking for it costs a read. */
+  const weeklyBrief = useQuery({
+    /* The brief is written per country and there is one country. It
+       is not keyed on the selected country because that selection is
+       a staff control and this is the public newsletter. */
+    queryKey: ["weekly-brief", "mk"],
+    queryFn: () => api.weeklyBrief("mk"),
+    enabled: Boolean(currentUser),
+    retry: false,
+  });
   const incidents = useQuery({
     queryKey: ["client-incidents", activeClientId],
     queryFn: () => api.incidents(activeClientId!),
@@ -3476,6 +3487,38 @@ export function App() {
                 had opened. Rebuilt plainly: the four-filter briefing
                 board that used to sit here was a search box over a
                 list most accounts can read in one screen. */}
+            {weeklyBrief.data ? (
+              <Panel title={weeklyBrief.data.headline}>
+                <p className="brief-summary">{weeklyBrief.data.opening}</p>
+                <div className="weekly-stories">
+                  {weeklyBrief.data.stories.map((story, index) => (
+                    <article className="weekly-story" key={story.cluster_id}>
+                      <h4>
+                        {story.lead_url ? (
+                          <a href={story.lead_url} target="_blank" rel="noreferrer">{story.title}</a>
+                        ) : story.title}
+                      </h4>
+                      {/* How far it travelled, in words. "single_source"
+                          means nothing to a reader; "only one outlet has
+                          reported this" is what stops a portal's claim
+                          being read as established. */}
+                      <p className={story.source_count > 1 ? "weekly-spread" : "weekly-spread is-thin"}>
+                        {story.spread} Carried by {story.outlets.slice(0, 4).join(", ")}
+                        {story.source_count > 4 ? ` and ${story.source_count - 4} more` : ""}.
+                      </p>
+                    </article>
+                  ))}
+                </div>
+                {weeklyBrief.data.names.length ? (
+                  <p className="weekly-names">
+                    Names running through more than one story:{" "}
+                    {weeklyBrief.data.names.map((name) => name.name).join(", ")}.
+                  </p>
+                ) : null}
+                <p className="weekly-disclaimer">{weeklyBrief.data.disclaimer}</p>
+              </Panel>
+            ) : null}
+
             {clientDailyBriefData ? (
               <Panel title="Today's brief">
                 <h3 className="brief-headline">{clientDailyBriefData.headline}</h3>

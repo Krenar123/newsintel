@@ -215,6 +215,26 @@ python scripts/evaluate_entity_annotations.py evals/entity_extraction/gold.jsonl
 Compare its precision and recall against the figures above. If it does
 not beat them, leave the switch off.
 
+## 6b. Publish The First Weekly Brief
+
+The free public brief is written by the scheduler on Sunday at 19:00
+UTC. To publish one now, as staff:
+
+```powershell
+curl -X POST "https://your-host/api/v1/admin/briefs/weekly" -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+Then read it with no token at all, which is the point:
+
+```powershell
+curl "https://your-host/api/v1/briefs/weekly"
+```
+
+It only names entities somebody has approved. On a fresh registry that
+means it will name almost nobody — working the entity review queue is
+what makes the brief read like a newsletter rather than a list of
+headlines. Nothing emails it yet; see `docs/PRODUCT_DIRECTION.md` §5.
+
 ## 7. Apply Database Migrations
 
 Run this once per deployment, before starting the API, and never from two

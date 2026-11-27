@@ -1003,6 +1003,45 @@ export type VerificationDesk = {
   note: string;
 };
 
+/** The free public weekly brief. No client, no watchlist, and the only
+ *  endpoint in this file that needs no token. */
+export type WeeklyBriefStory = {
+  cluster_id: number;
+  title: string;
+  source_count: number;
+  article_count: number;
+  status: string;
+  outlets: string[];
+  spread: string;
+  lead_url?: string | null;
+  lead_source?: string | null;
+  published_at?: string | null;
+  article_ids: number[];
+};
+
+export type WeeklyBrief = {
+  id: number;
+  title: string;
+  country_code: string;
+  published_at: string;
+  headline: string;
+  opening: string;
+  window_label: string;
+  stories: WeeklyBriefStory[];
+  names: Array<{ name: string; entity_type: string; story_count: number }>;
+  citations: Array<{
+    label: string;
+    title: string;
+    source_name?: string | null;
+    url?: string | null;
+    spread: string;
+  }>;
+  body: string[];
+  generation: { mode?: string; model?: string | null; grounding_validated?: boolean };
+  article_count: number;
+  disclaimer: string;
+};
+
 export type ClientChatInput = {
   question: string;
   days?: number;
@@ -2193,6 +2232,8 @@ export const api = {
     request<AttackChangeReport>(`/api/v1/clients/${clientId}/changes?days=${days}`),
   verificationDesk: (clientId: number, days = 7) =>
     request<VerificationDesk>(`/api/v1/clients/${clientId}/verification?days=${days}`),
+  weeklyBrief: (countryCode = "mk") =>
+    request<WeeklyBrief>(`/api/v1/briefs/weekly?country_code=${countryCode}`),
   clientChat: (clientId: number, input: ClientChatInput) =>
     post<ClientChatResponse>(`/api/v1/clients/${clientId}/chat`, input),
   generateClientDailyBriefReport: (clientId: number) =>
