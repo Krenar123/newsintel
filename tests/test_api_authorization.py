@@ -34,6 +34,24 @@ PUBLIC_ROUTES = {
     # no entity that has not been approved -- all three guarded in
     # tests/test_weekly_brief.py.
     ("GET", "/api/v1/briefs/weekly"),
+    # The newsletter's four routes, and all four are public for the
+    # same reason: they are used by somebody who does not have an
+    # account here and never will. A sign-up that needed a login would
+    # have no readers, and -- this is the one that matters -- an
+    # unsubscribe that needed a login would be an unsubscribe nobody
+    # could reach. Leaving a mailing list has to be easier than
+    # joining it.
+    #
+    # What makes that safe is that none of them reveals anything. The
+    # sign-up answers the same sentence whatever it found, so it
+    # cannot be used to ask whether a named journalist is on a
+    # political newsletter's list, and the other three take an
+    # unguessable token that stands for exactly one address and can do
+    # exactly one thing to it. Guarded in tests/test_brief_email.py.
+    ("POST", "/api/v1/briefs/weekly/subscribe"),
+    ("GET", "/api/v1/briefs/weekly/confirm"),
+    ("GET", "/api/v1/briefs/weekly/unsubscribe"),
+    ("POST", "/api/v1/briefs/weekly/unsubscribe"),
 }
 
 

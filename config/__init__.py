@@ -88,6 +88,28 @@ class Settings(BaseSettings):
     smtp_password: Optional[str] = None
     sender_email: str = "reports@yourdomain.com"
 
+    # ── The free weekly brief, by email ──────────────────────────────
+    #: Off until the owner has an SMTP account, a From address on a
+    #: domain they control, and the identity line below filled in. A
+    #: half-configured newsletter is worse than none: it mails people
+    #: from an address that cannot receive their reply.
+    brief_email_enabled: bool = False
+    brief_email_from: Optional[str] = None
+    brief_email_reply_to: Optional[str] = None
+    #: Where the confirm and unsubscribe links point. The links are in
+    #: somebody else's inbox, so this cannot be localhost.
+    public_base_url: str = "http://localhost:5173"
+    #: Who is sending this, in the footer of every message. A
+    #: commercial mail has to identify its sender; "NewsIntel" is not
+    #: an identification. A legal name and a postal address.
+    brief_email_sender_identity: Optional[str] = None
+    #: An address somebody typed into the form and never confirmed is
+    #: personal data we have no basis to hold. It is deleted after this.
+    brief_pending_expiry_hours: int = 72
+    #: A pause between messages, so a shared SMTP account's per-minute
+    #: limit does not turn into a half-sent list.
+    brief_email_pause_seconds: float = 0.5
+
     # App
     app_env: str = "development"
     log_level: str = "INFO"

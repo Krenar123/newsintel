@@ -12,6 +12,7 @@ Provides endpoints for:
 import functools
 import datetime
 import hashlib
+import html
 import hmac
 import json
 import re
@@ -25,7 +26,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Iterable, Optional
 from contextlib import asynccontextmanager
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import anyio.to_thread
 import yaml
@@ -63,6 +64,7 @@ from src.intelligence.verification import (
     does_own_reporting,
 )
 from src.intelligence import offices, precedent, weekly_brief
+from src.delivery import brief_email
 from src.intelligence.digest import (
     build_reader_digest,
     is_general_reader,
@@ -114,6 +116,7 @@ from src.models.database import (
     LegalReviewAssignment,
     IngestionRun, IngestionSourceStat, EntityStatus,
     StoryCluster, StoryClusterArticle, SavedBriefing, SavedSearch,
+    BriefSubscriber, BriefSubscriberStatus,
     ChatConversation, ChatMessage,
 )
 from src.search.engine import SearchEngine, SearchFilters
@@ -145,6 +148,7 @@ from src.processing.alerts import (
 )
 from src.processing.sentiment import SentimentAnalyzer
 from src.api.schemas import (
+    BriefSubscribeRequest,
     ArticleResponse, ArticleListResponse, ArticleSummary, ArticleEntity,
     ArticleCategory, EntityResponse, EntityDetailResponse, EntityArticle,
     EntityBulkReview, EntityBulkReviewResult, ReviewCandidate, ReviewQueue,
@@ -2890,6 +2894,272 @@ def compose_weekly_brief(
         "generation": brief.generation,
         "window": brief.window.as_dict(),
     }
+
+
+# ── The weekly brief as a newsletter ──────────────────────────────────
+#
+# Four public routes, and every one of them is about somebody who does
+# not have an account here. The reasoning that shaped them is in
+# src/delivery/brief_email.py; what matters at this layer is that none
+# of them needs a bearer token, and that none of them tells a caller
+# anything about who is on the list.
+
+SUBSCRIBE_WINDOW_MINUTES = 60
+SUBSCRIBE_MAX_PER_WINDOW = 5
+
+
+def _subscribe_throttle_key(request: Request) -> str:
+    host = request.client.host if request.client else "unknown"
+    return f"brief-subscribe:{host}"
+
+
+def _brief_page(title: str, body: str, *, status_code: int = 200) -> Response:
+    """A page for somebody reading mail, not a JSON body.
+
+    These two links are clicked from an inbox by a person. Answering
+    them with `{"status": "ok"}` is answering a human with a machine's
+    sentence.
+    """
+    return Response(
+        content=(
+            "<!doctype html><html><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+            "<meta name=\"robots\" content=\"noindex\">"
+            f"<title>{html.escape(title)}</title></head>"
+            "<body style=\"margin:0;padding:48px 16px;background:#faf9f7;"
+            "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;"
+            "color:#1c1917\">"
+            "<div style=\"max-width:30rem;margin:0 auto\">"
+            f"<h1 style=\"font-size:19px;line-height:1.35\">{html.escape(title)}</h1>"
+            f"{body}</div></body></html>"
+        ),
+        media_type="text/html; charset=utf-8",
+        status_code=status_code,
+    )
+
+
+@app.post("/api/v1/briefs/weekly/subscribe")
+def subscribe_to_weekly_brief(
+    payload: BriefSubscribeRequest,
+    http_request: Request,
+    db: Session = Depends(get_db),
+):
+    """Ask for the free weekly brief. Nothing is sent until it is confirmed.
+
+    The answer is the same sentence whatever happened -- new address,
+    address already on the list, address that unsubscribed last year,
+    address that is not an address. That is not politeness. This form
+    is public and unauthenticated, and an answer that distinguished
+    those cases would turn it into a way to ask "is this journalist on
+    the list?", which in this country is a question about somebody's
+    politics.
+    """
+    same_answer = {
+        "status": "pending",
+        "message": (
+            "If that address can receive mail, a confirmation has been "
+            "sent to it. The brief starts arriving once the link in it "
+            "is clicked."
+        ),
+    }
+
+    key = _subscribe_throttle_key(http_request)
+    if _login_retry_after(db, key) > 0:
+        # Counted per address in the database, like failed logins, so
+        # that it survives a restart and more than one worker.
+        raise HTTPException(
+            status_code=429,
+            detail="Too many subscription requests. Please try again later.",
+        )
+    _record_login_failure(db, key)
+
+    result = brief_email.subscribe(
+        db,
+        email=payload.email,
+        language=payload.language or "mk",
+        country_code=payload.country_code or "mk",
+        ip=http_request.client.host if http_request.client else None,
+        user_agent=http_request.headers.get("user-agent"),
+    )
+    if result.confirm_token is None or result.subscriber is None:
+        # Invalid, or already confirmed. Both are silent on purpose.
+        db.commit()
+        return same_answer
+
+    message = brief_email.confirmation_message(result.subscriber, result.confirm_token)
+    try:
+        transport = brief_email.smtp_transport() if settings.brief_email_enabled else None
+        if transport is None:
+            # Nothing can be sent, so nothing may be stored: a pending
+            # row whose confirmation never went out is an address held
+            # for no reason and a person who waits for a mail forever.
+            db.rollback()
+            logger.warning("brief_subscribe_refused_email_disabled")
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "The weekly brief is not being emailed yet. Read it at "
+                    "/api/v1/briefs/weekly."
+                ),
+            )
+        try:
+            transport.send(message)
+        finally:
+            transport.close()
+    except HTTPException:
+        raise
+    except Exception as error:
+        db.rollback()
+        logger.error("brief_confirmation_send_failed", error=str(error))
+        raise HTTPException(
+            status_code=502,
+            detail="The confirmation could not be sent. Please try again later.",
+        )
+
+    db.commit()
+    logger.info("brief_subscribe_pending", country_code=result.subscriber.country_code)
+    return same_answer
+
+
+@app.get("/api/v1/briefs/weekly/confirm")
+def confirm_weekly_brief_subscription(
+    token: str = Query(default=""),
+    db: Session = Depends(get_db),
+):
+    """The click that is the consent."""
+    subscriber = brief_email.confirm(db, token)
+    if subscriber is None:
+        words = brief_email.chrome(brief_email.DEFAULT_LANGUAGE)
+        return _brief_page(words["already"], "", status_code=404)
+    db.commit()
+    words = brief_email.chrome(subscriber.language)
+    logger.info("brief_subscriber_confirmed", subscriber_id=subscriber.id)
+    return _brief_page(
+        words["confirmed"],
+        f"<p style=\"font-size:13px;color:#57534e;line-height:1.6\">"
+        f"{html.escape(subscriber.consent_text or '')}</p>",
+    )
+
+
+@app.get("/api/v1/briefs/weekly/unsubscribe")
+def unsubscribe_page(
+    token: str = Query(default=""),
+    db: Session = Depends(get_db),
+):
+    """A button, not the act itself.
+
+    A GET that unsubscribes is a GET that a mail provider's link
+    scanner performs on the reader's behalf, and the reader is then
+    off a list they never left. So the link in the message body opens
+    this page and the button posts. The mail client's own unsubscribe
+    control is the other route below, which posts directly, because a
+    person pressing that button is unambiguous in a way a prefetch is
+    not.
+    """
+    subscriber = (
+        db.query(BriefSubscriber)
+        .filter(
+            BriefSubscriber.unsubscribe_token_hash == brief_email.hash_token(token)
+        )
+        .one_or_none()
+        if token else None
+    )
+    words = brief_email.chrome(subscriber.language if subscriber else brief_email.DEFAULT_LANGUAGE)
+    if subscriber is None:
+        return _brief_page(words["already"], "", status_code=404)
+    if subscriber.status == BriefSubscriberStatus.UNSUBSCRIBED:
+        return _brief_page(words["unsubscribed"], "")
+    return _brief_page(
+        words["unsubscribe"],
+        "<form method=\"post\" action=\"/api/v1/briefs/weekly/unsubscribe?token="
+        + html.escape(quote(token, safe=""), quote=True)
+        + "\"><button type=\"submit\" style=\"font:inherit;padding:10px 18px;"
+        "border:0;border-radius:6px;background:#b45309;color:#fff;cursor:pointer\">"
+        + html.escape(words["unsubscribe"])
+        + "</button></form>",
+    )
+
+
+@app.post("/api/v1/briefs/weekly/unsubscribe")
+def unsubscribe_from_weekly_brief(
+    token: str = Query(default=""),
+    db: Session = Depends(get_db),
+):
+    """One click, from the mail client's own button or from the page.
+
+    The token is in the query string rather than the body because RFC
+    8058 one-click posts a fixed body of its own and nothing else.
+    """
+    subscriber = brief_email.unsubscribe(db, token)
+    if subscriber is None:
+        words = brief_email.chrome(brief_email.DEFAULT_LANGUAGE)
+        return _brief_page(words["already"], "", status_code=404)
+    db.commit()
+    words = brief_email.chrome(subscriber.language)
+    logger.info("brief_subscriber_unsubscribed", subscriber_id=subscriber.id)
+    return _brief_page(words["unsubscribed"], "")
+
+
+@app.get("/api/v1/admin/briefs/weekly/subscribers")
+def weekly_brief_subscriber_counts(
+    country_code: str = "mk",
+    db: Session = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """How big the list is, not who is on it.
+
+    An operator needs the number. Nobody needs a route that prints a
+    political newsletter's subscriber addresses, and a route that
+    exists is a route that leaks.
+    """
+    rows = (
+        db.query(BriefSubscriber.status, func.count(BriefSubscriber.id))
+        .filter(BriefSubscriber.country_code == (country_code or "mk").lower())
+        .group_by(BriefSubscriber.status)
+        .all()
+    )
+    counts = {status.value: 0 for status in BriefSubscriberStatus}
+    for status, total in rows:
+        counts[status.value if hasattr(status, "value") else str(status)] = total
+    return {
+        "country_code": country_code,
+        "counts": counts,
+        "email_enabled": settings.brief_email_enabled,
+        "sender_identity_set": bool(settings.brief_email_sender_identity),
+    }
+
+
+@app.post("/api/v1/admin/briefs/weekly/send")
+def send_weekly_brief_now(
+    country_code: str = "mk",
+    dry_run: bool = True,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """Send this week's brief to the list.
+
+    `dry_run` defaults to true, and that default is the point: this is
+    the one route in the product that puts something in a stranger's
+    inbox, and it should take a deliberate act to do it rather than a
+    mistyped URL. A dry run composes every message in full -- headers,
+    per-recipient unsubscribe tokens, both bodies -- and sends none,
+    so what it reports is what would go out.
+    """
+    transport = brief_email.CollectingTransport() if dry_run else None
+    report = brief_email.send_weekly_brief(
+        db, country_code=country_code, transport=transport,
+    )
+    if dry_run:
+        # A dry run must not look like a send afterwards.
+        db.rollback()
+    body = report.as_dict()
+    body["dry_run"] = dry_run
+    if dry_run and transport is not None:
+        body["would_send"] = len(transport.messages)
+        body["sample_subject"] = (
+            transport.messages[0]["Subject"] if transport.messages else None
+        )
+    return body
 
 
 @app.get("/api/v1/clients/{client_id}/access-log", response_model=ClientAccessLog)

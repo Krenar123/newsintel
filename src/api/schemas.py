@@ -2,7 +2,7 @@
 
 import datetime
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # ── Article schemas ───────────────────────────────────────────────────
@@ -892,6 +892,28 @@ class ClientAccessEntry(BaseModel):
     route: str
     method: str
     status_code: int
+
+
+class BriefSubscribeRequest(BaseModel):
+    """What the public newsletter form sends.
+
+    `consent` is required and has to be true. A pre-ticked box is not
+    consent under the ЗЗЛП any more than it is under the GDPR, so the
+    field has no default: a form that forgets to send it fails loudly
+    here instead of signing somebody up quietly.
+    """
+
+    email: str = Field(max_length=320)
+    language: str = Field(default="mk", max_length=8)
+    country_code: str = Field(default="mk", max_length=10)
+    consent: bool
+
+    @field_validator("consent")
+    @classmethod
+    def consent_must_be_given(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("the consent box has to be ticked")
+        return value
 
 
 class ClientAccessLog(BaseModel):
