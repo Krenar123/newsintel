@@ -921,6 +921,65 @@ footer prints an instruction instead of a link that does nothing.
 
 Sixteen mutations, sixteen caught.
 
+### The names on a watchlist, 29 November 2026
+
+The loose thread from the brief. A watchlist item of type ENTITY carries
+a string somebody typed and, optionally, the id of a row in `entities`.
+Nothing filled that id in: the create route took `entity_id` from
+whoever called it and resolved nothing itself, so in practice every
+tracked name was a string being matched as text.
+
+Measured on the processed corpus — 1,578 articles, 13,998 entity
+mentions — for names an operator would actually type:
+
+| typed | matched as text | matched by registry id |
+|---|---|---|
+| Христијан Мицкоски | 95 | **116** |
+| Венко Филипче | **29** | 22 |
+| Али Ахмети | **14** | 12 |
+| ВМРО-ДПМНЕ | 71 | **77** |
+
+Both columns win somewhere, and that is the whole finding. The id
+catches what the text cannot — the twenty-one extra articles for
+Мицкоски inflect the name, capitalise it, or name him only in the body.
+The text catches what the registry has not learned: of the ten articles
+the id missed for Филипче, every one is Albanian and spells him
+**Filipçe**.
+
+So resolving a name attaches the id and **keeps the text matching**. A
+client watching a name can only see more than they saw yesterday, never
+less; there is a guard that says exactly that, and a mutation that
+turns the union back into a replacement is caught by it. Both functions
+in `client_articles.py` were changed together, because that module
+exists so the dashboard and the panel beside it answer the same way.
+
+`src/search/watchlist_resolution.py` does the resolving, and asks the
+curated registry before the database:
+
+- "Мицкоски" → Христијан Мицкоски (surname alias)
+- "Mickoski" → Христијан Мицкоски (Latin transliteration)
+- "Filipçe" → Венко Филипче (Albanian spelling)
+
+Three refusals, each deliberate: an entity that has not passed review is
+never attached, because an id on a watchlist item is the product
+asserting a fact about a client; two approved entities sharing a
+canonical name are never guessed between, because a wrong id silently
+answers every question about somebody else while the text at least
+matches what was typed; and an id an operator chose by hand is never
+overwritten, by the create route or by the catch-up pass.
+
+`POST /api/v1/admin/watchlist/resolve` is the catch-up for everything
+created before this, and it is a **report** until `apply=true` — an
+operator should read what a run would change, and to whose watchlist,
+before it changes it. The launch checklist gained
+`watchlist_names_resolved`, which says how many tracked names are still
+plain strings.
+
+Twelve mutations, twelve caught. One more was written and discarded
+rather than counted: removing the empty-value guard changes no
+behaviour, because the lookup below it already finds nothing, and a
+mutation that does not change behaviour is not evidence of anything.
+
 ## C. Security for a political product — DONE 28 November 2026
 
 No two-factor authentication, no audit log of who read what, no session

@@ -531,6 +531,11 @@ class WatchlistItemResponse(BaseModel):
     alert_enabled: bool
     response_assist_enabled: bool
     notes: Optional[str] = None
+    #: What the typed name turned out to be, when the product looked.
+    #: Null on reads; filled when an item is created or re-resolved, so
+    #: the operator sees whether the name found its registry row or is
+    #: being matched as a string.
+    resolution: Optional[dict] = None
     created_at: datetime.datetime
 
 

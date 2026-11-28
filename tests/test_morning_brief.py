@@ -136,15 +136,65 @@ class TestTheTwoAnswers:
         )
         assert len(through_the_brief) == len(through_the_risk_panel) == len(TITLES)
 
-    def test_a_resolved_item_still_matches_by_its_entity(self, db, overnight):
-        """The fallback is for items with no id, and must not replace ids.
+    def test_a_resolved_item_matches_by_its_entity_as_well_as_its_text(
+        self, db, overnight,
+    ):
+        """An id adds to the text; it does not replace it.
 
-        The value here is a word every one of the five articles carries,
-        while the entity is mentioned in exactly one. An item that has a
-        registry id must answer with that one. Matching on both would
-        quietly widen every resolved watchlist item in the product to
-        whatever its label happens to spell.
+        Written the other way round first, on the reasoning that a
+        registry id is the better signal and should win. Measured on the
+        processed corpus, that reasoning loses articles: "Венко Филипче"
+        matched 29 by text and 22 by id, and the ten the id missed were
+        Albanian-language articles spelling him "Filipçe", a surface
+        form the registry has not learned. A client watching a name must
+        never see less than they saw yesterday.
         """
+        from src.models.database import Entity, EntityMention, EntityType
+
+        entity = Entity(name="Друг човек", canonical_name="друг човек",
+                        entity_type=EntityType.PERSON)
+        db.add(entity)
+        db.flush()
+        # One article mentions the entity and says nothing a text match
+        # would catch; the other five carry the typed word.
+        source = overnight["source"]
+        only_by_entity = Article(
+            source_id=source.id, title="Нешто сосема друго",
+            url="https://sitel.com.mk/by-entity", content="Нешто сосема друго",
+            search_text=search_blob("Нешто сосема друго", "Нешто сосема друго"),
+            language="mk", content_hash="by-entity", word_count=20,
+            published_at=utc_now() - dt.timedelta(hours=2), is_processed=True,
+        )
+        db.add(only_by_entity)
+        db.flush()
+        db.add(EntityMention(
+            entity_id=entity.id, article_id=only_by_entity.id, mention_count=1,
+        ))
+        other_client = Client(
+            name="Друга сметка", email="other@example.com",
+            client_type=ClientType.POLITICAL_FIGURE,
+            plan=SubscriptionPlan.BASIC, country_code="mk", language="mk",
+        )
+        db.add(other_client)
+        db.flush()
+        item = ClientWatchlistItem(
+            client_id=other_client.id, item_type=WatchlistItemType.ENTITY,
+            label="Друг човек", value="Мицкоски", entity_id=entity.id,
+        )
+        db.add(item)
+        db.commit()
+
+        matched = matching_watchlist_articles(
+            db, other_client, [item], utc_now() - dt.timedelta(days=1), limit=50,
+        )
+        ids = {row.id for row in matched}
+        assert only_by_entity.id in ids, "the registry id found nothing"
+        assert len(ids) == len(TITLES) + 1, "the text stopped being matched"
+
+    def test_the_risk_panel_agrees_with_the_brief_for_a_resolved_item(
+        self, db, overnight,
+    ):
+        """Both functions, same rule. This is what the module is for."""
         from src.models.database import Entity, EntityMention, EntityType
 
         entity = Entity(name="Друг човек", canonical_name="друг човек",
@@ -155,27 +205,24 @@ class TestTheTwoAnswers:
         db.add(EntityMention(
             entity_id=entity.id, article_id=article.id, mention_count=1,
         ))
-        # Its own account: (client, item_type, value) is unique, and
-        # the account in the fixture already watches this word.
         other_client = Client(
-            name="Друга сметка", email="other@example.com",
+            name="Трета сметка", email="third@example.com",
             client_type=ClientType.POLITICAL_FIGURE,
             plan=SubscriptionPlan.BASIC, country_code="mk", language="mk",
         )
         db.add(other_client)
         db.flush()
         item = ClientWatchlistItem(
-            client_id=other_client.id,
-            item_type=WatchlistItemType.ENTITY,
-            label="Друг човек", value="Мицкоски",
-            entity_id=entity.id,
+            client_id=other_client.id, item_type=WatchlistItemType.ENTITY,
+            label="Друг човек", value="Мицкоски", entity_id=entity.id,
         )
         db.add(item)
         db.commit()
-        matched = matching_watchlist_articles(
-            db, other_client, [item], utc_now() - dt.timedelta(days=1),
-        )
-        assert [row.id for row in matched] == [article.id]
+
+        since = utc_now() - dt.timedelta(days=1)
+        brief = matching_watchlist_articles(db, other_client, [item], since, limit=50)
+        panel = articles_for_watchlist_item(db, item, since)
+        assert {row.id for row in brief} == {row[0].id for row in panel}
 
 
 class TestTheSummarySaysEachSubjectOnce:
