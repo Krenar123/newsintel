@@ -1065,6 +1065,27 @@ The top of the corroborated tier is foreign place names — Украина,
 does not hold. That is a first day's work on a fresh corpus, not a
 defect, and the decisions persist.
 
+### The weekly brief's first sentence, 28 November 2026
+
+The brief is public, free and outbound -- the cheapest acquisition
+channel this product has, per section 5 -- and its opening sentence is
+a count. The count was every article in the database for that week:
+every country, and the ones the quality audit had already excluded.
+The stories under it come from one country's clusters.
+
+Composed from the real corpus with 500 Serbian articles added, a brief
+headlined "North Macedonia: the week of 23-29 November 2026" announced
+**"1701 articles were collected"** over eight Macedonian stories. None
+of the 500 had informed a line of it. `scripts/add_country.py` exists,
+so the second country is a matter of when, not if. The count now joins
+the source and honours the quality filter.
+
+The same function had two silences and one sentence for both. With no
+clusters it said "No stored coverage... a gap in what we collected"
+even when hundreds of articles were on file and only the grouping had
+not run -- which sends somebody to fix the scrapers. The two now read
+differently.
+
 ### Alerts, 28 November 2026
 
 The alert path had never been run against this corpus — the `alerts`
