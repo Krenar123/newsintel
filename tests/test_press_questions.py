@@ -8,6 +8,8 @@ it was listing them as warnings on one screen while promising a Q&A on
 another.
 """
 
+import datetime
+
 import pytest
 
 from src.intelligence.press_questions import build_press_questions
@@ -278,7 +280,8 @@ class TestThroughTheBriefing:
             # refused before any of this runs.
             record = Client(name="Party account", email="party@example.com",
                             client_type=ClientType.POLITICAL_PARTY,
-                            plan=SubscriptionPlan.CAMPAIGN, country_code="mk")
+                            plan=SubscriptionPlan.CAMPAIGN, country_code="mk",
+                            identity_verified_at=datetime.datetime(2026, 11, 1))
             session.add(record)
             session.flush()
             session.add(User(email="party.user@example.com", name="party",

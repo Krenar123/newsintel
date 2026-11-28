@@ -55,6 +55,7 @@ def client(db):
         client_type=ClientType.POLITICAL_PARTY,
         plan=SubscriptionPlan.BASIC,
         country_code="mk",
+        identity_verified_at=datetime.datetime(2026, 11, 1),
     )
     db.add(record)
     db.commit()

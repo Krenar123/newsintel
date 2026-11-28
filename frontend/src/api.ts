@@ -637,7 +637,22 @@ export type Client = {
   risk_tolerance: string;
   is_active: boolean;
   settings: Record<string, unknown>;
+  /** Whether this account may generate a response draft or press brief
+   *  in its own name. Watching is unaffected either way. */
+  identity_verified: boolean;
+  identity_verified_at?: string | null;
   created_at: string;
+};
+
+/** The staff view of the same thing: who recorded it and on what basis.
+ *  Never sent to the client -- the note names third parties. */
+export type IdentityVerification = {
+  client_id: number;
+  client_name: string;
+  identity_verified: boolean;
+  identity_verified_at?: string | null;
+  verified_by?: string | null;
+  verification_note?: string | null;
 };
 
 export type User = {
@@ -2058,11 +2073,40 @@ export const SESSION_EXPIRED_EVENT = "newsintel:session-expired";
  *  "try again" apart from "this will never work". */
 export class ApiError extends Error {
   readonly status: number;
+  /** What the server said, when it said anything beyond the code.
+   *
+   *  The server explains its refusals -- why a draft is closed, which
+   *  allowance ran out, what the operator must do -- and this class used
+   *  to throw all of that away and keep "403 Forbidden". The screen then
+   *  had nothing to show but the status line, which is the shape of
+   *  defect this codebase keeps finding: the product knows and the
+   *  screen does not say. */
+  readonly detail?: string;
+  /** The machine-readable half, where there is one, so a screen can
+   *  branch on the reason rather than on the wording. */
+  readonly reason?: string;
 
-  constructor(status: number, statusText: string, path: string) {
-    super(`${status} ${statusText}: ${path}`);
+  constructor(
+    status: number,
+    statusText: string,
+    path: string,
+    body?: { detail?: unknown },
+  ) {
+    const raw = body?.detail;
+    const detail =
+      typeof raw === "string"
+        ? raw
+        : raw && typeof raw === "object" && typeof (raw as { message?: unknown }).message === "string"
+          ? ((raw as { message: string }).message)
+          : undefined;
+    super(detail ?? `${status} ${statusText}: ${path}`);
     this.name = "ApiError";
     this.status = status;
+    this.detail = detail;
+    this.reason =
+      raw && typeof raw === "object" && typeof (raw as { reason?: unknown }).reason === "string"
+        ? ((raw as { reason: string }).reason)
+        : undefined;
   }
 }
 
@@ -2085,7 +2129,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new UnauthorizedError(path);
   }
   if (!response.ok) {
-    throw new ApiError(response.status, response.statusText, path);
+    // A refusal body is small and the server always sends JSON; a
+    // malformed one must not turn a 403 into a parse error.
+    let body: { detail?: unknown } | undefined;
+    try {
+      body = await response.json();
+    } catch {
+      body = undefined;
+    }
+    throw new ApiError(response.status, response.statusText, path, body);
   }
   return response.json() as Promise<T>;
 }
@@ -2247,6 +2299,18 @@ export const api = {
   createRiskAlertSuggestion: (input: RiskAlertSuggestionInput) =>
     post<Alert>("/api/v1/alerts/from-risk-suggestion", input),
   clients: () => request<Client[]>("/api/v1/clients"),
+  identityVerification: (clientId: number) =>
+    request<IdentityVerification>(
+      `/api/v1/admin/clients/${clientId}/identity-verification`,
+    ),
+  setIdentityVerification: (
+    clientId: number,
+    input: { verified: boolean; note?: string },
+  ) =>
+    post<IdentityVerification>(
+      `/api/v1/admin/clients/${clientId}/identity-verification`,
+      input,
+    ),
   createClient: (input: ClientInput) => post<Client>("/api/v1/clients", input),
   clientDashboard: (clientId: number, days = 30) =>
     request<ClientDashboard>(`/api/v1/clients/${clientId}/dashboard?days=${days}`),

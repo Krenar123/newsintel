@@ -241,6 +241,7 @@ def war_room(client):
             name="Party War Room", email="party.standing@example.com",
             client_type=ClientType.POLITICAL_PARTY,
             plan=SubscriptionPlan.ENTERPRISE, country_code="mk", language="mk",
+            identity_verified_at=datetime.datetime(2026, 11, 1),
         )
         session.add(party)
         session.flush()

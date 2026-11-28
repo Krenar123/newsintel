@@ -71,6 +71,7 @@ def party(client):
             plan=SubscriptionPlan.CAMPAIGN,
             country_code="mk",
             language="mk",
+            identity_verified_at=datetime.datetime(2026, 11, 1),
         )
         session.add(record)
         session.flush()

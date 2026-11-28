@@ -274,6 +274,27 @@ class Client(Base):
     risk_tolerance: Mapped[str] = mapped_column(String(50), default="balanced")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     settings_json: Mapped[Optional[dict]] = mapped_column(JSON, default=dict)
+    # Whether somebody established that the people behind this account
+    # are the figure or office it names. Watching a public figure needs
+    # nothing of the sort -- the coverage is public and an opponent desk
+    # is exactly a party watching somebody else. This exists for the
+    # features that speak *as* the client: a response draft that opens
+    # "We have seen the recent claims concerning X" is a sentence in X's
+    # mouth, and a PDF of it is that sentence on headed paper.
+    #
+    # Null means unverified, which is the state every account starts in.
+    # Nothing backfills it: a verification nobody performed is not a
+    # record, it is a guess written into the column that decides who may
+    # speak for a politician.
+    identity_verified_at: Mapped[Optional[datetime.datetime]] = mapped_column(
+        DateTime, nullable=True, index=True,
+        comment="When an operator established this account is who it says it is",
+    )
+    #: The operator who did it, by email. Staff-visible only.
+    verified_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    #: How: the domain the mail came from, who was phoned, what was on
+    #: the letter. Staff-visible only -- it names third parties.
+    verification_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime, default=func.now()
     )
