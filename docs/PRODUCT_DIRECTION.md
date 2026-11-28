@@ -942,9 +942,24 @@ mentions — for names an operator would actually type:
 Both columns win somewhere, and that is the whole finding. The id
 catches what the text cannot — the twenty-one extra articles for
 Мицкоски inflect the name, capitalise it, or name him only in the body.
-The text catches what the registry has not learned: of the ten articles
-the id missed for Филипче, every one is Albanian and spells him
-**Filipçe**.
+The text catches what the entity table has lost: of the ten articles the
+id missed for Филипче, every one is Albanian and spells him **Filipçe**.
+
+That last one was first written up here as "a surface form the registry
+has not learned", and that was wrong. The registry holds `Filipche` as
+his alias and the canonicaliser folds ç to ch. The mentions hang off
+*separate* rows — `Filipçe`, `Venko Filipçe`, `Sipas Filipçes`, all
+`needs_review` — whose stored `canonical_name` was written before the
+canonicaliser learned to fold Albanian letters on 28 November and was
+never recomputed. **766 of the corpus's 6,707 entity rows carry a
+`canonical_name` the current canonicaliser would not produce.** The
+unique key is (canonical_name, entity_type), so those rows cannot merge
+with the approved one and every alias lookup misses them.
+
+Recanonicalising the stored rows, and merging what then collides, is the
+next piece of entity work; it is bigger than this one and wants its own
+measurement. Nothing here depends on it, because the text keeps
+matching either way — which is the point of the union.
 
 So resolving a name attaches the id and **keeps the text matching**. A
 client watching a name can only see more than they saw yesterday, never

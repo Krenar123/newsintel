@@ -21,8 +21,18 @@ text that the entity missed.
 The same measurement on "Венко Филипче" says the opposite in one
 respect: the entity found three the text missed, and the text found
 **ten** the entity missed, every one of them an Albanian-language
-article spelling him "Filipçe". The registry has not learned that
-surface form, so no mention row exists.
+article spelling him "Filipçe".
+
+The registry knows that spelling — `Filipche` is one of his aliases and
+the canonicaliser folds ç to ch. What went wrong is older than the
+watchlist: those articles' mentions were attached to separate rows
+(`Filipçe`, `Venko Filipçe`, `Sipas Filipçes`), all `needs_review`,
+because their stored `canonical_name` was written *before* the
+canonicaliser learned to fold Albanian letters and was never recomputed.
+766 of the corpus's 6,707 entity rows carry a `canonical_name` the
+current canonicaliser would not produce, and the unique key is
+(canonical_name, entity_type), so those rows cannot merge with the
+approved one and the registry's alias lookup misses them.
 
 So resolving a name must not mean *replacing* the text with an id. An
 item that has both matches by either, and a client watching a name can
