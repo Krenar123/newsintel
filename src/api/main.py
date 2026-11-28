@@ -197,7 +197,12 @@ from src.intelligence.grounded_ai import (
     grounded_work_product_generation,
     output_language_instruction,
 )
-from src.intelligence.retrieval import RetrievalDocument, RetrievalOutcome, rank_documents
+from src.intelligence.retrieval import (
+    RetrievalDocument,
+    RetrievalOutcome,
+    query_terms,
+    rank_documents,
+)
 from src.api import totp
 from src.api.access_log import AccessLogMiddleware
 from src.api.client_audit import ClientAccessAuditMiddleware
@@ -7427,6 +7432,7 @@ def ask_client_intelligence(
         confidence=response_payload["confidence"],
         generation=response_payload["generation"],
         retrieval=response_payload["retrieval"],
+        unanswered=response_payload["unanswered"],
         history=[_chat_turn_to_response(message) for message in history],
         saved_briefing_id=briefing.id,
         disclaimer=(
@@ -10141,6 +10147,29 @@ def _party_do_not_say_unless_verified(
     return warnings
 
 
+def _chat_confidence_level(
+    *,
+    source_count: int,
+    article_count: int,
+    query_coverage: float,
+    answered_from_scope: bool,
+) -> str:
+    """How much of this answer rests on what the client actually asked.
+
+    An answer the question's own words did not reach is the client's
+    recent coverage, chosen by their watchlist. That is often the best
+    available answer -- "Што е кажано за мене оваа недела?" has no
+    searchable subject in it at all -- but it is not an answer to the
+    words that were typed, and calling it "high" told a client their
+    question had been understood when it had not.
+    """
+    if source_count >= 3 and article_count >= 6 and query_coverage >= 0.35:
+        return "medium" if answered_from_scope else "high"
+    if article_count and query_coverage >= 0.15:
+        return "medium"
+    return "low"
+
+
 def _build_client_chat_response(
     db: Session,
     client: Client,
@@ -10158,7 +10187,25 @@ def _build_client_chat_response(
     clean_question = " ".join(question.strip().split())
     detected_mode = _client_chat_mode(clean_question, mode)
     retrieval_question = _chat_retrieval_query(clean_question, conversation_history)
+    # Two reads, because one cannot do both jobs. The first is the
+    # client's newest coverage, which is what "what is being said about
+    # me" means and what the dashboard shows. The second is the same
+    # permitted scope narrowed to the words of the question, which is
+    # the only way anything older than the newest hundred and twenty
+    # articles can be reached at all: on this corpus a party war room
+    # matched 744 articles in its thirty-day window, and the newest
+    # hundred and twenty of them spanned under three hours.
     base_articles = matching_watchlist_articles(db, client, watchlist, since, limit=120)
+    question_words = list(query_terms(retrieval_question))
+    if question_words:
+        already = {article.id for article in base_articles}
+        base_articles = base_articles + [
+            article for article in matching_watchlist_articles(
+                db, client, watchlist, since, limit=120,
+                also_matching=question_words,
+            )
+            if article.id not in already
+        ]
     candidate_articles = list(base_articles)
 
     if allow_wider_context:
@@ -10186,25 +10233,72 @@ def _build_client_chat_response(
     # mentions. The marker test stays for the wider-context case,
     # where pulling the persona into an unrelated search would skew
     # it.
+    answered_from_scope = False
+    # What the question itself could not reach, kept before the retry
+    # widens it. After the retry these are the watchlist's words, not
+    # the client's question, and reporting those tells them their own
+    # watchlist has gaps when they asked about something else.
+    question_missing = retrieval.missing_terms
+    question_not_together = retrieval.unmatched_together
+    question_did_not_narrow = retrieval.did_not_narrow
+    # When the question's own words reached nothing, ask again in the
+    # client's terms -- but only in the terms of the thing they asked
+    # about.
+    #
+    # Three cases, and they want different answers. "Што е кажано за
+    # мене оваа недела?" names nothing at all, so the whole watchlist
+    # is the subject. "Кои портали го движат personal attack signals?"
+    # names a watchlist item by its stored English label, which appears
+    # in no Macedonian article; the item's own value -- оставка,
+    # скандал, напад -- is what the client is actually monitored for,
+    # and that is the retry. "Што пишуваат за земјотресот во Скопје?"
+    # names something else entirely, and widening there answers a
+    # question nobody asked with somebody else's coverage.
+    #
+    # The third case used to be indistinguishable from the second, so
+    # Граѓански Фронт -- a watchlist item with no coverage at all in
+    # the window -- was answered with eight articles about road tunnels
+    # and pension reform, under the client's own question.
     if retrieval.abstained and (
         not allow_wider_context or _chat_uses_scope_context(clean_question)
     ):
+        asked_about = clean_question.casefold()
+        named = [
+            item for item in watchlist
+            if item.label and item.label.strip()
+            and item.label.strip().casefold() in asked_about
+        ]
+        if named:
+            widen_with = named
+        elif not retrieval.query_terms or _chat_uses_scope_context(clean_question):
+            # Either the question held nothing to search for, or it was
+            # about this client -- "Who is criticizing me and why?" has
+            # one searchable word in it, and no article in a Macedonian
+            # corpus contains the English "criticizing". A question
+            # about the client is answered from the client's scope; a
+            # question about an earthquake is not.
+            widen_with = [
+                item for item in watchlist[:4]
+                if item.item_type in (
+                    WatchlistItemType.ENTITY,
+                    WatchlistItemType.KEYWORD,
+                    WatchlistItemType.TOPIC,
+                )
+            ]
+        else:
+            widen_with = []
         scope_terms = " ".join(
-            term
-            for item in watchlist[:4]
-            if item.value and item.item_type in (
-                WatchlistItemType.ENTITY,
-                WatchlistItemType.KEYWORD,
-                WatchlistItemType.TOPIC,
-            )
+            term for item in widen_with if item.value
             for term in watchlist_terms(item.value)
         )
         if scope_terms:
-            retrieval = _retrieve_chat_articles(
+            widened = _retrieve_chat_articles(
                 f"{retrieval_question} {scope_terms}",
                 candidate_articles,
                 limit=16 if allow_wider_context else 12,
             )
+            answered_from_scope = not widened.abstained
+            retrieval = widened
     source_articles = [
         item.document.metadata["article"]
         for item in retrieval.results
@@ -10302,11 +10396,41 @@ def _build_client_chat_response(
             {**item, "label": f"L{index}"}
             for index, item in enumerate(legal_context[:5], start=1)
         ]
+    if history_subject_missing:
+        # The answer says there is no name on this account to look a
+        # history up for, and said it beside eight citations -- which
+        # reads as the history. Nothing retrieved for a question that
+        # named nothing belongs under it.
+        source_articles = []
+        citations = []
     summary_lines = _chat_article_summaries(source_articles[:5], citations)
     restrictions = [
         "Client answers are limited to this client's configured watchlist, own persona, and permitted sources.",
         "Original URLs should be opened before public use.",
     ]
+    # Said where the client reads what an answer does not cover. Without
+    # it the only sign that the product has never seen the thing they
+    # asked about is its absence from eight citations they did not read
+    # closely.
+    if question_missing:
+        restrictions.append(
+            "No stored article in this scope contains: "
+            + ", ".join(question_missing)
+            + "."
+        )
+    elif question_did_not_narrow:
+        restrictions.append(
+            "Every word of this question appears across most of this "
+            "client's coverage, so the reports below are that coverage "
+            "rather than an answer narrowed to the question."
+        )
+    elif question_not_together:
+        restrictions.append(
+            "No stored article in this scope contains "
+            + " and ".join(question_not_together)
+            + " together; the reports below carry some of those words, "
+            "not the subject they name."
+        )
     if requested_wider_context and not allow_wider_context:
         restrictions.append("Wider cross-client/platform context was requested but not allowed for this account.")
     if allow_wider_context:
@@ -10347,11 +10471,11 @@ def _build_client_chat_response(
         if retrieval.results else 0.0
     )
     confidence = {
-        "level": (
-            "high"
-            if len(source_counts) >= 3 and len(source_articles) >= 6 and mean_query_coverage >= 0.35
-            else "medium" if source_articles and mean_query_coverage >= 0.15
-            else "low"
+        "level": _chat_confidence_level(
+            source_count=len(source_counts),
+            article_count=len(source_articles),
+            query_coverage=mean_query_coverage,
+            answered_from_scope=answered_from_scope or question_did_not_narrow,
         ),
         "article_count": len(source_articles),
         "source_count": len(source_counts),
@@ -10362,7 +10486,12 @@ def _build_client_chat_response(
         "top_retrieval_score": (
             round(retrieval.results[0].score, 4) if retrieval.results else None
         ),
+        "answered_from_scope": answered_from_scope,
         "reason": (
+            "The question's own words matched no stored article, so this is "
+            "this client's recent coverage of what they are monitored for; "
+            "each surfaced report has a citation label."
+            if answered_from_scope else
             "Grounded in relevance-ranked stored articles matching the client scope "
             "and question; each surfaced report has a citation label."
         ),
@@ -10376,6 +10505,16 @@ def _build_client_chat_response(
         "suggested_actions": suggested_actions,
         "citations": citations,
         "claims": claims,
+        # What the product could not answer, said plainly enough for the
+        # screen to repeat it. A client who asks about an earthquake in
+        # a corpus holding no earthquake should be told that, not shown
+        # eight articles about Skopje.
+        "unanswered": {
+            "missing_terms": list(question_missing),
+            "not_together": list(question_not_together),
+            "did_not_narrow": question_did_not_narrow,
+            "needs_a_subject": history_subject_missing,
+        },
         "legal_context": legal_context,
         "source_articles": source_articles,
         "matched_entities": matched_entities,
@@ -10651,6 +10790,21 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
         "одговор", "реакц", "изјава",
         "përgjigj", "reagim", "deklarat",
     ]
+    # ...but only when somebody is asking for help with one. "Која е
+    # реакцијата на СДСМ за парите за спортот?" is a question about a
+    # reaction that happened, and it was answered with advice on how to
+    # write one -- while the article carrying SDSM's actual reaction was
+    # never cited. The two readings are told apart by who the sentence
+    # is about: response help is asked in the first person, about what
+    # this client may say.
+    asking_for_help = [
+        "can i", "can we", "should i", "should we", "what do i", "help me",
+        "safe", "safely", "draft", "suggest",
+        "можам", "можеме", "смеам", "смееме", "треба да", "да кажам",
+        "да кажеме", "да одговорам", "да одговориме", "безбедно", "како да",
+        "mund të", "mund te", "duhet të", "duhet te", "si të", "si te",
+        "të them", "te them", "sigurt",
+    ]
     latest_terms = [
         "latest", "new", "today", "recent",
         "послед", "нов", "денес", "најнов",
@@ -10686,12 +10840,23 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
         return "verification"
     if any(term in text_value for term in change_terms):
         return "change"
-    if any(term in text_value for term in response_terms):
+    if (
+        any(term in text_value for term in response_terms)
+        and any(term in text_value for term in asking_for_help)
+    ):
         return "response_help"
-    if any(term in text_value for term in attack_terms):
-        return "attacks"
+    # Which outlets, before what kind of story. Three of the four
+    # one-click prompts are built by pasting a watchlist or risk label
+    # into a sentence, and those labels are stored in English: "Кои
+    # портали го движат personal attack signals?" is a question about
+    # outlets whose subject happens to contain the word "attack". Asked
+    # in that order it was answered with an attack timeline. A question
+    # naming the kind of answer it wants has said more than a topic word
+    # buried in its subject.
     if any(term in text_value for term in source_terms):
         return "sources"
+    if any(term in text_value for term in attack_terms):
+        return "attacks"
     if any(term in text_value for term in latest_terms):
         return "latest"
     return "research"
@@ -11011,6 +11176,13 @@ def _client_chat_answer(
             f"Compared with the previous {days} days: {lead} "
             f"{len(moved)} of {len(changes)} tracked subject(s) moved."
         )
+    # Also before the no-coverage guard. The verification desk is built
+    # from story clusters and the source answer counts the watchlist's
+    # own matches, so neither needs the lexical retriever to have found
+    # anything -- and once the retriever stopped answering questions it
+    # had no answer to, a reporter asking what needs independent
+    # verification was told there was no stored coverage, beside a
+    # panel listing three stories.
     if mode == "single_source":
         thin = [item for item in risk_items if item.get("source_count", 0) <= 1]
         if not risk_items:
@@ -11033,6 +11205,29 @@ def _client_chat_answer(
             f"{len(thin)} of {len(risk_items)} tracked subject(s) with coverage rest "
             f"on a single outlet: {named}. Attribute these rather than presenting "
             "them as established."
+        )
+    if mode == "verification":
+        if verification:
+            lines = [verification.get("headline") or ""]
+            for story in (verification.get("stories") or [])[:3]:
+                lines.append(
+                    f"{story.get('title')}: {story.get('why')} {story.get('what_to_check')}"
+                )
+            return " ".join(line for line in lines if line).strip()
+        return (
+            "No story clusters matched this watchlist in the window, so there is "
+            "nothing for the verification desk to rank. Independence is judged across "
+            "a story's outlets, which needs the story to have been clustered first."
+        )
+    if mode == "sources":
+        top_sources = ", ".join(f"{row['source_name']} ({row['article_count']})" for row in source_counts[:5])
+        # Not "{client} is mentioned in": the account is a watchlist,
+        # and for a newsroom desk or an agency it is the name of the
+        # subscriber, which no article mentions at all.
+        return (
+            f"This watchlist matched {len(articles)} article(s) across "
+            f"{len(source_counts)} source(s). "
+            f"Top portals/sources in this answer: {top_sources or 'none'}."
         )
     if not articles:
         if legal_context:
@@ -11083,29 +11278,6 @@ def _client_chat_answer(
         return (
             f"I found {len(articles)} recent mentions for {client_label}, but no strong attack-language risk item in this window. "
             f"The latest mention is a report from {latest_source}: {latest.title} [{latest_label}]."
-        )
-    if mode == "verification":
-        if verification:
-            lines = [verification.get("headline") or ""]
-            for story in (verification.get("stories") or [])[:3]:
-                lines.append(
-                    f"{story.get('title')}: {story.get('why')} {story.get('what_to_check')}"
-                )
-            return " ".join(line for line in lines if line).strip()
-        return (
-            "No story clusters matched this watchlist in the window, so there is "
-            "nothing for the verification desk to rank. Independence is judged across "
-            "a story's outlets, which needs the story to have been clustered first."
-        )
-    if mode == "sources":
-        top_sources = ", ".join(f"{row['source_name']} ({row['article_count']})" for row in source_counts[:5])
-        # Not "{client} is mentioned in": the account is a watchlist,
-        # and for a newsroom desk or an agency it is the name of the
-        # subscriber, which no article mentions at all.
-        return (
-            f"This watchlist matched {len(articles)} article(s) across "
-            f"{len(source_counts)} source(s). "
-            f"Top portals/sources in this answer: {top_sources or 'none'}."
         )
     if mode == "response_help":
         # The branch below used to sit outside this `if`, so `top` was
