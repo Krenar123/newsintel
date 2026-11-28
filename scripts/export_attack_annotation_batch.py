@@ -98,13 +98,10 @@ def _near_attack_language(text: str, target_forms: list[str], stems: list[str]) 
     return False
 
 
-def _pairs_for_article(article, source, registry, excerpt_chars: int, stems: list[str]) -> list[dict]:
-    text = "\n".join(
-        part for part in (article.title, (article.content or "")[:excerpt_chars]) if part
-    )
-    matches = registry.match(text, language=article.language or "")
+def _entities_in(text: str, language: str, registry) -> dict[str, dict]:
+    """Every registry person or organisation the text names, with its spellings."""
     by_entity: dict[str, dict] = {}
-    for match in matches:
+    for match in registry.match(text, language=language or ""):
         if match.entity.entity_type not in ("person", "organization"):
             continue
         slot = by_entity.setdefault(
@@ -112,6 +109,43 @@ def _pairs_for_article(article, source, registry, excerpt_chars: int, stems: lis
             {"entity": match.entity, "forms": set()},
         )
         slot["forms"].add(match.text)
+    return by_entity
+
+
+def _candidates_for(name: str, by_entity: dict[str, dict]) -> dict[str, str]:
+    """The possible attackers for one target: every other named entity.
+
+    Kept apart from record building so that `--refresh-candidates` can
+    recompute it on a labelled batch. Candidates are an input the
+    registry produces, not a judgement somebody made, and freezing them
+    at export time meant a batch could not see a registry fix: the
+    Albanian spelling fold that reached Venko Filipçe landed after
+    these batches were drawn.
+    """
+    # Sorted, because this is written to a file somebody reads in a
+    # diff. Iterating the form set directly let its order leak into the
+    # batch, so a refresh that changed three records rewrote thirty-nine
+    # lines and the three were invisible among them.
+    canonical: dict[str, str] = {}
+    for other in sorted(by_entity):
+        if other == name:
+            continue
+        other_slot = by_entity[other]
+        for form in sorted({other, *other_slot["forms"]}):
+            # Only forms written as a name. „Владата“ matches the
+            # Government and „влада“ in „вашата влада“ matches it too;
+            # handed that as a candidate the analyzer starts naming a
+            # common noun as somebody's accuser.
+            if form[:1].isupper() or form.upper() == form:
+                canonical[form] = other
+    return canonical
+
+
+def _pairs_for_article(article, source, registry, excerpt_chars: int, stems: list[str]) -> list[dict]:
+    text = "\n".join(
+        part for part in (article.title, (article.content or "")[:excerpt_chars]) if part
+    )
+    by_entity = _entities_in(text, article.language or "", registry)
     pairs = []
     for name, slot in by_entity.items():
         entity = slot["entity"]
@@ -121,17 +155,7 @@ def _pairs_for_article(article, source, registry, excerpt_chars: int, stems: lis
         # names here are Cyrillic, and an Albanian article writes
         # "Filipçe", so a canonical-only list finds nobody in half the
         # country's press.
-        canonical = {}
-        for other, other_slot in by_entity.items():
-            if other == name:
-                continue
-            for form in {other, *other_slot["forms"]}:
-                # Only forms written as a name. „Владата“ matches the
-                # Government and „влада“ in „вашата влада“ matches it too;
-                # handed that as a candidate the analyzer starts naming a
-                # common noun as somebody's accuser.
-                if form[:1].isupper() or form.upper() == form:
-                    canonical[form] = other
+        canonical = _candidates_for(name, by_entity)
         candidates = sorted(canonical)
         pairs.append({
             "schema_version": 1,
@@ -172,6 +196,30 @@ def _pairs_for_article(article, source, registry, excerpt_chars: int, stems: lis
     return pairs
 
 
+def _refresh_candidates(path: Path, registry) -> int:
+    """Rewrite one batch's candidate lists in place, touching nothing else."""
+    records = [
+        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    changed = 0
+    for record in records:
+        by_entity = _entities_in(
+            record["text"], record.get("language") or "", registry
+        )
+        canonical = _candidates_for(record["target"], by_entity)
+        before = set(record.get("candidate_attackers") or [])
+        record["candidate_attackers"] = sorted(canonical)
+        record["candidate_canonical"] = canonical
+        if before != set(canonical):
+            changed += 1
+    with path.open("w", encoding="utf-8") as handle:
+        for record in records:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    print(f"{path}: refreshed {len(records)} record(s), {changed} changed")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=120)
@@ -193,7 +241,20 @@ def main() -> int:
         "--counts-only", action="store_true",
         help="Print the frame sizes and write nothing.",
     )
+    parser.add_argument(
+        "--refresh-candidates", type=Path, default=None, metavar="JSONL",
+        help=(
+            "Recompute candidate_attackers on an already labelled batch "
+            "from the registry as it stands now, leaving every annotation "
+            "and the stored text untouched. Candidates are an input the "
+            "registry produces, not a judgement; frozen, they make a batch "
+            "blind to any registry fix made after it was drawn."
+        ),
+    )
     args = parser.parse_args()
+
+    if args.refresh_candidates:
+        return _refresh_candidates(args.refresh_candidates, _registry(args.country))
 
     registry = _registry(args.country)
     stems = _lexicon()

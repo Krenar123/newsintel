@@ -225,6 +225,15 @@ these 26 questions against six.
 No AI provider is called. Without a key the grounded-AI wrapper leaves
 the deterministic answer in place, and that is what ships today.
 
+**One thing about the corpus these numbers were taken on.** 100 of its
+1,578 articles had ever been through the processing pipeline, so 94% of
+it carried no entity mentions -- and entity mentions feed the
+retriever's entity bonus. Scored against a processed copy the same code
+reads **37% / 51%**. The numbers above are what a client met on the day;
+the processed pair is what the code does once the pipeline has caught
+up. `/api/v1/admin/live-ops` now reports the backlog, which is how this
+was found at all.
+
 ## What the labels are, and what they are not
 
 One annotator. An article is relevant to a question when it is about
