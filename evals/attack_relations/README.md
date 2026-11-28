@@ -178,6 +178,70 @@ would see them.
 | of the names it printed, right | 6 of 10 (60%) | **6 of 9 (67%)** |
 | Albanian attackers reachable at all | 2 of 9 | **4 of 9** |
 
+### ...and then the registry was curated
+
+Of the 134 people the registry held, 38 were named in this corpus, and
+the sitting interior minister was not one of them. Seven office-holders
+and named spokespeople and three organisations were added on 28
+November, each written from a sentence in the corpus rather than from
+memory. **Every surname among them is barred unless the full name appears in
+the same document**, which is what `tests/test_registry_surname_guards.py`
+requires of anything added after the MP generator: the repo measured
+that generator's output over 52,264 legal articles and 18 of its 108
+surnames landed on a different real person. This curation was written
+with bare surnames first and the rule caught it. On real articles the
+guard costs nothing -- reachability and attribution are identical
+either way, because an article that uses a surname has already used the
+full name. `Павловска` is not an alias at any strength, because this
+corpus names three of them. One alias was added and then removed:
+this corpus spells the interior minister `Tошковски` 48 times with
+a Latin T, and an alias for it, guarded like the rest, can only
+fire where the full Cyrillic name has already matched. Reverting it
+changed no outcome, so it went. Mixed script belongs in the
+canonicaliser, like ç and ë, not in an entry per name.
+
+| | before curation | after |
+|---|---|---|
+| named attackers reachable, all | 21 of 32 | **27 of 32** |
+| Macedonian | 17 of 23 | **21 of 23** |
+| Albanian | 4 of 9 | **6 of 9** |
+| of the names it printed, right | 6 of 9 (67%) | **7 of 10 (70%)** |
+| named the wrong person | 1 | 1 |
+| oracle arm, for comparison | 10 of 13 (77%) | 10 of 13 (77%) |
+
+Detection is unchanged at 72% / 45%: a registry entry says who may be
+named, not whether an attack happened. What it moved is the gap between
+what the product can reach and what it could reach if handed the right
+name -- 6 against 10 before, 7 against 10 after.
+
+Five named attackers are still unreachable and four of those are
+deliberate. **Marine Le Pen** is foreign, and this registry is domestic
+by design. **"opozita"** is a common noun. **Ferat Beqiri** is a
+mayor's brother posting on social media and **Armend Nuhiu** a
+columnist who writes in the same piece that he is not in politics;
+neither holds an office, and a registry entry is a name this product is
+willing to print beside an accusation. The fifth, **Владо Јовановски**,
+is a security analyst on a podcast, and `Јовановски` alone reaches an
+actor and a footballer in this corpus.
+
+The entity eval moved with it, on both splits and without being tuned
+to either -- its gold was labelled before any of these people existed
+in the registry:
+
+| | calibration before | after | holdout before | after |
+|---|---|---|---|---|
+| registry precision | 81.5% | **82.4%** | 80.0% | **81.1%** |
+| registry recall | 18.1% | **19.3%** | 19.4% | **20.8%** |
+| local-model recall | 43.8% | **44.0%** | 42.4% | **43.1%** |
+
+One scorer fix came out of this and is not a product change: a label
+written from the text said `Rrjeti për Mbrojtjen nga Diskriminimi`
+while the product printed `Мрежа за заштита од дискриминација`, the
+name a client is shown for the same body. Comparing the strings called
+that wrong, and would have scored every future registry improvement as
+a regression. Both sides now resolve through the record's own
+`candidate_canonical` map first.
+
 The 6-of-10 column is the state after the registry fold and before the
 answering rule: the fold made one more name available and the sentence
 logic used it wrongly. Both numbers are honest and neither is the

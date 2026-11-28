@@ -309,3 +309,134 @@ class TestTheAlbanianLetters:
         ]
         assert not unfolded, unfolded
         assert EntityExtractor.is_explicit_noise("Një")
+
+
+class TestTheOfficeHoldersAddedOn28November:
+    """Names the corpus used constantly and the registry did not hold.
+
+    Of 134 curated people, 38 were named in the 26 November corpus. The
+    sitting interior minister was not one of them. Each entry here was
+    written from a sentence in that corpus rather than from memory, and
+    each Latin spelling is one the corpus uses where it uses one.
+    """
+
+    @staticmethod
+    def _registry():
+        from pathlib import Path
+        from src.processing.entity_registry import EntityRegistry
+        return EntityRegistry.load(
+            Path(__file__).resolve().parent.parent
+            / "config" / "entities" / "north_macedonia.yaml"
+        )
+
+    @pytest.mark.parametrize("sentence,expected", [
+        ("министерот за внатрешни работи Панче Тошковски најави", "Панче Тошковски"),
+        ("Вицепремиерот и министер за транспорт Александар Николоски",
+         "Александар Николоски"),
+        ("Министерот за економија и труд, Бесар Дурмиши, најави", "Бесар Дурмиши"),
+        ("Министерот за здравство Сашо Клековски во Собранието", "Сашо Клековски"),
+        ("претседателот на ССМ, Слободан Трендафилов", "Слободан Трендафилов"),
+        ("изјави денеска Марија Митева, портпаролка на Владата", "Марија Митева"),
+        ("рече Анастасија Павловска од Движењето", "Анастасија Павловска"),
+    ])
+    def test_the_office_holder_is_found(self, sentence, expected):
+        names = [match.entity.name for match in self._registry().match(sentence, language="mk")]
+        assert expected in names
+
+    def test_a_mixed_script_spelling_gets_no_alias_of_its_own(self):
+        """`Tошковски`: Latin T, Cyrillic rest, 48 times in this corpus.
+
+        A publisher's keyboard, not a second person -- and not
+        something an alias can fix. Guarded by the full name, as every
+        surname here must be, such an alias only fires in a document
+        where the full Cyrillic name has already matched. It was added,
+        then removed when reverting it changed no outcome. Mixed script
+        belongs in the canonicaliser, like ç and ë, not in an entry per
+        name.
+        """
+        registry = self._registry()
+        headline_only = registry.match("Tошковски: Видео повици со МВР", language="mk")
+        assert "Панче Тошковски" not in [match.entity.name for match in headline_only]
+        with_the_body = registry.match(
+            "Tошковски: Видео повици со МВР. "
+            "Ова го соопшти министерот за внатрешни работи Панче Тошковски.",
+            language="mk",
+        )
+        assert "Панче Тошковски" in [match.entity.name for match in with_the_body]
+
+    def test_a_surname_alone_names_nobody(self):
+        """The registry's own rule, which this curation had to learn.
+
+        A match carries confidence 1.0 and provenance "curated_lexicon",
+        and nothing downstream separates a full name from a surname. The
+        repo measured 18 of 108 generated surnames landing on a
+        different real person, so a surname added after that generator
+        has to be earned by the full name appearing in the document.
+        """
+        for surname in ("Тошковски", "Дурмиши", "Клековски", "Митева", "Трендафилов"):
+            names = [
+                match.entity.name
+                for match in self._registry().match(f"{surname} изјави нешто.", language="mk")
+            ]
+            assert names == [], (surname, names)
+
+    def test_the_other_nikoloski_is_not_the_deputy_prime_minister(self):
+        """This corpus names Лукан Николоски too, and the registry
+        already holds a Љупчо Николовски who is somebody else again."""
+        names = [
+            match.entity.name
+            for match in self._registry().match("Лукан Николоски од Прилеп", language="mk")
+        ]
+        assert "Александар Николоски" not in names
+
+    def test_the_surname_pavlovska_names_nobody(self):
+        """Нела, Анастасија and Тадеа Павловска are all in this corpus.
+
+        A surname reaching three people is a wrong name waiting to be
+        printed beside an accusation, so the entry carries no bare
+        surname at all.
+        """
+        names = [
+            match.entity.name
+            for match in self._registry().match("Нела Павловска за весникот", language="mk")
+        ]
+        assert "Анастасија Павловска" not in names
+
+    def test_a_network_writes_itself_two_ways_and_is_one_entity(self):
+        registry = self._registry()
+        for sentence, language in (
+            ("реакциите на Мрежата за заштита од дискриминација", "mk"),
+            ("thonë nga Rrjeti për Mbrojtje nga Diskriminimi", "sq"),
+            ("Rrjeti për Mbrojtjen nga Diskriminimi e ka kritikuar", "sq"),
+        ):
+            names = [match.entity.name for match in registry.match(sentence, language=language)]
+            assert "Мрежа за заштита од дискриминација" in names, sentence
+
+    def test_an_initiative_is_found_under_either_language(self):
+        registry = self._registry()
+        for sentence, language in (
+            ("Иницијативата „Ниту една повеќе“ организираше марш", "mk"),
+            ("Nisma “Asnjë më shumë” u bën thirrje qytetarëve", "sq"),
+        ):
+            names = [match.entity.name for match in registry.match(sentence, language=language)]
+            assert "Ниту една повеќе" in names, sentence
+
+    def test_private_people_are_not_in_the_registry(self):
+        """A columnist who writes that he is not in politics, and a
+        mayor's brother posting on social media.
+
+        Both are attackers the attack eval cannot reach, and both stay
+        out: a registry entry is a name this product is willing to
+        print beside an accusation, and neither holds an office.
+        """
+        registry = self._registry()
+        for sentence in (
+            "Shkruan: Armend Nuhiu, nuk jam person aktiv në politikë",
+            "Ferat Beqiri shpërthen ndaj VLEN-it",
+            "Безбедносниот аналитичар Владо Јовановски гостуваше во поткастот",
+        ):
+            people = [
+                match.entity.name for match in registry.match(sentence, language="sq")
+                if match.entity.entity_type == "person"
+            ]
+            assert people == [], (sentence, people)

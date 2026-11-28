@@ -1793,3 +1793,141 @@ entities:
     requires_any_in_document:
     - Миле Лефков
     - Mile Lefkov
+# Added 28 November 2026 from the 26 November corpus. Each of these is
+# named in it, each role below is stated in an article rather than
+# recalled, and each Latin spelling is one the corpus actually uses
+# where it uses one at all -- Toshkovski, Durmishi, Klekovski, Besar,
+# Sasho, Aleksandar, Marija, Slobodan. Where no Latin form appears the
+# entry follows this file's existing romanisation.
+#
+# Office-holders and named spokespeople only. Two people the attack
+# eval could not reach are deliberately still absent: a mayor's brother
+# posting on social media, and a columnist who writes in his own piece
+# that he is not in politics. Neither holds an office, and a registry
+# entry is a name this product is willing to print beside an accusation.
+  # Every surname below is guarded by the full name appearing
+  # somewhere in the same document, which is what
+  # tests/test_registry_surname_guards.py requires of anything added
+  # after the generator: 18 of 108 surnames it measured matched a
+  # different real person. None of these names is Мицкоски or Заев.
+- name: Панче Тошковски
+  type: person
+  # "министерот за внатрешни работи Панче Тошковски"
+  #
+  # This corpus spells him "Tошковски" 48 times, with a Latin T in
+  # front of Cyrillic -- a publisher's keyboard, not a second
+  # person. There is deliberately no alias for it: guarded by the
+  # full name, as every surname here must be, such an alias can
+  # only fire in a document where the full Cyrillic name already
+  # matched. Mixed-script spellings need folding in the
+  # canonicaliser, not an entry per name.
+  aliases:
+  - Panche Toshkovski
+  - value: Тошковски
+    requires_any_in_document:
+    - Панче Тошковски
+    - Panche Toshkovski
+  - value: Toshkovski
+    requires_any_in_document:
+    - Панче Тошковски
+    - Panche Toshkovski
+- name: Александар Николоски
+  type: person
+  # "Вицепремиерот и министер за транспорт Александар Николоски"; this corpus also names Лукан Николоски, and the registry holds a Љупчо Николовски who is somebody else again
+  aliases:
+  - Aleksandar Nikoloski
+  - value: Николоски
+    requires_any_in_document:
+    - Александар Николоски
+    - Aleksandar Nikoloski
+  - value: Nikoloski
+    requires_any_in_document:
+    - Александар Николоски
+    - Aleksandar Nikoloski
+- name: Бесар Дурмиши
+  type: person
+  # "Министерот за економија и труд, Бесар Дурмиши"
+  aliases:
+  - Besar Durmishi
+  - value: Дурмиши
+    requires_any_in_document:
+    - Бесар Дурмиши
+    - Besar Durmishi
+  - value: Durmishi
+    requires_any_in_document:
+    - Бесар Дурмиши
+    - Besar Durmishi
+- name: Сашо Клековски
+  type: person
+  # "министерот за здравство Сашо Клековски"
+  aliases:
+  - Sasho Klekovski
+  - value: Клековски
+    requires_any_in_document:
+    - Сашо Клековски
+    - Sasho Klekovski
+  - value: Klekovski
+    requires_any_in_document:
+    - Сашо Клековски
+    - Sasho Klekovski
+- name: Слободан Трендафилов
+  type: person
+  # "претседателот на Сојузот на синдикатите на Македонија (ССМ), Слободан Трендафилов"
+  aliases:
+  - Slobodan Trendafilov
+  - value: Трендафилов
+    requires_any_in_document:
+    - Слободан Трендафилов
+    - Slobodan Trendafilov
+  - value: Trendafilov
+    requires_any_in_document:
+    - Слободан Трендафилов
+    - Slobodan Trendafilov
+- name: Марија Митева
+  type: person
+  # "Марија Митева, портпаролка на Владата"
+  aliases:
+  - Marija Miteva
+  - value: Митева
+    requires_any_in_document:
+    - Марија Митева
+    - Marija Miteva
+  - value: Miteva
+    requires_any_in_document:
+    - Марија Митева
+    - Marija Miteva
+- name: Анастасија Павловска
+  type: person
+  # "Анастасија Павловска од Движењето за слобода и правда на жените
+  #  „Ниту една повеќе“"
+  #
+  # No bare surname on purpose: this corpus names Нела Павловска and
+  # Тадеа Павловска as well, and a surname that reaches three people is
+  # a wrong name waiting to be printed. "Анастасиа" is the corpus's own
+  # second spelling of her first name.
+  aliases:
+  - Анастасиа Павловска
+  - Anastasija Pavlovska
+- name: Сојуз на синдикатите на Македонија
+  type: organization
+  # "Сојузот на синдикатите на Македонија (ССМ)"
+  aliases:
+  - Сојузот на синдикатите на Македонија
+  - value: ССМ
+    case_sensitive: true
+  - value: SSM
+    case_sensitive: true
+- name: Мрежа за заштита од дискриминација
+  type: organization
+  # "реакциите на Мрежата за заштита од дискриминација, која преку јавна
+  #  кампања под наслов „Ѕид на срамот“..."; the same network writes
+  #  itself two ways in Albanian and both are in the corpus.
+  aliases:
+  - Мрежата за заштита од дискриминација
+  - Rrjeti për Mbrojtje nga Diskriminimi
+  - Rrjeti për Mbrojtjen nga Diskriminimi
+- name: Ниту една повеќе
+  type: organization
+  # "Иницијативата „Ниту една повеќе“"; "Nisma “Asnjë më shumë”".
+  aliases:
+  - Asnjë më shumë

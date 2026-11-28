@@ -942,10 +942,20 @@ Albanian accusers were Venko Filipçe, whose record the registry held
 all along under his Cyrillic name, and whose Albanian spelling never
 matched because the registry's canonicaliser did not fold ç and ë the
 way the search layer does. Folding them took Albanian reachability from
-2 of 9 to 4 of 9. The rest are genuine registry gaps -- a civil-society
-network, a councillor, a mayor's brother, and **Панче Тошковски, the
-sitting interior minister, who is not in the curated registry at
-all**.
+2 of 9 to 4 of 9. The rest were genuine registry gaps, and on 28 November seven
+office-holders and spokespeople and three organisations were added --
+including **Панче Тошковски, the sitting interior minister** -- each
+written from a sentence in the corpus rather than from memory. Named
+attackers the registry can reach went **21 of 32 to 27 of 32** (mk 17→21,
+sq 4→6) and the names the product prints went **6 of 9 right to 7 of
+10**. The entity eval moved up on both splits with it.
+
+Who is deliberately still absent: foreign figures (this registry is
+domestic by design), and private people -- a mayor's brother posting on
+social media, a columnist who writes that he is not in politics, a
+security analyst on a podcast whose surname reaches an actor and a
+footballer. A registry entry is a name this product is willing to print
+beside an accusation.
 
 ### Chat answers — DONE 28 November 2026
 
