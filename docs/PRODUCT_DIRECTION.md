@@ -1065,6 +1065,36 @@ The top of the corroborated tier is foreign place names — Украина,
 does not hold. That is a first day's work on a fresh corpus, not a
 defect, and the decisions persist.
 
+### Alerts, 28 November 2026
+
+The alert path had never been run against this corpus — the `alerts`
+table is empty in every database here — so it was evaluated on a copy
+with the rules a client would plausibly set. Evaluation writes to the
+database and dispatches nothing, so nothing was sent anywhere.
+
+Four of five fired, and every one of them misreported itself. The
+`matched_articles` list is a sample: each evaluator caps it at ten, and
+the email and webhook show five of those. The message carried whichever
+number that evaluator happened to have, so one event produced three
+numbers that disagreed:
+
+| alert | said | recorded | sent | actually |
+|---|---|---|---|---|
+| entity: Мицкоски | 10 | 10 | 5 | **116** |
+| keyword: оставка, скандал | 55 | 10 | 5 | 55 |
+| story spread | 10 | 10 | 5 | **34** |
+| volume: буџет | 112 | 10 | 5 | 112 |
+
+The entity one is the quietest: "10 new articles mention Христијан
+Мицкоски" when 116 did, with nothing to suggest anything was missing.
+An alert is a push notification and the number in it is the whole
+message for anyone reading on a phone.
+
+The count is now kept apart from the sample. `AlertEvaluation.matched_count`
+is how many there are, the notification records that rather than what
+fitted, and the email and webhook end with "showing 5 of 55" whenever
+the two differ.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat
