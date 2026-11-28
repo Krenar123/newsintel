@@ -100,6 +100,58 @@ class EntityResponse(BaseModel):
     last_seen_at: datetime.datetime
 
 
+class ReviewCandidate(EntityResponse):
+    """A queued name, with what a reviewer needs to decide about it.
+
+    The queue used to show a name and a mention count. "Ристо Шишков,
+    20 mentions" does not tell anybody whether that is a politician or
+    a scraper artefact, so every decision meant opening the database.
+    The three facts that settle it are how many outlets carry the
+    name, how many articles, and one sentence it appears in.
+    """
+
+    article_count: int = 0
+    source_count: int = 0
+    outlets: list[str] = Field(default_factory=list)
+    example: Optional[str] = None
+    #: corroborated | repeated | thin. See `review_tier`.
+    evidence_tier: str = "thin"
+
+
+class ReviewQueue(BaseModel):
+    """The queue, and its shape.
+
+    The shape is the part that was missing. A reviewer opening 562
+    undifferentiated rows does not start; one told that 33 of them are
+    carried by more than one outlet and the rest were seen once does.
+    """
+
+    candidates: list[ReviewCandidate] = Field(default_factory=list)
+    total_queued: int = 0
+    corroborated: int = 0
+    repeated: int = 0
+    thin: int = 0
+    tier: str = "corroborated"
+    note: str = ""
+
+
+class EntityBulkReview(BaseModel):
+    """One decision applied to many names.
+
+    Approving thirty names was thirty requests, which is why nobody
+    did it.
+    """
+
+    entity_ids: list[int] = Field(default_factory=list, max_length=500)
+    status: str
+
+
+class EntityBulkReviewResult(BaseModel):
+    updated: int = 0
+    skipped: list[int] = Field(default_factory=list)
+    status: str = ""
+
+
 class EntityReviewUpdate(BaseModel):
     """Admin review/update payload for entity quality control."""
     status: Optional[str] = None

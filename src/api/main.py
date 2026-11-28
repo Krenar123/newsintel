@@ -146,6 +146,7 @@ from src.processing.sentiment import SentimentAnalyzer
 from src.api.schemas import (
     ArticleResponse, ArticleListResponse, ArticleSummary, ArticleEntity,
     ArticleCategory, EntityResponse, EntityDetailResponse, EntityArticle,
+    EntityBulkReview, EntityBulkReviewResult, ReviewCandidate, ReviewQueue,
     TrendingEntity, CategoryStats, SourceUpdate, ReportRequest, ReportResponse, ReportListItem,
     SavedBriefingCreate, SavedBriefingUpdate, SavedBriefingResponse,
     SubscriptionCreate, SubscriptionResponse, SearchQuery,
@@ -1161,14 +1162,214 @@ def get_entity_articles(
     )
 
 
-@app.get("/api/v1/admin/entities/review", response_model=list[EntityResponse])
+#: What makes a queued name worth a person's minute.
+#:
+#: Measured on a real 1,578-article corpus: 562 names in the queue, of
+#: which 529 appeared in exactly one outlet and 504 in exactly one
+#: article. A name seen once, in one outlet, carries almost no evidence
+#: for a reviewer and will almost never matter to a client -- and five
+#: hundred of them hide the thirty that do. So the queue is served by
+#: tier and says how many are in each, rather than handing somebody an
+#: undifferentiated wall and hoping they start.
+REVIEW_TIERS = ("corroborated", "repeated", "thin")
+
+
+def review_tier(source_count: int, article_count: int) -> str:
+    """Which tier a candidate's evidence puts it in."""
+    if source_count >= 2:
+        return "corroborated"
+    if article_count >= 2:
+        return "repeated"
+    return "thin"
+
+
+def _review_evidence(db: Session, entity_ids: list[int]) -> dict[int, dict]:
+    """Outlets, counts and one example sentence per queued name.
+
+    One grouped query and one example query for the whole page rather
+    than two per row: the queue is a page of a hundred and the old
+    screen would have been a hundred round trips to show what it
+    already had the ids for.
+    """
+    if not entity_ids:
+        return {}
+    rows = (
+        db.query(
+            EntityMention.entity_id,
+            Source.name.label("outlet"),
+            func.count(func.distinct(EntityMention.article_id)).label("articles"),
+        )
+        .join(Article, Article.id == EntityMention.article_id)
+        .outerjoin(Source, Source.id == Article.source_id)
+        .filter(EntityMention.entity_id.in_(entity_ids))
+        .group_by(EntityMention.entity_id, Source.name)
+        .all()
+    )
+    evidence: dict[int, dict] = {}
+    for entity_id, outlet, articles in rows:
+        record = evidence.setdefault(
+            entity_id, {"outlets": [], "article_count": 0, "example": None}
+        )
+        if outlet and outlet not in record["outlets"]:
+            record["outlets"].append(outlet)
+        record["article_count"] += int(articles or 0)
+
+    examples = (
+        db.query(EntityMention.entity_id, EntityMention.context_snippet)
+        .filter(
+            EntityMention.entity_id.in_(entity_ids),
+            EntityMention.context_snippet.isnot(None),
+        )
+        .all()
+    )
+    for entity_id, snippet in examples:
+        record = evidence.setdefault(
+            entity_id, {"outlets": [], "article_count": 0, "example": None}
+        )
+        if record["example"] is None and snippet:
+            record["example"] = _tidy_snippet(snippet)
+    return evidence
+
+
+def _tidy_snippet(snippet: str) -> str:
+    """One readable sentence out of a stored context window.
+
+    Snippets are cut from article text and carry whatever the scraper
+    left at the edge -- a comment count, a timestamp, a line break
+    mid-sentence. This is the single line a reviewer reads to decide
+    whether a name is real, so it should not open with "27".
+    """
+    lines = (snippet or "").splitlines()
+    # A number alone on a line is a comment count or a timestamp the
+    # scraper left at the edge. A number inside a line is part of the
+    # sentence: stripping leading digits wholesale turned "2026 година
+    # беше тешка" into "година беше тешка".
+    while lines and not any(character.isalpha() for character in lines[0]):
+        lines.pop(0)
+    return " ".join(" ".join(lines).split())[:400]
+
+
+@app.get("/api/v1/admin/entities/review/summary", response_model=ReviewQueue)
+def entity_review_summary(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """How big the queue is and what shape it is in, without the rows."""
+    counts = _review_tier_counts(db)
+    return ReviewQueue(
+        candidates=[],
+        tier="summary",
+        note=_queue_note(counts),
+        **counts,
+    )
+
+
+def _review_tier_counts(db: Session) -> dict[str, int]:
+    rows = (
+        db.query(
+            Entity.id,
+            func.count(func.distinct(Article.source_id)).label("sources"),
+            func.count(func.distinct(EntityMention.article_id)).label("articles"),
+        )
+        .outerjoin(EntityMention, EntityMention.entity_id == Entity.id)
+        .outerjoin(Article, Article.id == EntityMention.article_id)
+        .filter(Entity.status == EntityStatus.NEEDS_REVIEW)
+        .group_by(Entity.id)
+        .all()
+    )
+    counts = {"total_queued": len(rows), "corroborated": 0, "repeated": 0, "thin": 0}
+    for _, sources, articles in rows:
+        counts[review_tier(int(sources or 0), int(articles or 0))] += 1
+    return counts
+
+
+def _queue_note(counts: dict[str, int]) -> str:
+    if not counts["total_queued"]:
+        return "Nothing is waiting for review."
+    return (
+        f"{counts['total_queued']} name(s) waiting. "
+        f"{counts['corroborated']} carried by more than one outlet, "
+        f"{counts['repeated']} seen more than once in a single outlet, "
+        f"{counts['thin']} seen once. Start with the first group: a name "
+        "seen once in one outlet is rarely decidable and rarely matters."
+    )
+
+
+@app.post("/api/v1/admin/entities/review/bulk", response_model=EntityBulkReviewResult)
+def bulk_review_entities(
+    request: EntityBulkReview,
+    db: Session = Depends(get_db),
+    reviewer: User = Depends(require_staff),
+):
+    """One decision, many names.
+
+    Approving thirty names was thirty requests, which is a large part
+    of why the queue stood at 562. Every row still gets its own
+    reviewed_at and its own audit note; only the round trip is shared.
+    """
+    try:
+        status = EntityStatus(request.status)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Unknown status {request.status!r}")
+    if status not in (EntityStatus.APPROVED, EntityStatus.HIDDEN):
+        raise HTTPException(
+            status_code=400,
+            detail="Bulk review may only approve or hide. Renaming and "
+                   "retyping are per-entity decisions.",
+        )
+    wanted = list(dict.fromkeys(request.entity_ids))[:500]
+    if not wanted:
+        return EntityBulkReviewResult(updated=0, skipped=[], status=status.value)
+
+    found = {
+        entity.id: entity
+        for entity in db.query(Entity).filter(Entity.id.in_(wanted)).all()
+    }
+    updated = 0
+    skipped = []
+    for entity_id in wanted:
+        entity = found.get(entity_id)
+        if entity is None:
+            skipped.append(entity_id)
+            continue
+        entity.status = status
+        entity.reviewed_at = utc_now()
+        metadata = dict(entity.metadata_json or {})
+        metadata["reviewed_by"] = reviewer.email
+        metadata["reviewed_in_bulk"] = True
+        entity.metadata_json = metadata
+        updated += 1
+    db.commit()
+    logger.info(
+        "entities_bulk_reviewed",
+        status=status.value, updated=updated, skipped=len(skipped),
+        reviewer=reviewer.email,
+    )
+    return EntityBulkReviewResult(updated=updated, skipped=skipped, status=status.value)
+
+
+@app.get("/api/v1/admin/entities/review", response_model=ReviewQueue)
 def list_entities_for_review(
     status: Optional[str] = Query(default=None),
+    tier: str = Query(default="corroborated"),
     limit: int = Query(default=100, le=300),
     db: Session = Depends(get_db),
     _: User = Depends(require_staff),
 ):
-    """List suspicious or explicitly queued entities for human review."""
+    """Names waiting on a decision, with the evidence to make it.
+
+    Served by evidence tier, not as one list. See REVIEW_TIERS: the
+    queue is mostly names seen once in one outlet, and serving those
+    beside the ones several outlets carry is how a queue of five
+    hundred stays a queue of five hundred.
+
+    `tier=all` returns the old behaviour for anyone who wants it.
+    """
+    if tier not in REVIEW_TIERS and tier != "all":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown tier {tier!r}. One of: {', '.join(REVIEW_TIERS)}, all.",
+        )
     query = db.query(Entity)
     if status:
         query = query.filter(Entity.status == EntityStatus(status))
@@ -1177,18 +1378,40 @@ def list_entities_for_review(
 
     candidates = (
         query.order_by(desc(Entity.total_mentions), Entity.name.asc())
-        .limit(limit * 4)
+        .limit(max(limit * 8, 400))
         .all()
     )
-    reviewed = []
+    shortlist = []
     for entity in candidates:
         likely = is_likely_entity_name(entity.name, entity.entity_type.value)
         if status or entity.status == EntityStatus.NEEDS_REVIEW or not likely:
-            reviewed.append(entity)
-        if len(reviewed) >= limit:
+            shortlist.append(entity)
+
+    evidence = _review_evidence(db, [entity.id for entity in shortlist])
+    rows: list[ReviewCandidate] = []
+    for entity in shortlist:
+        record = evidence.get(entity.id) or {}
+        outlets = record.get("outlets") or []
+        article_count = int(record.get("article_count") or 0)
+        entity_tier = review_tier(len(outlets), article_count)
+        if tier != "all" and entity_tier != tier:
+            continue
+        base = _entity_to_response(entity)
+        rows.append(ReviewCandidate(
+            **base.model_dump(),
+            article_count=article_count,
+            source_count=len(outlets),
+            outlets=outlets[:6],
+            example=record.get("example"),
+            evidence_tier=entity_tier,
+        ))
+        if len(rows) >= limit:
             break
 
-    return [_entity_to_response(entity) for entity in reviewed]
+    counts = _review_tier_counts(db)
+    return ReviewQueue(
+        candidates=rows, tier=tier, note=_queue_note(counts), **counts,
+    )
 
 
 @app.patch("/api/v1/admin/entities/{entity_id}", response_model=EntityResponse)

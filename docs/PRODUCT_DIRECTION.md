@@ -367,7 +367,9 @@ Two decisions that follow from what the source is:
   source and a citation attached. Approving them is the fastest work
   in that queue, and until somebody does it they stay out of
   client-facing answers. That is the third feature in a row gated on
-  the review queue, which is now the product's main operator bottleneck.
+  the review queue, which made it the product's main operator
+  bottleneck — addressed on 28 November by making the queue decidable
+  rather than by lowering the gate. See below.
 
 Institutions are linked only when an approved organisation's name is
 contained in the office's own name. A fuzzy match would attach a
@@ -384,6 +386,33 @@ two it used, and links every episode so a claim can be checked in one
 click rather than trusted. (b), the per-cluster record, is served from
 the clusters themselves rather than stored — there is no AI summary to
 cache yet.
+
+### The review queue, 28 November 2026
+
+Three features now wait on it, so what it costs per decision is what
+they cost to turn on. Measured on a real 1,578-article corpus: **562
+names waiting, 529 of them seen in exactly one outlet and 504 in
+exactly one article.** Against that, the screen showed a name and a
+mention count — "Ристо Шишков, 20 mentions" — and offered one PATCH
+per decision. Nobody was going to start.
+
+Two changes, neither of which lowers the gate:
+
+- **The queue says what shape it is in and serves by evidence.**
+  Corroborated (more than one outlet), repeated (more than once in one
+  outlet), thin (seen once). On the test corpus that is 33 / 25 / 504,
+  and the 33 are where a reviewer should spend the first ten minutes.
+  The second tier is where a portal's page furniture collects: six
+  names from one outlet's sports widget accounted for 237 mentions.
+- **Each row carries the three facts that settle it** — the outlets,
+  the article count, and one sentence the name appears in — and
+  several can be approved or hidden in one call. Renaming and retyping
+  stay per-name; a bulk control that offered them would be a way to
+  mislabel fifty names at once.
+
+Verified end to end in the browser against the real corpus: the whole
+corroborated tier cleared in one click, the counts updated live, and
+the queue dropped from 552 to 529.
 
 **Law.** The legal library and the lawyer gate stay exactly as they are.
 "Do they have the right to accuse him" is legal advice; the product shows

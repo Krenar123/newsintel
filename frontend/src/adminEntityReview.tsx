@@ -38,15 +38,22 @@ export function AdminEntityReview({
   const [entityLexiconStatus, setEntityLexiconStatus] = useState("");
   const [mergeTargets, setMergeTargets] = useState<Record<number, string>>({});
 
+  /* The queue is served by evidence tier. Measured on a real corpus:
+     562 names waiting, 529 of them seen in exactly one outlet and 504
+     in exactly one article. Serving those beside the thirty several
+     outlets carry is how a queue of five hundred stays one. */
+  const [tier, setTier] = useState<"corroborated" | "repeated" | "thin">("corroborated");
+  const [selected, setSelected] = useState<number[]>([]);
   const entityReviewQueue = useQuery({
-    queryKey: ["entity-review"],
-    queryFn: () => api.entityReviewQueue(),
+    queryKey: ["entity-review", tier],
+    queryFn: () => api.entityReviewQueue(tier),
   });
   const entityLexiconCoverage = useQuery<EntityLexiconCoverage>({
     queryKey: ["entity-lexicon-coverage"],
     queryFn: () => api.entityLexiconCoverage(),
   });
-  const entityReviewData = entityReviewQueue.data ?? [];
+  const queue = entityReviewQueue.data;
+  const entityReviewData = queue?.candidates ?? [];
   const entityLexiconData = entityLexiconCoverage.data;
 
   async function review(entityId: number, status: string, entityType?: string) {
@@ -64,6 +71,34 @@ export function AdminEntityReview({
     const result = await mergeEntity(queryClient, entityId, targetEntityId);
     if (result === "Merged") setMergeTargets({ ...mergeTargets, [entityId]: "" });
     setEntityReviewStatus(result);
+  }
+
+  function toggle(entityId: number) {
+    setSelected((current) =>
+      current.includes(entityId)
+        ? current.filter((id) => id !== entityId)
+        : [...current, entityId],
+    );
+  }
+
+  async function decideSelected(status: string) {
+    if (!selected.length) {
+      setEntityReviewStatus("Select some names first.");
+      return;
+    }
+    setEntityReviewStatus(`Applying ${status} to ${selected.length} name(s)...`);
+    try {
+      const result = await api.bulkReviewEntities(selected, status);
+      setSelected([]);
+      queryClient.invalidateQueries({ queryKey: ["entity-review"] });
+      queryClient.invalidateQueries({ queryKey: ["entities"] });
+      setEntityReviewStatus(
+        `${result.updated} name(s) ${status}.`
+        + (result.skipped.length ? ` ${result.skipped.length} were already gone.` : ""),
+      );
+    } catch (error) {
+      setEntityReviewStatus(error instanceof Error ? error.message : "Bulk review failed");
+    }
   }
 
   async function bulkHide() {
@@ -88,7 +123,7 @@ export function AdminEntityReview({
                 title="Entity Review"
                 action={
                   <div className="tag-row">
-                    <Pill tone={entityReviewData.length ? "gold" : "green"}>{entityReviewData.length} queued</Pill>
+                    <Pill tone={queue?.total_queued ? "gold" : "green"}>{queue?.total_queued ?? 0} queued</Pill>
                     <button className="text-button" type="button" onClick={bulkHide}>
                       Auto-hide Noise
                     </button>
@@ -127,6 +162,49 @@ export function AdminEntityReview({
                     ) : null}
                   </div>
                 ) : null}
+                {queue ? (
+                  <div className="review-shape">
+                    <p className="review-note">{queue.note}</p>
+                    <div className="review-tiers" role="group" aria-label="Evidence">
+                      {([
+                        ["corroborated", "More than one outlet", queue.corroborated],
+                        ["repeated", "Seen more than once", queue.repeated],
+                        ["thin", "Seen once", queue.thin],
+                      ] as const).map(([id, label, count]) => (
+                        <button
+                          className={tier === id ? "is-active" : ""}
+                          key={id}
+                          type="button"
+                          aria-pressed={tier === id}
+                          onClick={() => { setTier(id); setSelected([]); }}
+                        >
+                          {label} <span>{count}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="review-bulk">
+                      <span>{selected.length} selected</span>
+                      <button className="text-button" type="button" onClick={() => decideSelected("approved")}>
+                        Approve selected
+                      </button>
+                      <button className="text-button" type="button" onClick={() => decideSelected("hidden")}>
+                        Hide selected
+                      </button>
+                      <button
+                        className="text-button"
+                        type="button"
+                        onClick={() => setSelected(
+                          selected.length === entityReviewData.length
+                            ? []
+                            : entityReviewData.map((entity) => entity.id),
+                        )}
+                      >
+                        {selected.length === entityReviewData.length && entityReviewData.length
+                          ? "Clear" : "Select all on this page"}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 <div className="source-list">
                   {entityReviewData.length ? (
                     entityReviewData.map((entity) => (
@@ -142,8 +220,28 @@ export function AdminEntityReview({
                               <Pill>{entity.trust_tier?.replaceAll("_", " ") || "legacy"}</Pill>
                               {entity.confidence != null ? <Pill>{Math.round(entity.confidence * 100)}% candidate score</Pill> : null}
                             </div>
-                            <strong>{entity.name}</strong>
+                            <label className="review-pick">
+                              <input
+                                type="checkbox"
+                                checked={selected.includes(entity.id)}
+                                onChange={() => toggle(entity.id)}
+                                aria-label={`Select ${entity.name}`}
+                              />
+                              <strong>{entity.name}</strong>
+                            </label>
                             <p>{entity.canonical_name}</p>
+                            {/* The three facts that settle it. A name and a
+                                mention count does not tell anybody whether
+                                this is a politician or a scraper artefact. */}
+                            <p className="review-evidence">
+                              {entity.source_count} outlet{entity.source_count === 1 ? "" : "s"}
+                              {entity.outlets.length ? ` (${entity.outlets.slice(0, 4).join(", ")})` : ""}
+                              {" · "}
+                              {entity.article_count} article{entity.article_count === 1 ? "" : "s"}
+                            </p>
+                            {entity.example ? (
+                              <p className="review-example">&ldquo;{entity.example}&rdquo;</p>
+                            ) : null}
                             {entity.provenance?.length ? <p className="muted">Found by {entity.provenance.join(", ")}.</p> : null}
                             {entity.decision_reasons?.length ? (
                               <p className="muted">{entity.decision_reasons.map((reason) => reason.replaceAll("_", " ")).join(" · ")}</p>

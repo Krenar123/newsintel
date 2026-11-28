@@ -74,6 +74,27 @@ export type Entity = {
   last_seen_at: string;
 };
 
+/** A queued name, with what a reviewer needs to decide about it.
+ *  The queue used to show a name and a mention count, which does not
+ *  tell anybody whether it is a politician or a scraper artefact. */
+export type ReviewCandidate = Entity & {
+  article_count: number;
+  source_count: number;
+  outlets: string[];
+  example?: string | null;
+  evidence_tier: "corroborated" | "repeated" | "thin";
+};
+
+export type ReviewQueue = {
+  candidates: ReviewCandidate[];
+  total_queued: number;
+  corroborated: number;
+  repeated: number;
+  thin: number;
+  tier: string;
+  note: string;
+};
+
 export type EntityReviewInput = {
   status?: string;
   entity_type?: string;
@@ -2145,8 +2166,15 @@ export const api = {
     request<{ status: string; id: number }>(`/api/v1/saved-searches/${searchId}`, { method: "DELETE" }),
   entities: (params: URLSearchParams) =>
     request<Entity[]>(`/api/v1/entities?${params.toString()}`),
-  entityReviewQueue: (status = "") =>
-    request<Entity[]>(`/api/v1/admin/entities/review?limit=80${status ? `&status=${encodeURIComponent(status)}` : ""}`),
+  entityReviewQueue: (tier = "corroborated", status = "") =>
+    request<ReviewQueue>(
+      `/api/v1/admin/entities/review?limit=80&tier=${encodeURIComponent(tier)}`
+      + (status ? `&status=${encodeURIComponent(status)}` : ""),
+    ),
+  bulkReviewEntities: (entityIds: number[], status: string) =>
+    post<{ updated: number; skipped: number[]; status: string }>(
+      "/api/v1/admin/entities/review/bulk", { entity_ids: entityIds, status },
+    ),
   entityQualityReport: () =>
     request<EntityQualityReport>("/api/v1/admin/entities/quality-report?limit=500"),
   attackReviewQueue: () =>
