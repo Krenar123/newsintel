@@ -14,6 +14,8 @@ from typing import Iterable
 
 import yaml
 
+from src.search.normalization import ALBANIAN_LETTERS
+
 
 ENTITY_TYPES = {"person", "organization", "location"}
 
@@ -91,11 +93,29 @@ _WORD_RE = re.compile(r"[^\W_]+", re.UNICODE)
 _FOLLOWING_WINDOW = 64
 
 def canonicalize(value: str) -> str:
-    """Return a stable identity key while preserving non-Latin scripts."""
+    """Return a stable identity key while preserving non-Latin scripts.
+
+    The Albanian letters fold the way `src.search.normalization` folds
+    them, and for the reason its own comment gives: ç is the sound
+    Macedonian writes ч and transliterates "ch", so Filipçe and
+    Filipche are one name. Without the fold they were two, and the
+    registry -- which spells its aliases Filipche -- matched nobody in
+    the Albanian press. On the attack eval two of the seven Albanian
+    attackers it could not name were Venko Filipçe, who the registry
+    has held all along under his Cyrillic name and a transliteration
+    nobody writes.
+
+    This is an identity key, so folding it moves entities: a stored row
+    canonicalised before this change keeps its old key and a new row
+    appears beside it. That costs a reprocess on a database that has
+    Albanian-named entities in it, and nothing on one that does not.
+    """
     value = unicodedata.normalize("NFKC", str(value or ""))
     value = value.replace("’", "'").replace("`", "'")
     value = re.sub(r"[‐‑‒–—−]", "-", value)
     value = " ".join(value.casefold().split())
+    for letter, replacement in ALBANIAN_LETTERS.items():
+        value = value.replace(letter, replacement)
     value = re.sub(r"\b(mr|mrs|ms|dr|prof|sr|jr)\b\.?\s*", "", value)
     return value.strip()
 

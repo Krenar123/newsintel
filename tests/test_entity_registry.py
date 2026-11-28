@@ -244,3 +244,68 @@ def test_a_hyphenated_name_counts_as_the_words_it_contains():
     assert name_tokens("Ваљбона Адили-Емини") == ("ваљбона", "адили", "емини")
     assert name_tokens("Адили-Емини") == ("адили", "емини")
     assert name_tokens("Adili Emini") == ("adili", "emini")
+
+
+class TestTheAlbanianLetters:
+    """ç and ë are spellings of names the registry already holds.
+
+    The search layer folds them and says why: ç is the sound Macedonian
+    writes ч and transliterates "ch", so Filipçe and Filipche are one
+    name. The registry had its own canonicaliser, which did not, and so
+    matched nobody the Albanian press spells with a cedilla. Two of the
+    seven Albanian attackers the attack eval could not put a name to
+    were Venko Filipçe, whose record the registry has held all along.
+    """
+
+    @staticmethod
+    def _registry():
+        from pathlib import Path
+        from src.processing.entity_registry import EntityRegistry
+        return EntityRegistry.load(
+            Path(__file__).resolve().parent.parent
+            / "config" / "entities" / "north_macedonia.yaml"
+        )
+
+    def test_a_cedilla_spelling_finds_the_cyrillic_record(self):
+        matches = self._registry().match(
+            "Filipçe akuzon Mickoskin për dështime ekonomike", language="sq",
+        )
+        assert [match.entity.name for match in matches] == ["Венко Филипче"]
+
+    def test_the_transliteration_still_matches(self):
+        matches = self._registry().match(
+            "Venko Filipche on the budget", language="en",
+        )
+        assert [match.entity.name for match in matches] == ["Венко Филипче"]
+
+    def test_the_cyrillic_name_still_matches(self):
+        matches = self._registry().match(
+            "Филипче до Мицкоски за Алта банка", language="mk",
+        )
+        assert "Венко Филипче" in [match.entity.name for match in matches]
+
+    def test_the_two_spellings_share_one_identity(self):
+        from src.processing.entity_registry import canonicalize
+        assert canonicalize("Filipçe") == canonicalize("Filipche")
+        assert canonicalize("Zëndeli") == canonicalize("Zendeli")
+
+    def test_folding_does_not_merge_names_that_differ(self):
+        from src.processing.entity_registry import canonicalize
+        assert canonicalize("Filipçe") != canonicalize("Filipce")
+
+    def test_the_noise_table_is_stored_in_the_form_it_is_read_in(self):
+        """A lookup table written in one normalisation and read in another.
+
+        `is_explicit_noise` canonicalises what it is asked about, so the
+        table has to hold canonical forms. It held the Albanian
+        spellings, and stopped matching any of them the moment
+        canonicalising learned to fold ç and ë.
+        """
+        from src.processing.entities import EntityExtractor
+        from src.processing.entity_registry import canonicalize
+        unfolded = [
+            value for value in EntityExtractor.EXPLICIT_NOISE_NAMES
+            if canonicalize(value) != value
+        ]
+        assert not unfolded, unfolded
+        assert EntityExtractor.is_explicit_noise("Një")

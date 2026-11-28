@@ -936,10 +936,16 @@ word at all** -- "Владата не презема доволно мерки",
 partner i dobët". Outside the attack-word vocabulary recall is zero, and
 weighting says that stratum holds about half the attacks in the corpus.
 Those are the argument for structured extraction, not for a longer list.
-**Albanian attribution is zero**: ten attacks, no attacker named, because
-the accusers are a civil-society network, a columnist and a mayor's
-brother -- people the registry does not hold. The bottleneck there is the
-registry, not the sentence logic.
+**Albanian attribution is zero**: ten attacks, no attacker named. Part
+of the reason recorded here was wrong -- two of the seven unreachable
+Albanian accusers were Venko Filipçe, whose record the registry held
+all along under his Cyrillic name, and whose Albanian spelling never
+matched because the registry's canonicaliser did not fold ç and ë the
+way the search layer does. Folding them took Albanian reachability from
+2 of 9 to 4 of 9. The rest are genuine registry gaps -- a civil-society
+network, a councillor, a mayor's brother, and **Панче Тошковски, the
+sitting interior minister, who is not in the curated registry at
+all**.
 
 ### Chat answers — DONE 28 November 2026
 
@@ -978,6 +984,36 @@ window, because the articles are Macedonian and Albanian, and the
 product ships an English interface. That needs the question translated
 before it is searched, or the articles indexed in English. The chat now
 at least names the word it has never seen.
+
+### What the three evals were measured on — 28 November 2026
+
+All three were scored against a corpus of which **100 of 1,578 articles
+had ever been through the processing pipeline**. An article is stored
+with `is_processed = False` and has no entity mentions until the
+pipeline reaches it, so until then it is invisible to attack detection,
+to the chat's entity signal, to the dashboard's connected entities and
+to every alert that joins on a mention. Nothing in the product said so:
+every operator signal it has is about ingestion -- did the scheduler
+run, did the sources answer, how much of what came back was new.
+
+`/api/v1/admin/live-ops` now carries a `processing` block (stored,
+processed, pending, the share the intelligence is actually built on,
+and how long the oldest waiting article has waited), the screen stops
+reading "healthy" while anything is pending, and reads
+"action_required" below half. Running
+`scripts/reprocess_entities.py --apply` over this corpus took the
+approved person count from 5 to 37 and the entity mention count from
+1,136 to about 14,000.
+
+The entity and attack evals are unaffected: both run their extractor
+over article text directly rather than reading stored mentions. The
+chat eval is not. Scored against a processed copy of the same corpus it
+reads **37% / 51%** rather than the 35% / 47% in its README -- entity
+mentions feed the retriever's entity bonus, so articles naming a
+watched figure rank above articles that merely share its words. The
+README's numbers are the honest ones for what a client met that day;
+the processed figures are what the same code does once the pipeline has
+caught up, and the gap between them is the cost of the backlog.
 
 ## G. Small things that are already there
 

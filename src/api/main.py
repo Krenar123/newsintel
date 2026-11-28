@@ -3375,6 +3375,62 @@ def _is_caught_up_source(source) -> bool:
     return bool(getattr(source, "stopped_early", False)) or source.status == "caught_up"
 
 
+def _processing_backlog(db: Session, country_code: str) -> dict:
+    """Stored articles that have never been through the pipeline.
+
+    Every operator signal this product has is about ingestion: did the
+    scheduler run, did the sources answer, how many of what came back
+    was new. None of them is about what happens next. An article is
+    fetched and stored with `is_processed = False`, and until the
+    pipeline reaches it, it has no entity mentions -- so it is invisible
+    to attack detection, to the chat's entity signal, to the dashboard's
+    connected entities, and to every alert that joins on a mention.
+
+    On the corpus this product was measured against, 1,478 of 1,578
+    stored articles had never been processed. Nothing said so. The
+    dashboards counted articles, the ingestion screen was green, and
+    the intelligence on top of them was reading six per cent of the
+    corpus.
+    """
+    date_column = func.coalesce(
+        Article.published_at, Article.fetched_at, Article.ingested_at
+    )
+    base = (
+        db.query(Article)
+        .join(Source, Source.id == Article.source_id)
+        .filter(Source.country_code == country_code)
+        .filter(active_article_filter())
+    )
+    stored = base.count()
+    pending_query = base.filter(Article.is_processed == False)  # noqa: E712
+    pending = pending_query.count()
+    oldest = (
+        pending_query.with_entities(func.min(date_column)).scalar()
+        if pending else None
+    )
+    failed = base.filter(
+        Article.is_processed == True,  # noqa: E712
+        Article.processing_error != None,  # noqa: E711
+    ).count()
+    oldest_age_hours = None
+    if oldest is not None:
+        moment = oldest if isinstance(oldest, datetime.datetime) else None
+        if moment is not None:
+            oldest_age_hours = round(
+                max(0.0, (utc_now() - moment).total_seconds() / 3600), 1
+            )
+    return {
+        "stored": stored,
+        "processed": stored - pending,
+        "pending": pending,
+        # The share a client's intelligence is actually built on.
+        "processed_share": round((stored - pending) / stored, 3) if stored else 0.0,
+        "oldest_pending_at": oldest.isoformat() if oldest is not None else None,
+        "oldest_pending_age_hours": oldest_age_hours,
+        "processing_errors": failed,
+    }
+
+
 @app.get("/api/v1/admin/live-ops")
 def get_live_operations_status(
     country_code: str = "mk",
@@ -3407,7 +3463,16 @@ def get_live_operations_status(
     raw_total = sum(source.get("raw_count", 0) for source in sources)
     duplicate_rate = round(duplicate_total / raw_total, 3) if raw_total else 0
 
+    backlog = _processing_backlog(db, country_code)
+
     recommendations = []
+    if backlog["pending"]:
+        recommendations.append(
+            f"{backlog['pending']} stored article(s) have never been processed; "
+            "entity mentions, attack detection and the chat see only the "
+            f"{backlog['processed_share']:.0%} that have. "
+            "Run scripts/reprocess_entities.py --apply."
+        )
     if scheduler.get("stale_warning"):
         recommendations.append("Start the scheduler or run one ingestion cycle before relying on latest coverage.")
     if not scheduler.get("process", {}).get("running"):
@@ -3422,6 +3487,13 @@ def get_live_operations_status(
     overall = "healthy"
     if scheduler.get("stale_warning") or attention_sources:
         overall = "watch"
+    # A corpus the pipeline has not caught up with is not a healthy
+    # screen, however well ingestion is going: what the client reads is
+    # built from the processed share and nothing else.
+    if backlog["pending"]:
+        overall = "watch"
+    if backlog["processed_share"] < 0.5 and backlog["stored"]:
+        overall = "action_required"
     if not run or run.get("status") == "failed" or (scheduler.get("stale_warning") and not scheduler.get("process", {}).get("running")):
         overall = "action_required"
 
@@ -3451,6 +3523,7 @@ def get_live_operations_status(
             "healthy_sources": source_summary.get("healthy_count", 0),
             "rss_only_sources": source_summary.get("rss_only_count", 0),
         },
+        "processing": backlog,
         "attention_sources": attention_sources[:8],
         "caught_up_sources": caught_up_sources[:8],
         "recommendations": recommendations,

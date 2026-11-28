@@ -363,6 +363,75 @@ def _attacker_before_marker(
     return min(ranked)[2] if ranked else None
 
 
+#: The noun forms of an accusation, by the stem they are built on.
+#:
+#: "Filipçe ka refuzuar akuzat se partinë e drejton nën ndikimin e
+#: Zaev" is Filipçe rejecting an accusation, and the analyzer read it
+#: as Filipçe making one against Zaev -- the nearest name before the
+#: word, which is how a verb is attributed and not how a noun is. A
+#: noun of accusation gets the treatment an insult already gets: it may
+#: say an attack happened, it may not say who made it. Whose accusation
+#: it is lives in a genitive or a subordinate clause, and the position
+#: of the nearest name says nothing about it.
+#:
+#: Written as endings on the stems the marker list already holds,
+#: because both languages build these productively, and matched
+#: exactly: "нападна" is a verb that begins like the noun "нападот",
+#: and "sulmoi" like "sulmi".
+NOMINAL_TAILS = {
+    # обвинување, обвинувања, обвинувањата -- the verbal noun
+    "обвин": ("увањe", "ување", "увањето", "увања", "увањата"),
+    # критика, критиките
+    "критик": ("а", "ата", "и", "ите"),
+    # akuza, akuzat, akuzave
+    "akuz": ("a", "at", "ave", "es", "ës", "en", "ën"),
+    "kritik": ("a", "at", "ave", "es", "ës"),
+    "sulm": ("", "i", "it", "in", "et", "eve"),
+    "accus": ("ation", "ations"),
+    "criticis": ("m", "ms"),
+    "criticiz": ("m", "ms"),
+}
+
+
+#: Verbs of answering an accusation rather than making one.
+#:
+#: The nominal rule above, applied on its own, cost three correct
+#: attributions to remove one wrong one -- measured, not guessed. A
+#: Macedonian genitive does name the author ("критиката на СДСМ кон
+#: владата" is SDSM's criticism), so a noun of accusation is not
+#: unattributable by itself. What makes it unattributable is somebody
+#: answering it: the name beside the word is then the person it was
+#: made against.
+ANSWERING_STEMS = (
+    "отфрли", "отфрла", "негира", "демантира", "демант", "одби", "одбива",
+    "refuzo", "refuzua", "mohon", "mohoi", "mohua", "demanto", "hodhi poshte",
+    "hodhi poshtë", "kundërshton", "kundershton",
+    "reject", "denie", "denied", "denies", "dismiss",
+)
+
+
+def _is_nominal(word: str) -> bool:
+    """Whether this marker names an accusation rather than making one."""
+    for stem, tails in NOMINAL_TAILS.items():
+        if word.startswith(stem) and word[len(stem):] in tails:
+            return True
+    return False
+
+
+def _is_being_answered(lowered: str, position: int) -> bool:
+    """Whether somebody is rejecting this accusation rather than making it.
+
+    Looks only at what stands before the word in its own sentence: a
+    rejection reported after it ("X accused Y, who denied it") leaves
+    the accusation attributable to X.
+    """
+    sentence_start = max(
+        lowered.rfind(mark, 0, position) for mark in (".", "!", "?", "\n")
+    )
+    before = lowered[max(0, sentence_start + 1): position]
+    return any(stem in before for stem in ANSWERING_STEMS)
+
+
 def attack_markers(text: str) -> list[tuple[int, str, str]]:
     """Every attack word in `text`, as (position, whole word, verb|epithet).
 
@@ -377,6 +446,15 @@ def attack_markers(text: str) -> list[tuple[int, str, str]]:
             word = lowered[match.start(): tail.end() if tail else match.end()]
             if word.startswith(NOT_A_MARKER):
                 continue
+            if (
+                kind == "verb"
+                and _is_nominal(word)
+                and _is_being_answered(lowered, match.start())
+            ):
+                # An accusation somebody is answering is not an
+                # accusation they are making. It still says an attack
+                # happened; it does not say who made it.
+                kind = "epithet"
             hits.append((match.start(), word, kind))
     hits.sort()
     return hits

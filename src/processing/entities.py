@@ -260,14 +260,24 @@ class EntityExtractor:
     # Exact, observed legacy false positives. These are intentionally narrower
     # than the general quality rules because the migration may hide them without
     # human review; all other model discoveries are only queued for review.
+    #: Written as they are spelled, canonicalised on the way in.
+    #:
+    #: `is_explicit_noise` canonicalises what it is asked about, and
+    #: canonicalising now folds the Albanian letters -- "Një" arrives as
+    #: "nje". A list holding the unfolded spellings stopped matching the
+    #: moment the fold landed, which is the sort of thing a lookup table
+    #: written in one normalisation and read in another always does.
     EXPLICIT_NOISE_NAMES = {
-        "një", "sipas", "çfarë", "burimi", "portali", "ndërkohë",
-        "etiketat", "këto", "shënim", "dërgoni", "gjithashtu", "ndërsa",
-        "nëse", "edhe", "ligjin", "vendimi", "shtetit", "është", "kështu",
-        "kryetari", "агенцијата", "центарот", "водата", "следете", "законот",
-        "иако", "flaka dossier epstein", "flaka media",
-        "flaka flaka", "redaksia flaka flaka ai", "media sociale",
-        "ai media sociale",
+        canonicalize(value)
+        for value in (
+            "një", "sipas", "çfarë", "burimi", "portali", "ndërkohë",
+            "etiketat", "këto", "shënim", "dërgoni", "gjithashtu", "ndërsa",
+            "nëse", "edhe", "ligjin", "vendimi", "shtetit", "është", "kështu",
+            "kryetari", "агенцијата", "центарот", "водата", "следете",
+            "законот", "иако", "flaka dossier epstein", "flaka media",
+            "flaka flaka", "redaksia flaka flaka ai", "media sociale",
+            "ai media sociale",
+        )
     }
 
     SUSPICIOUS_PHRASE_PATTERNS = [

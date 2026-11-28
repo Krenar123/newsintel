@@ -114,13 +114,24 @@ half the attacks in the corpus. No list of words reaches these. They are
 the argument for the structured-extraction arm in
 `src/processing/llm_entities.py`, which is built and has never been run.
 
-**Albanian attribution is zero.** Ten attacks in Albanian, not one
-attacker named. The script fix removed the mechanical reason; what
-remains is that the attackers are a civil-society network, a columnist,
-a brother of a mayor and a party leader written by surname alone --
-people the registry does not hold. The registry is the bottleneck here,
-not the sentence logic, and the oracle arm shows it: handed the right
-name as a candidate, attribution goes from 6 of 9 to 10 of 13.
+**Albanian attribution is zero, and part of the reason was wrong.**
+Ten attacks in Albanian, not one attacker named. This set recorded the
+cause as "the registry does not hold these people". Checking it against
+the registry on 28 November, two of the seven unreachable Albanian
+attackers were **Venko Filipçe**, whose record the registry has held
+all along -- under his Cyrillic name and a transliteration nobody
+writes. The registry had its own canonicaliser and it did not fold the
+Albanian letters, so `Filipçe` never matched `Filipche`. Folding them
+(`src/processing/entity_registry.py`) took Albanian attacker
+reachability from 2 of 9 to 4 of 9.
+
+What remains is genuine: a civil-society network (Мрежа за заштита од
+диск­риминација, and the same network in Albanian), a councillor, a
+mayor's brother, "opozita" as a bare common noun -- and **Панче
+Тошковски, the sitting interior minister, who is not in the curated
+registry at all**. The oracle arm still shows the registry is the
+larger half of the problem: handed the right name as a candidate,
+attribution goes from 6 of 9 to 10 of 13.
 
 **Target errors are counted here but are not this module's fault.** Of
 the false positives that remain, several come from the registry matching
@@ -129,6 +140,50 @@ a foreign institution of the same kind -- Serbia's `Второто основн�
 and the Italian parliament as the Macedonian Government. Those belong to
 `entity_registry.py`; they are left in the numbers because a client
 would see them.
+
+## What changed after the set was first scored
+
+28 November, same day: two more fixes, measured on this set.
+
+- **The registry's Albanian fold**, above. The set's
+  `candidate_attackers` are an input the registry produces rather than
+  a judgement somebody made, so freezing them at export time made the
+  batches blind to the fix. `export_attack_annotation_batch.py
+  --refresh-candidates <batch>` recomputes them and leaves every
+  annotation and the stored text alone; on these two batches it changed
+  3 records of 130, all Albanian, all gaining Filipçe. It is
+  deterministic and idempotent on purpose: the first version
+  iterated a set of surface forms, so a refresh that changed three
+  records rewrote thirty-nine lines and the three were invisible
+  among them.
+- **An accusation somebody is answering is not one they are making.**
+  With Filipçe finally a candidate, *"Filipçe ka refuzuar akuzat se
+  partinë e drejton nën ndikimin e Zaev"* -- Filipçe rejecting an
+  accusation -- was read as Filipçe accusing Zaev, because `akuzat` is
+  a noun and the nearest name before a noun is not its author. A noun
+  of accusation with a rejection in front of it in the same sentence
+  now behaves like an insult: it says an attack happened, it does not
+  say who made it.
+
+  Treating *every* noun of accusation that way was tried first and cost
+  three correct attributions to remove one wrong one -- a Macedonian
+  genitive does name the author ("критиката на СДСМ кон владата"). The
+  rule is narrowed to the answered case because the measurement said
+  so, not because it sounded better.
+
+| | before these two | after |
+|---|---|---|
+| detection precision | 74% | 72% |
+| detection recall | 45% | 45% |
+| of the names it printed, right | 6 of 10 (60%) | **6 of 9 (67%)** |
+| Albanian attackers reachable at all | 2 of 9 | **4 of 9** |
+
+The 6-of-10 column is the state after the registry fold and before the
+answering rule: the fold made one more name available and the sentence
+logic used it wrongly. Both numbers are honest and neither is the
+morning's: as this set was first scored the figure was 6 of 9 with one
+wrong person, and the two changes together return it there with one
+fewer mechanical reason to miss an Albanian accuser.
 
 ## How the set is drawn
 

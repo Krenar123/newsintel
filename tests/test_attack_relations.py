@@ -307,3 +307,73 @@ class TestWhatProductionHandsTheAnalyzer:
         )
         assert detail["unattributed_attack"] is True
         assert detail["attacker"] is None
+
+
+class TestAnAccusationSomebodyIsAnswering:
+    """A noun of accusation, with a rejection in front of it.
+
+    "Filipçe ka refuzuar akuzat se partinë e drejton nën ndikimin e
+    Zaev" is Filipçe rejecting an accusation. The analyzer read it as
+    Filipçe making one against Zaev -- the nearest name before the
+    word, which is how a verb is attributed and not how a noun is. It
+    only became visible once the registry's Albanian fold made Filipçe
+    a candidate at all; before that the sentence named nobody because
+    nobody was on offer.
+    """
+
+    def test_a_rejected_accusation_names_nobody(self):
+        detail = analyse(
+            "Filipçe ka refuzuar akuzat se partinë e drejton nën ndikimin e Zaev.",
+            target="Зоран Заев",
+            aliases=("Zaev",),
+            candidates=("Venko Filipçe", "Filipçe"),
+        )
+        assert detail["attacker"] is None
+
+    def test_it_is_still_an_attack_on_the_person_it_was_made_against(self):
+        """The accusation happened; only its author is unavailable.
+
+        Same rule as an insult: somebody said this about them, and the
+        sentence does not say who.
+        """
+        detail = analyse(
+            "Filipçe ka refuzuar akuzat se partinë e drejton nën ndikimin e Zaev.",
+            target="Зоран Заев",
+            aliases=("Zaev",),
+            candidates=("Venko Filipçe", "Filipçe"),
+        )
+        assert detail["is_attack"] or detail["unattributed_attack"]
+
+    def test_an_accusation_being_made_still_names_its_author(self):
+        detail = analyse(
+            "Filipçe akuzon Mickoskin për dështime ekonomike dhe borxhe.",
+            target="Христијан Мицкоски",
+            aliases=("Mickoskin", "Mickoski"),
+            candidates=("Venko Filipçe", "Filipçe"),
+        )
+        assert detail["attacker"] in ("Venko Filipçe", "Filipçe")
+
+    def test_a_named_critic_is_not_silenced_by_the_noun_alone(self):
+        """Measured, not assumed.
+
+        Treating every noun of accusation as unattributable cost three
+        correct attributions on the eval set to remove one wrong one. A
+        Macedonian genitive does name the author.
+        """
+        from src.processing.attack_analysis import attack_markers
+        assert attack_markers("Критиката на СДСМ кон владата беше остра")[0][2] == "verb"
+
+    def test_a_rejection_reported_after_the_accusation_does_not_disarm_it(self):
+        """Who answered it later says nothing about who made it.
+
+        The window is the accusation's own sentence, and only what
+        stands before the word in it. An article that reports an
+        accusation and then reports the denial still names the accuser.
+        """
+        from src.processing.attack_analysis import attack_markers
+        markers = attack_markers(
+            "Опозицијата ги изнесе обвинувањата против министерот. "
+            "Министерот подоцна ги негираше."
+        )
+        assert markers[0][1] == "обвинувањата"
+        assert markers[0][2] == "verb"
