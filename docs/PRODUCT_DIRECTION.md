@@ -884,10 +884,9 @@ the review queue) → verification only if the account will *act as* a figure
 the history. A new client must never see an empty dashboard; the backfill
 is what makes day one credible, and it is a one-off ~$20 on Haiku Batch.
 
-## F. Measurement — ENTITY HALF DONE 26 November 2026
+## F. Measurement — ENTITY 26 November, ATTACKS 28 November 2026
 
-Attack relations and chat answers still have no graded set. The entity
-half now does: `evals/entity_extraction/gold.jsonl`, 90 real articles
+Chat answers still have no graded set. The entity half has one: `evals/entity_extraction/gold.jsonl`, 90 real articles
 from 26 sources in Macedonian and Albanian -- the fifteen partisan
 portals among them -- 703 hand-labelled entities, scored by
 `scripts/evaluate_entity_annotations.py --extractor`.
@@ -908,8 +907,41 @@ cents answers whether it beats the numbers above, and responses are
 cached so the answer stays reproducible. Until it is run, nothing
 should claim the switch is an improvement.
 
-Still missing: a graded question set with expected citations for chat,
-and a set of sentences with expected attack relations.
+### Attack relations — DONE 28 November 2026
+
+`evals/attack_relations/`, 130 (article, target) pairs hand-labelled
+from the 26 November corpus, scored by
+`scripts/evaluate_attack_relations.py`. The unit is a pair because one
+article is an attack on one politician and a report about another, and
+38 of the 130 carry an attack -- 10% to 23% of all pairs in the corpus.
+
+**What shipped that morning scored precision 38%, recall 29%, and put
+the right name on 6 of the 11 accusers it printed.** Seven defects came
+out of reading the failures, all of them mechanical, and after them the
+same set scores **precision 74%, recall 45%, 6 of 9 names right**. The
+two that matter beyond this product:
+
+- **`обвинителство` contains `обвини`.** The Public Prosecutor's Office
+  spells the attack verb inside its own name and the match was a
+  substring, so naming the institution was an accusation -- a third of
+  everything the extractor reported.
+- **Direction was never checked.** Target plus attack word in one
+  sentence was enough, so a party that held a press conference accusing
+  the government was told *it* had been attacked. That is not a near
+  miss; it is the opposite of what happened, shown to the person it
+  happened to.
+
+What no word list can reach: **ten of the 38 attacks contain no attack
+word at all** -- "Владата не презема доволно мерки", "VLEN-i është
+partner i dobët". Outside the attack-word vocabulary recall is zero, and
+weighting says that stratum holds about half the attacks in the corpus.
+Those are the argument for structured extraction, not for a longer list.
+**Albanian attribution is zero**: ten attacks, no attacker named, because
+the accusers are a civil-society network, a columnist and a mayor's
+brother -- people the registry does not hold. The bottleneck there is the
+registry, not the sentence logic.
+
+Still missing: a graded question set with expected citations for chat.
 
 ## G. Small things that are already there
 
