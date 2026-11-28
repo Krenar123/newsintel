@@ -263,12 +263,25 @@ def test_the_status_line_reports_an_attack_with_no_named_speaker():
     )
     fact = source[source.index("if (unnamed) {"):]
     fact = fact[:fact.index("if (dailyBrief")]
-    assert "speaker not established" in fact
+    # Since the interface was translated the sentence is not in the
+    # component; the component names a key and the dictionary holds
+    # the sentence. Both halves are checked: that the fact renders at
+    # all, and that what it renders still says this. English only --
+    # whether the Macedonian says the same thing is a question for a
+    # Macedonian speaker, and tests/test_translations.py only checks
+    # that there is one.
+    assert 't("status.speakerUnknown")' in fact
     # The operator-facing half: a name in the review queue is the one
     # thing standing between the client and an attributed report, and
     # saying so is what turns a gap into something somebody can clear.
-    assert "awaiting review" in fact
+    assert 't("status.awaitingReview"' in fact
     assert "names_awaiting_review" in source
+
+    english = (FRONTEND / "i18n.ts").read_text(encoding="utf-8")
+    english = english[english.index("const en: Dictionary"):]
+    english = english[:english.index("\n};")]
+    assert '"status.speakerUnknown": ", speaker not established"' in english
+    assert "awaiting review" in english
 
 
 def test_a_capped_count_is_not_printed_as_a_total():
@@ -291,7 +304,7 @@ def test_a_capped_count_is_not_printed_as_a_total():
     # And the status line has to use it rather than the raw number.
     line = source[source.index('key: "mentions"'):]
     line = line[:line.index('key: "attacks"')]
-    assert "countLabel(matched, capped)" in line
+    assert "countLabel(matched, capped" in line
 
 
 def test_the_risk_card_pill_does_not_read_zero_over_an_attack():

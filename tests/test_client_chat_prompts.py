@@ -20,6 +20,7 @@ added to the UI without a route that answers it fails here.
 """
 
 import datetime
+import re
 from pathlib import Path
 
 import pytest
@@ -44,30 +45,81 @@ from src.models.database import (
 
 PASSWORD = "Str0ng-Passw0rd!"
 
-def _offered_prompts() -> list[str]:
-    """The starter questions the client screen actually offers.
+WATCHLIST_LABEL = "personal attack signals"
+
+
+def _starter_keys() -> list[str]:
+    """The dictionary keys the client screen's buttons are built from.
 
     Read out of the component rather than restated here, because the
     failure this module is about was prompts the product offers and
-    cannot answer. Two of them are templates built from the client's
-    own watchlist, so the placeholder is filled with a label of the
-    shape a real one has.
+    cannot answer. Since 28 November the buttons are not literals:
+    they are `t("starter.week")` and friends, so the keys come from
+    here and the sentences from i18n.ts.
     """
-    import pathlib
-    import re
-
-    source = pathlib.Path("frontend/src/clientDashboard.tsx").read_text(encoding="utf-8")
+    source = Path("frontend/src/clientDashboard.tsx").read_text(encoding="utf-8")
     body = source[source.index("function starterQuestions("):]
     body = body[:body.index("\nexport function")]
-    literals = re.findall(r'[`"]([^`"]*\?)[`"]', body)
-    assert literals, "the starter-question list moved out of starterQuestions"
-    return [
-        re.sub(r"\$\{[^}]+\}", "personal attack signals", literal)
-        for literal in literals
-    ]
+    keys = re.findall(r't\("(starter\.[\w.]+)"', body)
+    assert keys, "the starter questions moved out of starterQuestions"
+    return keys
 
 
-FIGURE_PROMPTS = _offered_prompts()
+def _offered_prompts() -> list[tuple[str, str]]:
+    """Every starter question, in every language it is offered in.
+
+    A question the reader clicks is in their language, and the mode
+    router matches on words. It learned Macedonian when the corpus
+    did; it had never seen Albanian, because until the interface was
+    translated no Albanian question could reach it. Two of the four
+    Albanian buttons went to the wrong mode, which is the same defect
+    this module was opened for, in a second language.
+
+    The placeholder is filled with a label of the shape a real one
+    has -- the two templated questions are built from the client's own
+    watchlist, which is not translated and never will be.
+    """
+    dictionaries = Path("frontend/src/i18n.ts").read_text(encoding="utf-8")
+    offered = []
+    for language in ("en", "mk", "sq"):
+        body = re.search(
+            rf"^const {language}: Dictionary = \{{(.*?)^\}};",
+            dictionaries, re.S | re.M,
+        )
+        assert body, f"no {language} dictionary in i18n.ts"
+        for key in _starter_keys():
+            phrase = re.search(rf'"{key}": "([^"]*)"', body.group(1))
+            assert phrase, f"{language} is missing {key}"
+            offered.append(
+                (language, phrase.group(1).replace("{label}", WATCHLIST_LABEL))
+            )
+    return offered
+
+
+OFFERED = _offered_prompts()
+FIGURE_PROMPTS = [question for language, question in OFFERED if language == "en"]
+
+
+def test_a_button_is_routed_the_same_way_in_every_language():
+    """The same question, asked in Macedonian or Albanian, has to
+    reach the mode that answers it. "A ka ndodhur kjo me pare?" used
+    to fall through to research -- a lexical search over recent
+    articles for the words of the question, which is not a search for
+    an earlier occurrence of anything."""
+    by_position: dict[int, dict[str, str]] = {}
+    keys = _starter_keys()
+    for index, (language, question) in enumerate(OFFERED):
+        by_position.setdefault(index % len(keys), {})[language] = (
+            _client_chat_mode(question, "auto")
+        )
+    wrong = {
+        keys[position]: modes
+        for position, modes in by_position.items()
+        if len(set(modes.values())) > 1
+    }
+    assert not wrong, wrong
+
+
 
 NOT_FOUND_MARKERS = (
     "did not find stored coverage",
@@ -227,13 +279,38 @@ def test_the_attack_answer_says_what_happened_rather_than_counting(
     assert any(name in answer for name in ("Telma", "Sitel", "Kanal5"))
 
 
+def test_the_outlets_button_asks_about_outlets_whatever_the_label_is():
+    """The screen's third button is the one question on it that is
+    about the media rather than the story, and it reached the sources
+    answer only when the watchlist label happened to contain the word
+    "attack": the matcher knew "source" and "portal" and not "outlet",
+    so a client watching a tender rather than a feud was answered with
+    generic research. A neutral label here on purpose -- with an
+    attack-shaped one the bug is invisible."""
+    source = Path("frontend/src/clientDashboard.tsx").read_text(encoding="utf-8")
+    body = source[source.index("function starterQuestions("):]
+    assert 't("starter.outlets"' in body, "the outlets button is gone"
+
+    dictionaries = Path("frontend/src/i18n.ts").read_text(encoding="utf-8")
+    for language in ("en", "mk", "sq"):
+        section = re.search(
+            rf"^const {language}: Dictionary = \{{(.*?)^\}};",
+            dictionaries, re.S | re.M,
+        ).group(1)
+        phrase = re.search(r'"starter\.outlets": "([^"]*)"', section).group(1)
+        question = phrase.replace("{label}", "the highway tender")
+        assert _client_chat_mode(question, "auto") == "sources", (
+            language, question, _client_chat_mode(question, "auto"),
+        )
+
+
 def test_every_offered_prompt_is_one_this_module_exercises():
     """A starter added to the screen without a route that answers it
     has to fail here rather than in front of a client."""
     assert FIGURE_PROMPTS, "no starter questions were found in the component"
-    assert all(prompt.endswith("?") for prompt in FIGURE_PROMPTS)
+    assert all(question.endswith("?") for _, question in OFFERED)
     # The chips are rendered from exactly this function, so a question
     # added anywhere else in the component is not offered.
     source = Path("frontend/src/clientDashboard.tsx").read_text(encoding="utf-8")
-    assert "const starters = starterQuestions(dash);" in source
+    assert "const starters = starterQuestions(dash, t);" in source
     assert "{starters.map((question) => (" in source

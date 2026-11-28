@@ -10336,12 +10336,24 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
     # button, and "single source" is not a substring of
     # "single-source", so its own button missed its own trigger.
     text_value = re.sub(r"[-/_]+", " ", question.lower())
-    attack_terms = ["attack", "attacked", "critic", "scandal", "accus", "напад", "крити", "обвин", "скандал"]
+    attack_terms = [
+        "attack", "attacked", "critic", "scandal", "accus",
+        "напад", "крити", "обвин", "скандал",
+        "sulm", "kritik", "akuz", "skandal",
+    ]
     # "mention", not "who mentioned": "Who is mentioning our client the
     # most?" is the agency workspace's own second button and it matched
     # none of these, so the question about which portals are carrying
     # the client was answered with the latest headline.
-    source_terms = ["source", "portal", "media", "mention", "where", "извор", "портал", "медиум", "спомн", "каде"]
+    # "outlet" alongside "source": the client screen's third button
+    # says "Which outlets are driving ...", and with a watchlist label
+    # that is not itself about an attack, that button matched nothing
+    # in any language and was answered by generic research.
+    source_terms = [
+        "source", "outlet", "portal", "media", "mention", "where",
+        "извор", "портал", "медиум", "спомн", "каде",
+        "burim", "përmend", "nxis",
+    ]
     # Which of the accounts I look after needs me. An agency's whole
     # job, offered as its first button, and answered with the single
     # most recent article in the database.
@@ -10356,6 +10368,7 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
         "changed", "change since", "since the last", "since last",
         "previous period", "compared", "comparison", "trend",
         "промен", "претходн", "споредб",
+        "ndryshim", "krahasim", "krahasuar",
     ]
     # "respon", not "respond": the workspace offers "What can I safely
     # say in response?" as a one-click prompt, and "respond" is not a
@@ -10363,8 +10376,16 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
     # research mode -- where the question's words match no article and
     # the client is told there is no coverage about them, beside a
     # dashboard showing ten mentions.
-    response_terms = ["respon", "reply", "answer", "statement", "одговор", "реакц", "изјава"]
-    latest_terms = ["latest", "new", "today", "recent", "послед", "нов", "денес", "најнов"]
+    response_terms = [
+        "respon", "reply", "answer", "statement",
+        "одговор", "реакц", "изјава",
+        "përgjigj", "reagim", "deklarat",
+    ]
+    latest_terms = [
+        "latest", "new", "today", "recent",
+        "послед", "нов", "денес", "најнов",
+        "fundit", "sot", "së fundmi",
+    ]
     # Before the others: "what needs independent verification?" contains
     # "new" via "needs"? no -- but it does contain nothing the other
     # lists match, and it used to fall through to generic research
@@ -10372,6 +10393,7 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
     verification_terms = [
         "verif", "confirm", "corroborat", "independent", "single source",
         "stand up", "потврд", "провер", "независн",
+        "verifik", "konfirm", "pavarur", "një burim",
     ]
     # "Has this come up before?" is one of the four questions the client
     # screen offers, and it used to fall through to research -- a
@@ -10384,6 +10406,7 @@ def _client_chat_mode(question: str, requested_mode: str) -> str:
         "before", "history", "historical", "precedent", "previously",
         "in the past", "ever happened", "happened again", "recurring",
         "порано", "историја", "преседан", "досега", "се случило",
+        "më parë", "histori", "precedent", "të kaluarën",
     ]
     if any(term in text_value for term in history_terms):
         return "history"
@@ -10410,6 +10433,8 @@ def _chat_question_terms(question: str) -> list[str]:
         "show", "tell", "me", "the", "and", "for", "with", "that", "this",
         "што", "кој", "каде", "кога", "зошто", "како", "последно", "за", "со",
         "на", "во", "и", "или", "ми", "кажи", "покажи",
+        "çfarë", "cilat", "cili", "kush", "ku", "kur", "pse", "si",
+        "për", "këtë", "kjo", "një", "dhe", "ose", "mua", "trego",
     }
     words = re.findall(r"[\wА-Яа-яЃѓЌќЅѕЉљЊњЏџ]+", question.lower(), flags=re.UNICODE)
     unique = []
