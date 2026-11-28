@@ -13,7 +13,7 @@ Read the summary first. The sections after it are the reasoning.
 | # | Owner's point | Verdict | What changes |
 |---|---|---|---|
 | 1 | The UI looks AI-generated | Agreed, and it is fixable by **removing** rather than restyling | One layout, warm-neutral palette, one accent, no eyebrow labels, three numbers not fourteen |
-| 2 | One dashboard; features as paid add-ons; verify who the client is | Agreed on all three | Delete the five personas; entitlements table; a claim-and-verify step for acting *as* a figure |
+| 2 | One dashboard; features as paid add-ons; verify who the client is | Agreed on all three — **done 27–28 November** | Delete the five personas; entitlements table; a claim-and-verify step for acting *as* a figure |
 | 3 | Deep, referenced intelligence (history, institutions, precedent, law) | The hard half is **data**, not AI | Roles/offices over time, event memory per entity, precedent search; replace spaCy with structured Haiku extraction |
 | 4 | Facebook through the owner's own account | **No.** Not for ethics alone — it would be the least reliable part of the product | Client-granted Pages (full data, legal), logged-out public posts, nothing else |
 | 5 | Weekly political summary on the basic tier | Yes, and it should also be the free marketing surface | One scheduled Sonnet job over the week's clusters |
@@ -213,7 +213,7 @@ entitlements at sign-up and otherwise stops mattering.
 So: entitlements now, operator-granted; a payment provider when there is a
 client who wants to pay by card without talking to anyone.
 
-### Verifying who the client is
+### Verifying who the client is — DONE 28 November 2026
 
 Two different questions are tangled in the owner's note, and they have
 different answers.
@@ -240,6 +240,75 @@ headed paper — recorded on the client as `identity_verified_at`,
 it. No automated KYC; the volume will be tens of accounts, and the
 political cost of getting one wrong is higher than an hour of someone's
 time per client.
+
+#### What shipped, 28 November 2026
+
+Measured first, on a throwaway copy. An account whose name on file was
+**"Some Stranger"**, with Христијан Мицкоски on its watchlist, asked for a
+response pack and got back four first-person drafts speaking for him —
+
+> We have seen the recent claims concerning Христијан Мицкоски…
+> Our answer on Христијан Мицкоски is simple…
+> We request that the source correct or clarify the statements made
+> about Христијан Мицкоски…
+
+— and then a PDF of them, and a press-conference briefing, all with
+`200 OK`. Nothing anywhere asked whether the account was his. The sign-up
+form was the whole of the check.
+
+The rule above is now in the code. `clients` carries
+`identity_verified_at`, `verified_by` and `verification_note`;
+`_require_verified_identity` refuses the response pack and the press
+brief with a 403 that names the account and says what is *not* affected.
+Both PDF routes call the generating function, so one check covers four
+endpoints and a fifth added later cannot route around it.
+
+Four decisions worth stating, because each could have gone the other way
+and only one of them is obvious:
+
+- **The gate is on the client, not on the caller.** An analyst on this
+  side generating the draft produces the same document in the same name.
+  Checking the user's role would have left it open to everybody here.
+- **It sits above the meter.** `entitlements.check` runs before the work
+  and `consume` after it; the identity check runs before both, so an
+  account that may not speak is told so without spending one of its three
+  free drafts each time it asks.
+- **Nothing is backfilled.** The migration adds three null columns and
+  stops. Backfilling would have written "verified" against every existing
+  row on the strength of the row existing — into the column that decides
+  who may publish in a politician's name. Run against the demo database,
+  all six accounts came out unverified, which is the correct answer for
+  all six.
+- **The client is told whether, not how.** `verified_by` is an operator's
+  address and `verification_note` names third parties ("spoke to the chief
+  of staff"); the client payload carries `identity_verified` and the date
+  and nothing else. Both are on the staff route.
+
+An operator records it on Admin → **Who may speak as themselves**: the
+account list with its state, a required "How was it established?" field,
+and Withdraw. Withdrawing clears the timestamp and keeps the note, so a
+revocation does not erase why the account was trusted. The launch
+checklist gained `identities_verified`, which on the demo database reads
+*"1 of 6 active account(s) may generate a response draft or press brief in
+their own name. Waiting: …"* — an operator learns this before a demo
+rather than when a client rings to say a button stopped working.
+
+One thing fixed on the way past: `ApiError` in the frontend kept the
+status code and threw the server's explanation away, so every refusal in
+the product rendered as "403 Forbidden" however carefully the server had
+worded it. It now carries `detail` and `reason`, and the screens that
+already render `error.message` show the sentence instead of the code.
+
+Twelve mutations, twelve caught: removing either check, making the gate
+always pass, letting staff bypass it, moving it below the meter, leaking
+the operator and the note to the client, dropping the "say how"
+requirement, wiping the note on withdrawal, renaming the checklist key,
+defaulting the column to `now()`, backfilling in the migration, and
+reporting every account as verified.
+
+What this does **not** do: verify anybody. It records that somebody did.
+The products of that hour — which domain the mail came from, who was on
+the phone — are a human judgement and stay one.
 
 ---
 

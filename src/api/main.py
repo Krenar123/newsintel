@@ -160,6 +160,7 @@ from src.api.schemas import (
     IngestResponse, ProcessResponse, CountryResponse,
     ClientCreate, ClientResponse, WatchlistItemCreate, WatchlistItemResponse,
     ClientEntitlementsResponse, EntitlementGrantRequest, EntitlementResponse,
+    IdentityVerificationRequest, IdentityVerificationResponse,
     ClientDashboardResponse, ClientDailyBriefResponse, ClientUsageResponse,
     AgencyTriageResponse,
     AttackChangeReportResponse,
@@ -826,6 +827,8 @@ def client_to_response(client: Client) -> ClientResponse:
         risk_tolerance=client.risk_tolerance,
         is_active=client.is_active,
         settings=client.settings_json or {},
+        identity_verified=client.identity_verified_at is not None,
+        identity_verified_at=client.identity_verified_at,
         created_at=client.created_at,
     )
 
@@ -4607,6 +4610,37 @@ def get_launch_checklist(
             f"or `{operator_command('ingest_assembly.py')}`."
         ),
     })
+    # Who may speak. The gate on the response pack and the press brief
+    # refuses per request, which an operator only discovers when a
+    # client rings to say a button stopped working. This says it before
+    # the demo instead of during it.
+    client_rows = (
+        db.query(Client)
+        .filter(Client.is_active.is_(True), Client.country_code == country_code)
+        .all()
+    )
+    verified = [row for row in client_rows if row.identity_verified_at is not None]
+    unverified = [row.name for row in client_rows if row.identity_verified_at is None]
+    checks.append({
+        "key": "identities_verified",
+        "label": "Accounts verified to speak",
+        "status": (
+            "pass" if client_rows and not unverified
+            else "warn" if client_rows
+            else "manual"
+        ),
+        "detail": (
+            f"{len(verified)} of {len(client_rows)} active account(s) may generate "
+            "a response draft or press brief in their own name"
+            + (
+                ". Waiting: " + ", ".join(sorted(unverified)[:5])
+                + (f" and {len(unverified) - 5} more" if len(unverified) > 5 else "")
+                + ". Monitoring works for all of them; record verification at "
+                "POST /api/v1/admin/clients/{id}/identity-verification."
+                if unverified else "."
+            )
+        ) if client_rows else "No active accounts for this country yet.",
+    })
     overall = "ready" if all(check["status"] in {"pass", "manual"} for check in checks) else "needs_attention"
     return {"country_code": country_code, "overall": overall, "checks": checks}
 
@@ -7769,6 +7803,69 @@ def grant_client_entitlement(
     return EntitlementResponse.model_validate(row, from_attributes=True)
 
 
+def _identity_verification_response(client: Client) -> IdentityVerificationResponse:
+    return IdentityVerificationResponse(
+        client_id=client.id,
+        client_name=client.name,
+        identity_verified=client.identity_verified_at is not None,
+        identity_verified_at=client.identity_verified_at,
+        verified_by=client.verified_by,
+        verification_note=client.verification_note,
+    )
+
+
+@app.get("/api/v1/admin/clients/{client_id}/identity-verification",
+         response_model=IdentityVerificationResponse)
+def get_client_identity_verification(
+    client_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """What is on record about who this account belongs to."""
+    return _identity_verification_response(_get_client_or_404(db, client_id))
+
+
+@app.post("/api/v1/admin/clients/{client_id}/identity-verification",
+          response_model=IdentityVerificationResponse)
+def set_client_identity_verification(
+    client_id: int,
+    request: IdentityVerificationRequest,
+    db: Session = Depends(get_db),
+    staff: User = Depends(require_staff),
+):
+    """Record, or withdraw, that this account is the figure it names.
+
+    Manual on purpose. The volume is tens of accounts and the cost of
+    getting one wrong is a statement published in somebody else's name,
+    which no automated check is worth. An operator writes down what they
+    saw -- mail from the party's own domain, a phone call, a letter --
+    and their own address goes on the record beside it.
+
+    Withdrawing is the same route with ``verified: false``: the note is
+    kept and the timestamp cleared, so a revocation does not erase why
+    the account was trusted in the first place.
+    """
+    client = _get_client_or_404(db, client_id)
+    if request.verified and not (request.note or "").strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Say how the identity was established.",
+        )
+    client.identity_verified_at = utc_now() if request.verified else None
+    client.verified_by = staff.email
+    if request.note:
+        client.verification_note = request.note
+    db.commit()
+    db.refresh(client)
+    logger.info(
+        "client_identity_verification_set",
+        client_id=client_id,
+        verified=request.verified,
+        verified_by=staff.email,
+    )
+    return _identity_verification_response(client)
+
+
 @app.get("/api/v1/admin/features")
 def list_sellable_features(_: User = Depends(require_staff)):
     """The catalogue an operator can grant from, with what each one means."""
@@ -7802,6 +7899,9 @@ def generate_party_briefing(
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
     _enforce_plan_feature(db, client, "campaign_war_room")
+    # Prepared for this account to stand behind at a podium. Same
+    # reasoning as the response pack; the PDF route calls this function.
+    _require_verified_identity(client, "press_brief")
     entitlements.check(db, client, "press_brief")
 
     date_to = request.date_to or utc_now()
@@ -8082,6 +8182,10 @@ def get_response_pack(
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
     _enforce_plan_feature(db, client, "response_assistant")
+    # The drafts below are first person -- "We have seen the recent
+    # claims concerning X" -- and the PDF route is this same function
+    # plus a renderer, so the check belongs here and not on the export.
+    _require_verified_identity(client, "response_draft")
     # This endpoint writes the draft with a model call, so it is the
     # thing being metered, not the PDF export downstream of it. Checked
     # before the work and spent after, so a generation that fails on our
@@ -9974,6 +10078,48 @@ def _enforce_plan_limit(db: Session, client: Client, limit_name: str):
 def _enforce_plan_feature(db: Session, client: Client, feature_name: str):
     """Refuse when the client's plan or grants do not include this."""
     entitlements.check(db, client, feature_name)
+
+
+#: What each gated feature would put in the client's mouth, said plainly
+#: enough that an operator reading the refusal knows what they are being
+#: asked to authorise.
+SPEAKS_AS_CLIENT = {
+    "response_draft": "a public response written in this account's name",
+    "press_brief": "a press-conference briefing prepared as this account",
+}
+
+
+def _require_verified_identity(client: Client, feature_name: str) -> None:
+    """Refuse to speak as a client nobody has established the identity of.
+
+    Anyone may watch anyone: coverage of a public figure is public, and a
+    party's opponent desk is exactly one account watching another. The
+    line is not watching, it is *being*. The response pack opens "We have
+    seen the recent claims concerning X" and the press brief is prepared
+    for X to stand behind; both export to PDF. Before this check an
+    account whose name on file was "Some Stranger" could put a watchlist
+    item on a sitting party leader and get four first-person drafts
+    speaking for him, and a PDF of them, in one request.
+
+    The check is on the client, not on the user making the call, because
+    an analyst generating the draft on the account's behalf produces the
+    same document.
+    """
+    if client.identity_verified_at is not None:
+        return
+    raise HTTPException(status_code=403, detail={
+        "reason": "identity_not_verified",
+        "feature": feature_name,
+        "message": (
+            f"This account is not verified as {client.name}, so it cannot "
+            f"generate {SPEAKS_AS_CLIENT.get(feature_name, 'content in its name')}. "
+            "Monitoring and analysis are unaffected. An operator records "
+            "verification after an email from the institution's own domain, "
+            "a phone call, or a letter."
+        ),
+        "client_id": client.id,
+        "client_name": client.name,
+    })
 
 
 def _seed_incident_evidence_from_articles(

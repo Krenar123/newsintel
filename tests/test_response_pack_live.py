@@ -1,5 +1,7 @@
 """An Albanian-language client gets Albanian drafts from the live endpoint."""
 
+import datetime
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -40,6 +42,7 @@ def albanian_client(client):
             plan=SubscriptionPlan.PRO,
             country_code="mk",
             language="sq",
+            identity_verified_at=datetime.datetime(2026, 11, 1),
         )
         session.add(record)
         session.flush()

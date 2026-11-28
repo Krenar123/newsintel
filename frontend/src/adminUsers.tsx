@@ -22,6 +22,9 @@ export function AdminUsers() {
     is_active: true,
   });
   const [userSaveStatus, setUserSaveStatus] = useState("");
+  const [verifyFor, setVerifyFor] = useState<number | null>(null);
+  const [verifyNote, setVerifyNote] = useState("");
+  const [verifyStatus, setVerifyStatus] = useState("");
 
   const users = useQuery({
     queryKey: ["users"],
@@ -58,6 +61,22 @@ export function AdminUsers() {
       queryClient.invalidateQueries({ queryKey: ["users"] });
     } catch (error) {
       setUserSaveStatus(error instanceof Error ? error.message : "Save failed");
+    }
+  }
+
+  async function setVerified(clientId: number, verified: boolean) {
+    setVerifyStatus("Saving...");
+    try {
+      await api.setIdentityVerification(clientId, {
+        verified,
+        note: verified ? verifyNote : undefined,
+      });
+      setVerifyStatus(verified ? "Recorded" : "Withdrawn");
+      setVerifyFor(null);
+      setVerifyNote("");
+      queryClient.invalidateQueries({ queryKey: ["clients"] });
+    } catch (error) {
+      setVerifyStatus(error instanceof Error ? error.message : "Could not save");
     }
   }
 
@@ -124,6 +143,81 @@ export function AdminUsers() {
                   <button className="primary-button" type="submit">Create User</button>
                   {userSaveStatus ? <p className="muted">{userSaveStatus}</p> : null}
                 </form>
+              </Panel>
+
+              {/* Watching a public figure needs nobody's permission. Speaking
+                  as one does. This is where that is recorded, and it is
+                  deliberately a person reading a letter rather than a check
+                  a form could pass. */}
+              <Panel
+                eyebrow="Access"
+                title="Who may speak as themselves"
+                action={
+                  <Pill tone={clientData.every((client) => client.identity_verified) ? "green" : "gold"}>
+                    {clientData.filter((client) => client.identity_verified).length} of {clientData.length} verified
+                  </Pill>
+                }
+              >
+                <p className="muted">
+                  An unverified account can still watch, search and receive
+                  briefs. It cannot generate a response draft or a press
+                  briefing in its own name.
+                </p>
+                <div className="source-list">
+                  {clientData.length ? (
+                    clientData.map((client) => (
+                      <article className="source-card" key={client.id}>
+                        <div className="source-main">
+                          <div>
+                            <div className="card-meta">
+                              <Pill tone={client.identity_verified ? "green" : "coral"}>
+                                {client.identity_verified ? "verified" : "not verified"}
+                              </Pill>
+                              <Pill>{client.client_type}</Pill>
+                            </div>
+                            <strong>{client.name}</strong>
+                            <p>
+                              {client.identity_verified && client.identity_verified_at
+                                ? `Recorded ${new Date(client.identity_verified_at).toLocaleDateString()}`
+                                : "May not publish in this name"}
+                            </p>
+                          </div>
+                          {client.identity_verified ? (
+                            <button type="button" onClick={() => setVerified(client.id, false)}>
+                              Withdraw
+                            </button>
+                          ) : verifyFor === client.id ? (
+                            <form
+                              className="admin-form"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                setVerified(client.id, true);
+                              }}
+                            >
+                              <label>
+                                How was it established?
+                                <input
+                                  value={verifyNote}
+                                  onChange={(event) => setVerifyNote(event.target.value)}
+                                  placeholder="Mail from the party domain, a phone call, a letter"
+                                  required
+                                />
+                              </label>
+                              <button className="primary-button" type="submit">Record</button>
+                            </form>
+                          ) : (
+                            <button type="button" onClick={() => { setVerifyFor(client.id); setVerifyNote(""); }}>
+                              Verify
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    ))
+                  ) : (
+                    <div className="empty-state">No client accounts loaded.</div>
+                  )}
+                </div>
+                {verifyStatus ? <p className="muted">{verifyStatus}</p> : null}
               </Panel>
 
               <Panel eyebrow="Access" title="Users" action={<Pill tone="gold">{userData.length} users</Pill>}>

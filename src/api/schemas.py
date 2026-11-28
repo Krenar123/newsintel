@@ -473,7 +473,34 @@ class ClientResponse(BaseModel):
     risk_tolerance: str
     is_active: bool
     settings: dict = Field(default_factory=dict)
+    #: Whether this account may use the features that speak in its name.
+    #: The operator who recorded it and the note saying how are staff
+    #: material -- the note names third parties -- so neither is here.
+    identity_verified: bool = False
+    identity_verified_at: Optional[datetime.datetime] = None
     created_at: datetime.datetime
+
+
+class IdentityVerificationRequest(BaseModel):
+    """An operator recording, or withdrawing, who an account belongs to."""
+    verified: bool = True
+    note: Optional[str] = Field(
+        default=None, max_length=2000,
+        description=(
+            "How it was established: the domain the mail came from, who "
+            "was phoned, what was on the letter."
+        ),
+    )
+
+
+class IdentityVerificationResponse(BaseModel):
+    """The staff view: who did it and on what basis."""
+    client_id: int
+    client_name: str
+    identity_verified: bool
+    identity_verified_at: Optional[datetime.datetime] = None
+    verified_by: Optional[str] = None
+    verification_note: Optional[str] = None
 
 
 class WatchlistItemCreate(BaseModel):
