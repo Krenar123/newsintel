@@ -335,6 +335,38 @@ Nothing updates or deletes those rows. If the ЗЗЛП retention question
 in section 4 produces a deletion requirement, it will need a
 deliberate route; there is not one today.
 
+## 6f. Have The Macedonian And Albanian Reviewed
+
+**One evening each, from somebody who speaks the language. Nothing is
+blocked on it; the interface works in all three today.**
+
+The dashboard is translated. `frontend/src/i18n.ts` holds 51 phrases in
+English, Macedonian and Albanian, and a reader picks the language in the
+sidebar. The translations are Claude's. They are complete and they are
+well-formed -- `pytest tests/test_translations.py` checks that every key
+exists in every language, that no placeholder was dropped in translation,
+and that no language is still English -- but no test can tell you whether
+a Macedonian political consultant would write the sentence that way, and a
+clumsy sentence in somebody's own language reads worse than English does.
+
+What to hand a reviewer:
+
+1. Open the dashboard, switch the sidebar picker to Македонски, and read
+   the top line and the four question buttons. That is almost everything
+   a client sees.
+2. The full list is `frontend/src/i18n.ts` -- the `mk` and `sq` blocks,
+   side by side with `en` above them. A phrase like `"{count} спомнување"`
+   has `{count}` replaced by a number; leave the braces alone.
+3. Changing a phrase is changing one line. Re-run
+   `pytest tests/test_translations.py` afterwards.
+
+Two things are deliberately **not** translated, so do not report them as
+bugs: the client's own watchlist labels and entity names (they are data,
+and "Ана Петровска" is her name in any language), and the chat answers,
+which the server writes in English. Making the server answer in the
+reader's language is a prompt and a model rather than a dictionary; it is
+recorded as open work in `docs/PRODUCT_DIRECTION.md` §D.
+
 ## 7. Apply Database Migrations
 
 Run this once per deployment, before starting the API, and never from two

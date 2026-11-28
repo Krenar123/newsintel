@@ -771,13 +771,56 @@ A retention window for comment data and a deletion route are needed, and
 this is one of the questions for the Macedonian counsel already listed in
 `docs/OWNER_ACTIONS.md` §4.
 
-## D. Language
+## D. Language -- DONE 28 November 2026
 
 Drafts already carry mk / sq / en text with reviewed translations
-(`src/i18n.py`). The interface is English only. An Albanian-speaking party
-is a natural Defence client and will not use an English dashboard. Once the
-frontend is one screen (§1), translating it is a few hundred strings; do it
-then, not before.
+(`src/i18n.py`). The interface was English only. An Albanian-speaking party
+is a natural Defence client and will not use an English dashboard. The note
+here said to translate once the frontend was one screen (§1); that happened
+on 27 November, so it was done on 28 November.
+
+`frontend/src/i18n.ts` holds 51 keys in English, Macedonian and Albanian;
+`frontend/src/language.tsx` carries the choice, picked in the sidebar in
+each language's own script (English · Македонски · Shqip) and remembered in
+`localStorage` under `newsintel_language`. A client row's `language` is the
+default for a reader who has not chosen.
+
+Three things worth keeping in mind:
+
+**Intl has no Macedonian or Albanian in this browser.** The obvious way to
+print a date is `Intl.DateTimeFormat`, and it does not raise on a locale it
+has no data for -- `supportedLocalesOf(["mk", "sq"])` comes back empty and
+the output is silently en-US. The status line opens with the weekday, so
+that failure would be in the first words a client reads. `i18n.ts` carries
+its own weekday and month tables behind an `intlKnows()` guard, and
+`tests/test_translations.py` checks they are complete, because a short
+table prints `undefined`.
+
+**The chat router had never seen Albanian.** It learned Macedonian when the
+corpus did, but no Albanian question could reach it while the buttons were
+in English. Translating them sent Albanian questions to a matcher with no
+Albanian in it, and "A ka ndodhur kjo më parë?" -- the precedent button --
+fell through to a lexical search for the words of its own question. The
+mode lists and the retriever's stopwords now carry Albanian, and
+`test_a_button_is_routed_the_same_way_in_every_language` fails if a button
+reaches different modes in different languages. A second one-word fix came
+out of the same pass: the matcher knew "source" and "portal" and not
+"outlet", so the screen's own "Which outlets are driving ...?" button
+reached the sources answer only when the watchlist label happened to
+contain the word "attack".
+
+**What is translated is the chrome, not the content.** Watchlist labels,
+entity names, headlines and the server's own answers stay as they are --
+the answers are English prose from `_client_chat_answer`, and making the
+server answer in the reader's language is a prompt and a model, not a
+dictionary. That is separate work and is not done.
+
+The translations are Claude's and have not been reviewed by a Macedonian or
+Albanian speaker. The tests check that they are complete and well-formed --
+every key present in every language, no placeholder lost in translation, no
+language still English. No test can check that they are good, and a passing
+run should not be read as saying so. A review by a speaker of each is in
+`docs/OWNER_ACTIONS.md`.
 
 ## E. Onboarding, concretely
 

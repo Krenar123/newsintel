@@ -155,6 +155,8 @@ import {
   api,
 } from "./api";
 import { ClientDashboard } from "./clientDashboard";
+import { LANGUAGES, LANGUAGE_NAMES } from "./i18n";
+import { LanguageProvider, useLanguageState } from "./language";
 
 /** The staff view's own tabs. These were five persona workspaces with a
  *  tab bar each; what is left is the one panel an operator uses to set a
@@ -219,18 +221,29 @@ function visibleViews(user?: User) {
   return views.filter((item) => ["clients", "articles", "entities", "stories", "trends", "alerts", "cases"].includes(item.id));
 }
 
-function navLabel(view: View, user?: User) {
+//: A client sees their own words for these pages; staff see the
+//: operator's. The keys are in i18n.ts so the same list is translated
+//: once rather than per component.
+const CLIENT_NAV_KEYS: Partial<Record<View, string>> = {
+  clients: "nav.dashboard",
+  articles: "nav.news",
+  entities: "nav.entities",
+  stories: "nav.stories",
+  trends: "nav.trends",
+  alerts: "nav.alerts",
+  cases: "nav.cases",
+};
+
+
+function navLabel(
+  view: View,
+  user?: User,
+  t?: (key: string) => string,
+) {
   if (user?.role !== "client") return views.find((item) => item.id === view)?.label ?? "Workspace";
-  const labels: Partial<Record<View, string>> = {
-    clients: "My Dashboard",
-    articles: "News",
-    entities: "People & Orgs",
-    stories: "Story Spread",
-    trends: "Trends",
-    alerts: "Alerts",
-    cases: "Cases & briefs",
-  };
-  return labels[view] ?? views.find((item) => item.id === view)?.label ?? "Workspace";
+  const key = CLIENT_NAV_KEYS[view];
+  if (key && t) return t(key);
+  return views.find((item) => item.id === view)?.label ?? "Workspace";
 }
 
 // Charts read the same palette the rest of the product does.
@@ -2067,6 +2080,13 @@ export function App() {
     return {};
   }
 
+  /* Above the early return, with the other hooks: placed after it,
+     this hook ran on the logged-in render and not on the logged-out
+     one, and React refuses a component whose hook count changes
+     between renders. The login screen is rendered below. */
+  const languageValue = useLanguageState(modeClient?.language);
+  const t = languageValue.t;
+
   if (!currentUser) {
     return <LoginScreen onLogin={handleLogin} />;
   }
@@ -2077,6 +2097,10 @@ export function App() {
   const isClientDesk = currentUser.role === "client" && view === "clients";
 
   return (
+    /* Inside App, not around it: the default language is the
+       account's own, and the account is not known until the API has
+       answered. */
+    <LanguageProvider value={languageValue}>
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
@@ -2097,7 +2121,7 @@ export function App() {
           {navSections(currentUser).map((section, index) => (
             <div className="nav-group" key={section.label || `group-${index}`}>
               {section.label ? (
-                <p className="nav-group-label">{section.label}</p>
+                <p className="nav-group-label">{section.label === "Explore" ? t("nav.explore") : section.label}</p>
               ) : null}
               {section.items.map((item) => {
                 const Icon = item.icon;
@@ -2109,7 +2133,7 @@ export function App() {
                     aria-current={view === item.id ? "page" : undefined}
                   >
                     <Icon size={18} />
-                    <span>{navLabel(item.id, currentUser)}</span>
+                    <span>{navLabel(item.id, currentUser, t)}</span>
                   </button>
                 );
               })}
@@ -2131,8 +2155,26 @@ export function App() {
             <strong>{currentUser.name}</strong>
           </div>
         </div>
+        {/* The account's own language is the default; this overrides it
+            for this browser. An Albanian-speaking party's staff may want
+            the interface in Albanian while the account is configured for
+            Macedonian drafts, which are different questions. */}
+        <div className="language-picker" role="group" aria-label={t("common.language")}>
+          {LANGUAGES.map((code) => (
+            <button
+              className={languageValue.language === code ? "is-active" : ""}
+              key={code}
+              type="button"
+              lang={code}
+              aria-pressed={languageValue.language === code}
+              onClick={() => languageValue.setLanguage(code)}
+            >
+              {LANGUAGE_NAMES[code]}
+            </button>
+          ))}
+        </div>
         <button className="nav-item" onClick={signOut}>
-          <span>Sign out</span>
+          <span>{t("nav.signOut")}</span>
         </button>
         <div className="api-base">{API_BASE}</div>
       </aside>
@@ -2147,7 +2189,7 @@ export function App() {
             {isClientDesk ? null : (
               <>
                 <p className="eyebrow">{view === "overview" ? country?.name ?? "North Macedonia" : "News intelligence"}</p>
-                <h2>{navLabel(view, currentUser)}</h2>
+                <h2>{navLabel(view, currentUser, t)}</h2>
               </>
             )}
           </div>
@@ -2190,7 +2232,7 @@ export function App() {
         </header>
         {currentUser.role === "client" && !clientDash ? (
           <div className="workspace-loading-strip" role="status">
-            <span>Loading the mentions and sources permitted for this account…</span>
+            <span>{t("common.loading")}</span>
           </div>
         ) : currentUser.role === "client" ? null : (
           <WorkspaceModeStrip user={currentUser} />
@@ -3038,14 +3080,11 @@ export function App() {
                 </Panel>
                 ) : null}
 
-                {!clientDash ? (
-                  <Panel eyebrow="Secure Workspace" title="Preparing your personalized intelligence">
-                    <div className="workspace-loading-body" role="status">
-                      <RefreshCw size={20} />
-                      <p>Loading only the mentions, risks, cases, and sources permitted for this account.</p>
-                    </div>
-                  </Panel>
-                ) : (
+                {/* The strip above already says this, in the reader's
+                    own language. This panel survived the rewrite of 27
+                    November with its eyebrow intact and said the same
+                    thing a second time in English. */}
+                {!clientDash ? null : (
                 <ClientDashboard
                   client={clientDash?.client}
                   dash={clientDash}
@@ -3421,7 +3460,7 @@ export function App() {
                 nowhere to be, and a client could reach their alert rules
                 but not the findings those rules had produced. */}
             {clientDash?.risk_items?.length ? (
-              <Panel title="Needs attention">
+              <Panel title={t("alerts.needsAttention")}>
                 <div className="alert-list">
                   {clientDash.risk_items.map((item) => (
                     <RiskCard
@@ -3520,45 +3559,37 @@ export function App() {
             ) : null}
 
             {clientDailyBriefData ? (
-              <Panel title="Today's brief">
+              <Panel title={t("cases.today")}>
                 <h3 className="brief-headline">{clientDailyBriefData.headline}</h3>
                 <p className="brief-summary">{clientDailyBriefData.summary}</p>
                 <Recommendations items={clientDailyBriefData.recommended_actions} />
                 <button className="text-button" type="button" onClick={generateClientBriefPdf}>
-                  Export as PDF
+                  {t("cases.export")}
                 </button>
                 {clientBriefReportStatus ? <p className="muted">{clientBriefReportStatus}</p> : null}
               </Panel>
             ) : null}
 
-            <Panel title="Cases">
+            <Panel title={t("cases.cases")}>
               <div className="alert-list">
                 {incidents.isError ? (
-                  <div className="empty-state">
-                    Could not load your cases. This does not mean you have none
-                    &mdash; it means we could not check.
-                  </div>
+                  <div className="empty-state">{t("cases.casesFailed")}</div>
                 ) : incidents.isLoading ? (
-                  <div className="empty-state">Loading your cases&hellip;</div>
+                  <div className="empty-state">{t("cases.loadingCases")}</div>
                 ) : incidentData.length ? incidentData.map((incident) => (
                   <IncidentCard incident={incident} key={incident.id} onOpen={setSelectedIncident} />
                 )) : (
-                  <div className="empty-state">
-                    No cases yet. Save a finding from Alerts to open one.
-                  </div>
+                  <div className="empty-state">{t("cases.noCases")}</div>
                 )}
               </div>
             </Panel>
 
-            <Panel title="Saved briefs">
+            <Panel title={t("cases.saved")}>
               <div className="saved-brief-list">
                 {savedBriefings.isError ? (
-                  <div className="empty-state">
-                    Could not load your saved briefs. This does not mean you
-                    have none &mdash; it means we could not check.
-                  </div>
+                  <div className="empty-state">{t("cases.savedFailed")}</div>
                 ) : savedBriefings.isLoading ? (
-                  <div className="empty-state">Loading saved briefs&hellip;</div>
+                  <div className="empty-state">{t("cases.loadingSaved")}</div>
                 ) : savedBriefingData.length ? savedBriefingData.map((briefing) => (
                   <article className="saved-brief-row" key={briefing.id}>
                     <div>
@@ -3575,10 +3606,7 @@ export function App() {
                     </div>
                   </article>
                 )) : (
-                  <div className="empty-state">
-                    Nothing saved yet. An answer you ask for on the dashboard is
-                    saved here.
-                  </div>
+                  <div className="empty-state">{t("cases.noSaved")}</div>
                 )}
                 {savedBriefingStatus ? <div className="empty-state">{savedBriefingStatus}</div> : null}
               </div>
@@ -4322,6 +4350,7 @@ export function App() {
         ) : null}
       </main>
     </div>
+    </LanguageProvider>
   );
 }
 

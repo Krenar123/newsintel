@@ -4854,3 +4854,34 @@ strong {
   padding-left: 11px;
   max-width: 72ch;
 }
+
+/* The language picker. Each button is labelled in its own language --
+   "Македонски", not "Macedonian" -- because somebody looking for their
+   language is scanning for the word they would write themselves. */
+.language-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 0 2px;
+}
+
+.language-picker button {
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--subtle);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 9px;
+  cursor: pointer;
+}
+
+.language-picker button:hover {
+  color: var(--ink);
+}
+
+.language-picker button.is-active {
+  color: var(--ink);
+  background: var(--sidebar-2);
+  font-weight: 600;
+}

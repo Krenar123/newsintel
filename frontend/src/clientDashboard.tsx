@@ -21,6 +21,8 @@
 
 import { useEffect, useMemo, useRef } from "react";
 
+import { useLanguage } from "./language";
+
 import type {
   Article,
   Client,
@@ -53,18 +55,9 @@ type Props = {
   onOpenMentions: () => void;
 };
 
-const DAY = new Intl.DateTimeFormat("en", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-});
-
-const TIME = new Intl.DateTimeFormat("en", {
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+/* Date and time formats come from the language context: the status
+   line opens with the weekday, so an English "Friday" is the first
+   thing an Albanian speaker reads. */
 
 /** A count the API may have stopped counting.
  *
@@ -74,8 +67,8 @@ const TIME = new Intl.DateTimeFormat("en", {
  *  reported as a measurement is the defect this product keeps making,
  *  so the plus sign is not decoration.
  */
-function countLabel(value: number, capped: boolean): string {
-  return capped ? `${value.toLocaleString("en")}+` : value.toLocaleString("en");
+function countLabel(value: number, capped: boolean, count: (value: number) => string): string {
+  return capped ? `${count(value)}+` : count(value);
 }
 
 function numberOf(metrics: Record<string, number | string> | undefined, key: string): number {
@@ -89,15 +82,22 @@ function numberOf(metrics: Record<string, number | string> | undefined, key: str
  *  mentions of Граѓански Фронт" is. Two labels is the point where the
  *  line stops being a sentence, so the rest become "and 3 more".
  */
-function watchedPhrase(dash?: ClientDashboardData): string {
+function watchedPhrase(
+  dash: ClientDashboardData | undefined,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
   const labels = (dash?.watchlist ?? [])
     .filter((item) => item.alert_enabled !== false)
     .map((item) => item.label)
     .filter(Boolean);
   if (!labels.length) return "";
-  if (labels.length === 1) return ` of ${labels[0]}`;
-  if (labels.length === 2) return ` of ${labels[0]} and ${labels[1]}`;
-  return ` of ${labels[0]}, ${labels[1]} and ${labels.length - 2} more`;
+  if (labels.length === 1) return t("status.ofWatched", { watched: labels[0] });
+  if (labels.length === 2) {
+    return t("status.ofWatched", { watched: `${labels[0]}, ${labels[1]}` });
+  }
+  return t("status.ofWatched", {
+    watched: `${labels[0]}, ${labels[1]}${t("status.and", { count: labels.length - 2 })}`,
+  });
 }
 
 function unattributed(items: RiskItem[]): number {
@@ -124,6 +124,7 @@ function StatusLine({
   onOpenRisks: () => void;
   onOpenMentions: () => void;
 }) {
+  const { t, day, count } = useLanguage();
   const metrics = dash?.metrics;
   const matched = numberOf(metrics, "matched_articles");
   const capped = Boolean(metrics?.matched_articles_capped);
@@ -133,7 +134,7 @@ function StatusLine({
   const awaiting = risks.reduce((total, item) => total + (item.names_awaiting_review ?? 0), 0);
 
   const facts: Array<{ key: string; node: React.ReactNode }> = [];
-  facts.push({ key: "day", node: <span>{DAY.format(new Date())}</span> });
+  facts.push({ key: "day", node: <span>{day(new Date())}</span> });
 
   /* Only the short phrase that names the destination is the link. A
      browser renders a <button> as an atomic inline box whatever its
@@ -147,12 +148,15 @@ function StatusLine({
       node: matched ? (
         <>
           <button type="button" className="status-link" onClick={onOpenMentions}>
-            {countLabel(matched, capped)} {matched === 1 ? "mention" : "mentions"}
+            {t("status.mentions", { count: countLabel(matched, capped, count) })}
           </button>
-          {watchedPhrase(dash)} in {windowDays} days
+          {watchedPhrase(dash, t)}
+          {t("status.inDays", { days: windowDays })}
         </>
       ) : (
-        <span>nothing new{watchedPhrase(dash)} in {windowDays} days</span>
+        <span>
+          {t("status.nothingNew", { watched: watchedPhrase(dash, t), days: windowDays })}
+        </span>
       ),
     });
   }
@@ -163,9 +167,9 @@ function StatusLine({
       node: (
         <>
           <button type="button" className="status-link" onClick={onOpenRisks}>
-            {named} with attack language
+            {t("status.withAttack", { count: named })}
           </button>
-          , speaker named
+          {t("status.speakerNamed")}
         </>
       ),
     });
@@ -177,17 +181,20 @@ function StatusLine({
       node: (
         <>
           <button type="button" className="status-link" onClick={onOpenRisks}>
-            {unnamed} with attack language
+            {t("status.withAttack", { count: unnamed })}
           </button>
-          , speaker not established
-          {awaiting ? ` (${awaiting} awaiting review)` : ""}
+          {t("status.speakerUnknown")}
+          {awaiting ? t("status.awaitingReview", { count: awaiting }) : ""}
         </>
       ),
     });
   }
 
   if (dailyBrief?.headline) {
-    facts.push({ key: "brief", node: <span>brief ready: {dailyBrief.headline}</span> });
+    facts.push({
+      key: "brief",
+      node: <span>{t("status.briefReady", { headline: dailyBrief.headline })}</span>,
+    });
   }
 
   return (
@@ -252,14 +259,17 @@ function AnswerText({ text, onCite }: { text: string; onCite: (label: string) =>
  *  the onboarding paragraph that was deleted. These name the things
  *  the client is actually monitored for.
  */
-function starterQuestions(dash?: ClientDashboardData): string[] {
+function starterQuestions(
+  dash: ClientDashboardData | undefined,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string[] {
   const labels = (dash?.watchlist ?? []).map((item) => item.label).filter(Boolean);
   const worst = [...(dash?.risk_items ?? [])]
     .sort((a, b) => (b.risk_score ?? 0) - (a.risk_score ?? 0))[0];
-  const questions = ["What has been said about me this week?"];
-  if (worst?.label) questions.push(`What is behind ${worst.label.toLowerCase()}?`);
-  if (labels[0]) questions.push(`Which outlets are driving ${labels[0].toLowerCase()}?`);
-  questions.push("Has this come up before?");
+  const questions = [t("starter.week")];
+  if (worst?.label) questions.push(t("starter.behind", { label: worst.label.toLowerCase() }));
+  if (labels[0]) questions.push(t("starter.outlets", { label: labels[0].toLowerCase() }));
+  questions.push(t("starter.before"));
   return questions.slice(0, 4);
 }
 
@@ -280,6 +290,7 @@ export function ClientDashboard({
   onOpenRisks,
   onOpenMentions,
 }: Props) {
+  const { t, time } = useLanguage();
   const history = chatAnswer?.history ?? [];
   const endRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -316,7 +327,7 @@ export function ClientDashboard({
     onAskChat(chatQuestion);
   }
 
-  const starters = starterQuestions(dash);
+  const starters = starterQuestions(dash, t);
   const empty = history.length === 0;
 
   return (
@@ -331,13 +342,14 @@ export function ClientDashboard({
       />
 
       <div className="desk-body">
-        <section className="conversation" aria-label="Conversation">
+        <section className="conversation" aria-label={t("desk.conversation")}>
           <div className="thread">
             {empty ? (
               <div className="thread-empty">
                 <p>
-                  Ask about {client?.name ? <strong>{client.name}</strong> : "this account"} and
-                  the answer comes from stored articles, with the sources beside it.
+                  {client?.name
+                    ? t("desk.intro", { name: client.name })
+                    : t("desk.introNoName")}
                 </p>
               </div>
             ) : (
@@ -356,14 +368,13 @@ export function ClientDashboard({
 
             {pending ? (
               <article className="turn turn-assistant">
-                <div className="turn-body turn-pending">{chatStatus || "Searching stored articles…"}</div>
+                <div className="turn-body turn-pending">{chatStatus || t("desk.searching")}</div>
               </article>
             ) : null}
 
             {!pending && chatAnswer?.retrieval?.abstained ? (
               <p className="thread-note">
-                No stored article matched closely enough to answer from, so nothing was
-                written. {chatAnswer.retrieval.abstention_reason}
+                {t("desk.noMatch")} {chatAnswer.retrieval.abstention_reason}
               </p>
             ) : null}
 
@@ -390,7 +401,7 @@ export function ClientDashboard({
                 className="composer-input"
                 value={chatQuestion}
                 rows={1}
-                placeholder="Ask about coverage, a claim, or what to say"
+                placeholder={t("desk.placeholder")}
                 onChange={(event) => onChatQuestionChange(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
@@ -400,13 +411,13 @@ export function ClientDashboard({
                 }}
               />
               <button className="composer-send" type="submit" disabled={pending || !chatQuestion.trim()}>
-                Ask
+                {t("desk.ask")}
               </button>
             </div>
             <div className="composer-footer">
               {history.length ? (
                 <button type="button" className="link-button" onClick={onNewChat}>
-                  New conversation
+                  {t("desk.newConversation")}
                 </button>
               ) : null}
               {chatStatus && !pending ? <span className="composer-status">{chatStatus}</span> : null}
@@ -414,12 +425,10 @@ export function ClientDashboard({
           </form>
         </section>
 
-        <aside className="source-rail" ref={railRef} aria-label="Sources for this answer">
+        <aside className="source-rail" ref={railRef} aria-label={t("rail.count", { count: citations.length })}>
           {citations.length ? (
             <>
-              <p className="rail-head">
-                {citations.length} {citations.length === 1 ? "source" : "sources"} behind this answer
-              </p>
+              <p className="rail-head">{t("rail.count", { count: citations.length })}</p>
               {citations.map((citation) => {
                 const article = articlesById.get(Number(citation.article_id));
                 return (
@@ -427,18 +436,18 @@ export function ClientDashboard({
                     <p className="rail-meta">
                       <span className="rail-label">{citation.label}</span>
                       {citation.source_name}
-                      {citation.published_at ? ` · ${TIME.format(new Date(citation.published_at))}` : ""}
+                      {citation.published_at ? ` · ${time(new Date(citation.published_at))}` : ""}
                     </p>
                     <p className="rail-claim">{citation.claim}</p>
                     <p className="rail-actions">
                       {article ? (
                         <button type="button" className="link-button" onClick={() => onInspectArticle(article)}>
-                          Open
+                          {t("rail.open")}
                         </button>
                       ) : null}
                       {citation.url ? (
                         <a href={citation.url} target="_blank" rel="noreferrer">
-                          Portal
+                          {t("rail.portal")}
                         </a>
                       ) : null}
                     </p>
@@ -447,9 +456,7 @@ export function ClientDashboard({
               })}
             </>
           ) : (
-            <p className="rail-head rail-quiet">
-              Sources appear here once you ask something.
-            </p>
+            <p className="rail-head rail-quiet">{t("rail.empty")}</p>
           )}
         </aside>
       </div>
