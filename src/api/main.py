@@ -7239,17 +7239,17 @@ def get_client_saved_topics(
     return rows
 
 
-@app.get("/api/v1/clients/{client_id}/briefs/daily",
-         response_model=ClientDailyBriefResponse)
-def get_client_daily_brief(
-    client_id: int,
-    days: int = Query(default=1, le=30),
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    """Client-specific daily brief from watchlist matches and risk items."""
-    client = _get_client_or_404(db, client_id)
-    _authorize_client_access(user, client_id)
+def compose_client_daily_brief(
+    db: Session, client: Client, days: int = 1,
+) -> ClientDailyBriefResponse:
+    """The client's own morning brief, with no request around it.
+
+    Lifted out of the endpoint so the 07:00 sender can post the brief
+    the dashboard shows rather than composing a second, different one.
+    Two things calling the same function is the only way the email and
+    the screen stay the same brief.
+    """
+    client_id = client.id
     since = utc_now() - datetime.timedelta(days=days)
     watchlist = _dedupe_watchlist_items(
         db.query(ClientWatchlistItem)
@@ -7311,6 +7311,20 @@ def get_client_daily_brief(
         copy_text=copy_text,
         digest=digest,
     )
+
+
+@app.get("/api/v1/clients/{client_id}/briefs/daily",
+         response_model=ClientDailyBriefResponse)
+def get_client_daily_brief(
+    client_id: int,
+    days: int = Query(default=1, le=30),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Client-specific daily brief from watchlist matches and risk items."""
+    client = _get_client_or_404(db, client_id)
+    _authorize_client_access(user, client_id)
+    return compose_client_daily_brief(db, client, days=days)
 
 
 @app.get("/api/v1/clients/{client_id}/triage",
@@ -7864,6 +7878,74 @@ def set_client_identity_verification(
         verified_by=staff.email,
     )
     return _identity_verification_response(client)
+
+
+@app.post("/api/v1/admin/briefs/daily/send")
+def send_client_daily_briefs_now(
+    country_code: str = "mk",
+    dry_run: bool = True,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """Send this morning's brief to every account that wants one.
+
+    `dry_run` defaults to true for the same reason the weekly send does:
+    this puts something in a client's inbox, and that should take a
+    deliberate act. A dry run composes every message in full -- subject,
+    both bodies, headers -- and sends none, so what it reports is what
+    would go out.
+    """
+    from src.delivery import daily_brief_email
+
+    transport = daily_brief_email.CollectingTransport() if dry_run else None
+    report = daily_brief_email.send_daily_briefs(
+        db, country_code=country_code, transport=transport,
+    )
+    if dry_run:
+        db.rollback()
+    body = report.as_dict()
+    body["dry_run"] = dry_run
+    if dry_run and transport is not None:
+        body["would_send"] = len(transport.messages)
+        body["subjects"] = [message["Subject"] for message in transport.messages]
+    return body
+
+
+@app.post("/api/v1/admin/clients/{client_id}/daily-brief")
+def set_client_daily_brief(
+    client_id: int,
+    enabled: bool = True,
+    db: Session = Depends(get_db),
+    staff: User = Depends(require_staff),
+):
+    """Turn the 07:00 brief on or off for one account.
+
+    Operator-set rather than a one-click token in the footer: the
+    address is the one on the account and the brief is part of what the
+    account is for, so this is a service setting and not a mailing
+    list. The footer says who to tell.
+    """
+    from src.delivery import daily_brief_email
+
+    client = _get_client_or_404(db, client_id)
+    stored = dict(client.settings_json or {})
+    stored[daily_brief_email.SETTING] = bool(enabled)
+    # Reassigned rather than mutated: SQLAlchemy does not see a change
+    # inside a JSON column that was edited in place, so the setting
+    # would have been read back as whatever it was before.
+    client.settings_json = stored
+    db.commit()
+    db.refresh(client)
+    logger.info(
+        "client_daily_brief_setting_changed",
+        client_id=client_id, enabled=bool(enabled), changed_by=staff.email,
+    )
+    return {
+        "client_id": client.id,
+        "client_name": client.name,
+        "daily_brief_email": daily_brief_email.wants_the_brief(client),
+        "has_address": bool((client.email or "").strip()),
+    }
 
 
 @app.get("/api/v1/admin/features")

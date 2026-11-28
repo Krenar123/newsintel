@@ -236,14 +236,28 @@ def build_brief_summary(
         sentences.append(f"{label}: {_lead(lead, label)}")
         if lead.get("article_id"):
             grounded.append(lead["article_id"])
+    # Whatever the opening sentence has already named. "Also active"
+    # means the subjects the lead did not cover, and with no confident
+    # attack to lead on, `lead_item` is None and every ranked subject
+    # counted as an "other" -- so a figure watching one name read
+    # "Coverage matched Христијан Мицкоски ... Also active: Христијан
+    # Мицкоски." One subject, named twice, in the sentence that is
+    # supposed to say what else moved.
+    named: list[dict] = []
+    if lead_item:
+        named = [lead_item]
     elif ranked:
-        labels = ", ".join(item.get("label", "?") for item in ranked[:3])
+        named = ranked[:3]
+        labels = ", ".join(item.get("label", "?") for item in named)
         sentences.append(
             f"Coverage matched {labels}, with no attacker identified confidently "
             f"enough to name."
         )
 
-    others = [item for item in ranked if item is not lead_item]
+    others = [
+        item for item in ranked
+        if not any(item is already for already in named)
+    ]
     if others:
         clauses = []
         for item in others[:NAMED_THEMES]:
