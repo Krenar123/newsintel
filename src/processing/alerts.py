@@ -148,12 +148,40 @@ class MatchedArticle:
 
 @dataclass
 class AlertEvaluation:
-    """Result of evaluating a single alert against new articles."""
+    """Result of evaluating a single alert against new articles.
+
+    `matched_articles` is a sample, not the result. Every evaluator
+    caps it at ten, the email and the webhook show five of those, and
+    the message used to carry whichever number that evaluator happened
+    to have: an alert on resignation language said "55 articles match
+    keywords", recorded ten, and sent five links with nothing to say
+    the other fifty existed.
+
+    So the count is kept apart from the sample and the sample says it
+    is one. `total_matched` is how many there are; `len(matched_articles)`
+    is how many are attached.
+    """
     alert_id: int
     alert_name: str
     triggered: bool
     matched_articles: list[MatchedArticle] = field(default_factory=list)
     message: str = ""
+    total_matched: Optional[int] = None
+
+    @property
+    def matched_count(self) -> int:
+        """How many articles matched, not how many are attached."""
+        if self.total_matched is None:
+            return len(self.matched_articles)
+        return self.total_matched
+
+    def sample_note(self, shown: Optional[int] = None) -> str:
+        """`showing 5 of 55`, or nothing when the sample is the whole."""
+        shown = len(self.matched_articles) if shown is None else shown
+        shown = min(shown, len(self.matched_articles))
+        if shown >= self.matched_count:
+            return ""
+        return f"showing {shown} of {self.matched_count}"
 
 
 class AlertEngine:
@@ -254,8 +282,11 @@ class AlertEngine:
                 triggered=False, message="Missing entity_id",
             )
 
-        # Find recent articles mentioning this entity
-        results = (
+        # Find recent articles mentioning this entity. The count is
+        # asked for separately because the rows are capped at ten, and
+        # "10 new articles mention X" when there are two hundred is a
+        # quieter lie than it looks on a push notification.
+        matching = (
             self.session.query(Article, EntityMention)
             .join(EntityMention)
             .filter(
@@ -263,10 +294,9 @@ class AlertEngine:
                 Article.ingested_at >= since,
                 or_(Article.quality_status == None, Article.quality_status != "excluded"),
             )
-            .order_by(Article.published_at.desc())
-            .limit(10)
-            .all()
         )
+        total = matching.count()
+        results = matching.order_by(Article.published_at.desc()).limit(10).all()
 
         if not results:
             return AlertEvaluation(
@@ -295,7 +325,8 @@ class AlertEngine:
             alert_name=alert.name,
             triggered=True,
             matched_articles=matched,
-            message=f"{len(matched)} new articles mention {entity_name}",
+            total_matched=total,
+            message=f"{total} new article(s) mention {entity_name}",
         )
 
     def _eval_keyword(
@@ -359,7 +390,8 @@ class AlertEngine:
             alert_name=alert.name,
             triggered=len(matched) > 0,
             matched_articles=matched[:10],
-            message=f"{len(matched)} articles match keywords",
+            total_matched=len(matched),
+            message=f"{len(matched)} article(s) match keywords",
         )
 
     def _eval_category(
@@ -389,6 +421,7 @@ class AlertEngine:
                 Source.country_code == alert.country_code
             )
 
+        total = query.count()
         articles = query.limit(10).all()
 
         matched = [
@@ -408,7 +441,8 @@ class AlertEngine:
             alert_name=alert.name,
             triggered=len(matched) > 0,
             matched_articles=matched,
-            message=f"{len(matched)} new {category} articles",
+            total_matched=total,
+            message=f"{total} new {category} article(s)",
         )
 
     def _eval_sentiment(
@@ -529,6 +563,7 @@ class AlertEngine:
                 message=f"Only {count} articles (threshold: {min_articles})",
             )
 
+        total = query.count()
         articles = query.limit(10).all()
         matched = [
             MatchedArticle(
@@ -547,7 +582,8 @@ class AlertEngine:
             alert_name=alert.name,
             triggered=True,
             matched_articles=matched,
-            message=f"Volume spike: {count} articles about '{keyword}' in {hours}h",
+            total_matched=count,
+            message=f"Volume spike: {count} article(s) about '{keyword}' in {hours}h",
         )
 
     def _eval_risk_score(
@@ -607,6 +643,7 @@ class AlertEngine:
         if status:
             query = query.filter(StoryCluster.status == status)
 
+        total = query.count()
         clusters = query.order_by(StoryCluster.source_count.desc()).limit(10).all()
         matched = []
         for cluster in clusters:
@@ -626,7 +663,8 @@ class AlertEngine:
             alert_name=alert.name,
             triggered=bool(matched),
             matched_articles=matched,
-            message=f"{len(matched)} stories spread to {min_sources}+ sources",
+            total_matched=total,
+            message=f"{total} story/stories spread to {min_sources}+ sources",
         )
 
     def _eval_attack_theme(
@@ -675,7 +713,11 @@ class AlertEngine:
             alert_name=alert.name,
             triggered=len(matched) >= min_count,
             matched_articles=matched[:10],
-            message=f"{len(matched)} articles match {category.replace('_', ' ')} attack language",
+            total_matched=len(matched),
+            message=(
+                f"{len(matched)} article(s) match "
+                f"{category.replace('_', ' ')} attack language"
+            ),
         )
 
     def _record_trigger(self, alert: Alert, evaluation: AlertEvaluation):
@@ -685,9 +727,11 @@ class AlertEngine:
 
         notification = AlertNotification(
             alert_id=alert.id,
-            articles_matched=len(evaluation.matched_articles),
+            # How many matched, not how many fitted in the sample.
+            articles_matched=evaluation.matched_count,
             payload={
                 "message": evaluation.message,
+                "articles_shown": len(evaluation.matched_articles),
                 "articles": [
                     {
                         "id": m.article_id,
@@ -774,6 +818,11 @@ class NotificationDispatcher:
             f"• <{m.url}|{m.title}> ({m.match_reason})"
             for m in evaluation.matched_articles[:5]
         )
+        # Five links under "55 articles match keywords" reads as the
+        # fifty-five unless it says otherwise.
+        sample_note = evaluation.sample_note(5)
+        if sample_note:
+            articles_text = f"{articles_text}\n_{sample_note}_"
 
         payload = {
             "text": f"🔔 *{alert.name}*\n{evaluation.message}",
@@ -876,6 +925,12 @@ class NotificationDispatcher:
             f'{m.source_name} | {m.match_reason}</span></div>'
             for m in evaluation.matched_articles[:5]
         )
+        sample_note = evaluation.sample_note(5)
+        if sample_note:
+            articles_html += (
+                '<p style="font-size:12px;color:#888;margin-top:12px;">'
+                f'{sample_note}. Open the dashboard for the rest.</p>'
+            )
 
         html_body = f"""
         <div style="font-family:sans-serif;max-width:600px;margin:0 auto;">
