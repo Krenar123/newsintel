@@ -100,17 +100,35 @@ def accepted_names(annotation: dict) -> list[str]:
     return [fold(name) for name in names if name]
 
 
-def attacker_is_right(reported: str | None, annotation: dict) -> bool:
+def attacker_is_right(
+    reported: str | None,
+    annotation: dict,
+    canonical: dict[str, str] | None = None,
+) -> bool:
+    """Whether the name printed is the one the label means.
+
+    `canonical` maps the spellings an article uses to the name the
+    registry holds, and both sides go through it. A label written from
+    the text says "Rrjeti për Mbrojtjen nga Diskriminimi"; the product
+    prints "Мрежа за заштита од дискриминација", which is the same body
+    under the name a client is shown. Comparing the strings called that
+    wrong, and would call every Albanian surface form wrong the moment
+    the registry learned to resolve it -- scoring a registry fix as a
+    regression.
+    """
     if not reported:
         return False
-    reported_fold = fold(reported)
+    resolve = {fold(form): fold(name) for form, name in (canonical or {}).items()}
+    reported_fold = resolve.get(fold(reported), fold(reported))
     for name in accepted_names(annotation):
-        if reported_fold == name:
-            return True
-        # "СДСМ" for "Панче Милевски-Панта од ... на СДСМ" and the like:
-        # a name the label accepts, found inside it, is the same answer.
-        if reported_fold in name.split() or reported_fold in name:
-            return True
+        for candidate in {name, resolve.get(name, name)}:
+            if reported_fold == candidate:
+                return True
+            # "СДСМ" for "Панче Милевски-Панта од ... на СДСМ" and the
+            # like: a name the label accepts, found inside it, is the
+            # same answer.
+            if reported_fold in candidate.split() or reported_fold in candidate:
+                return True
     return False
 
 
@@ -156,7 +174,7 @@ def score(records: list[dict], arm: str) -> Tally:
                 tally.missed += 1
             elif not result["attacker"]:
                 tally.unattributed += 1
-            elif attacker_is_right(result["attacker"], annotation):
+            elif attacker_is_right(result["attacker"], annotation, canonical):
                 tally.named_right += 1
             else:
                 tally.named_wrong += 1
