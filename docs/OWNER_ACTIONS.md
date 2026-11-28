@@ -267,6 +267,28 @@ those names stay out of client-facing answers. Pass
 `--no-create-entities` to attach offices only to names you already
 hold.
 
+## 6d. Work The Entity Review Queue
+
+This is the product's operator bottleneck, and three features wait on
+it: the weekly brief will not name an unreviewed person, precedent
+search will not take one as a subject, and the Wikidata office import
+files new names into it. Clearing it is what turns those on.
+
+Admin → Data quality → Entity Review. It opens on the names **more
+than one outlet carries**, which on a real corpus was 33 of 562 — the
+rest were seen once, in one outlet, and are rarely decidable and
+rarely matter. Each row shows the outlets, how many articles, and one
+sentence the name appears in, which is usually enough to decide in a
+second. Tick several and use **Approve selected** or **Hide
+selected**; renaming and retyping stay per-name, because a bulk
+control that offered them would be a way to mislabel fifty names at
+once.
+
+Start at the top tier and work down. The second tier — seen more than
+once in a single outlet — is where a portal's page furniture collects:
+on the test corpus six names from one outlet's sports widget accounted
+for 237 mentions.
+
 ## 7. Apply Database Migrations
 
 Run this once per deployment, before starting the API, and never from two

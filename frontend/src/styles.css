@@ -4769,3 +4769,88 @@ strong {
   line-height: 1.6;
   max-width: 72ch;
 }
+
+/* Entity review. The queue is the product's operator bottleneck --
+   three features wait on it -- and it was a wall of names with a
+   mention count each. These show its shape and the evidence for one
+   decision. */
+.review-shape {
+  display: grid;
+  gap: 12px;
+  padding: 14px 0 18px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+
+.review-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 76ch;
+}
+
+.review-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review-tiers button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.review-tiers button span {
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-tiers button.is-active {
+  border-color: var(--accent-400);
+  background: var(--accent-50);
+  color: var(--ink);
+}
+
+.review-tiers button.is-active span {
+  color: var(--accent-700);
+}
+
+.review-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 16px;
+  font-size: 13.5px;
+  color: var(--subtle);
+}
+
+.review-pick {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  cursor: pointer;
+}
+
+.review-evidence {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* The one line a reviewer reads to decide whether a name is real. */
+.review-example {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink);
+  border-left: 2px solid var(--line);
+  padding-left: 11px;
+  max-width: 72ch;
+}
