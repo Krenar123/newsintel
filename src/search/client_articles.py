@@ -13,7 +13,7 @@ per endpoint.
 """
 
 import datetime
-from typing import Optional
+from typing import Iterable, Optional
 from urllib.parse import urlparse
 
 from sqlalchemy import and_, func, or_, select, union_all
@@ -82,12 +82,23 @@ def matching_watchlist_articles(
     since: datetime.datetime,
     limit: int = 20,
     until: Optional[datetime.datetime] = None,
+    also_matching: Optional[Iterable[str]] = None,
 ) -> list[Article]:
     """Find recent articles/posts matching a client's tracked items.
 
     ``until`` closes the window at the top, so the same matcher can
     count the period before this one -- which is what turns a tile
     reading "9 mentions" into one that says whether nine is a lot.
+
+    ``also_matching`` narrows the result to articles that carry one of
+    these words as well. The rows come back newest first and ``limit``
+    cuts the oldest off, which is right for a dashboard and wrong for a
+    question: a client watching a party in a busy month matched 744
+    articles over thirty days, and the newest hundred and twenty of them
+    covered the last three hours. Everything older was unreachable, so
+    asking about a bank failure from a fortnight ago searched one
+    evening of unrelated coverage. Narrowing first makes the hundred and
+    twenty the ones the question is about.
     """
     if not watchlist:
         return []
@@ -150,6 +161,12 @@ def matching_watchlist_articles(
     if not conditions:
         return []
 
+    narrowing = article_text_match(db, list(also_matching)) if also_matching else None
+    if also_matching and narrowing is None:
+        # Words were asked for and none of them is usable. Returning the
+        # newest articles instead would answer a question nobody asked.
+        return []
+
     if len(conditions) == 1:
         query = query.filter(conditions[0])
     else:
@@ -166,6 +183,9 @@ def matching_watchlist_articles(
         ]
         matched_ids = union_all(*id_queries).subquery()
         query = query.filter(Article.id.in_(select(matched_ids.c.id)))
+
+    if narrowing is not None:
+        query = query.filter(narrowing)
 
     articles = (
         query

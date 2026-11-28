@@ -624,6 +624,12 @@ class ClientChatResponse(BaseModel):
     confidence: dict = Field(default_factory=dict)
     generation: dict = Field(default_factory=dict)
     retrieval: dict = Field(default_factory=dict)
+    #: What the product could not answer: words of the question no
+    #: permitted article contains, and whether the question named
+    #: nothing to look up. A client who asks about an earthquake in a
+    #: corpus holding no earthquake is owed that sentence rather than
+    #: eight articles about the city.
+    unanswered: dict = Field(default_factory=dict)
     history: list[ClientChatTurnResponse] = Field(default_factory=list)
     saved_briefing_id: Optional[int] = None
     disclaimer: str

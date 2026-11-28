@@ -884,9 +884,9 @@ the review queue) → verification only if the account will *act as* a figure
 the history. A new client must never see an empty dashboard; the backfill
 is what makes day one credible, and it is a one-off ~$20 on Haiku Batch.
 
-## F. Measurement — ENTITY 26 November, ATTACKS 28 November 2026
+## F. Measurement — DONE 28 November 2026
 
-Chat answers still have no graded set. The entity half has one: `evals/entity_extraction/gold.jsonl`, 90 real articles
+All three halves now have a graded set. The entity one: `evals/entity_extraction/gold.jsonl`, 90 real articles
 from 26 sources in Macedonian and Albanian -- the fifteen partisan
 portals among them -- 703 hand-labelled entities, scored by
 `scripts/evaluate_entity_annotations.py --extractor`.
@@ -941,7 +941,43 @@ the accusers are a civil-society network, a columnist and a mayor's
 brother -- people the registry does not hold. The bottleneck there is the
 registry, not the sentence logic.
 
-Still missing: a graded question set with expected citations for chat.
+### Chat answers — DONE 28 November 2026
+
+`evals/chat_answers/`, 26 questions asked of six client workspaces over
+the 26 November corpus, 489 hand-read judgements, scored by
+`scripts/evaluate_chat_answers.py`. Twelve of the questions are not
+invented: they are the four one-click prompts the dashboard builds from
+each client's own watchlist, in all three interface languages, recorded
+exactly as the product composes them.
+
+**What shipped that morning: of the citations under its answers, 23 of
+150 were about what was asked -- 15% -- and it found 4 of the 57
+articles that answer the questions, 7%. It never once said it had
+nothing.** After nine fixes the same set scores **35% / 47%, 4 of 4 on
+saying so, and 96% on answering the question that was asked.**
+
+Two of the nine are worth knowing beyond this product:
+
+- **The thirty-day window was the last three hours.** The chat reads a
+  client's matched articles newest first and keeps 120. A party war
+  room matched 744 over thirty days and the newest 120 spanned under
+  three hours, so a question about a bank failure from a fortnight ago
+  searched one evening of unrelated coverage -- while the restrictions
+  line told the client they were being answered over thirty days. That
+  one defect is almost all of the missing recall: lifting the cap alone
+  took 7% to 47%.
+- **The question was searched for with the words it was asked in.**
+  "Што е кажано за мене оваа недела?" has no subject in it, so the
+  query became оваа and недела; the top citation was an article about
+  Sunday as a working day, a bear in a library was number six, and the
+  confidence read "high".
+
+What no retrieval fix reaches: **an English-language client cannot
+search this corpus at all.** The word *budget* is in no article in the
+window, because the articles are Macedonian and Albanian, and the
+product ships an English interface. That needs the question translated
+before it is searched, or the articles indexed in English. The chat now
+at least names the word it has never seen.
 
 ## G. Small things that are already there
 

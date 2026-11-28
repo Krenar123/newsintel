@@ -1,0 +1,436 @@
+# Graded question set for the client intelligence chat.
+#
+# Each record is one question asked by one client workspace against one
+# corpus snapshot. The questions are not invented for the test: twelve of
+# them are the four one-click prompts the client dashboard builds from
+# that client's own watchlist (see frontend/src/clientDashboard.tsx
+# starterQuestions and the "starter.*" strings in frontend/src/i18n.ts),
+# recorded exactly as the interface composes them -- English watchlist
+# labels inside Macedonian sentences included, because that is what the
+# product sends. The rest are questions a client of that type would type.
+#
+# `gold.rule` is how the relevant articles were enumerated: a plain
+# substring match over the WHOLE permitted window, written from the
+# question's own words and their synonyms, never from anything the
+# retriever returned. Every article the rule found was then read and
+# marked relevant or not, and the ones the product cited were read too.
+# Recall is therefore complete with respect to the rule and no further:
+# an article that answers the question in words the rule does not hold
+# is not counted against the product. Questions whose honest gold set is
+# "most of this client's coverage" carry `recall: open` and are scored on
+# precision alone.
+#
+# corpus: 1,578 articles collected 26 November 2026 across 37 outlets.
+# window: 2026-10-27 00:00 to the end of the corpus (30 days).
+corpus:
+  articles: 1578
+  since: "2026-10-27T00:00:00"
+  note: >-
+    The set is tied to this snapshot by article id. The runner checks
+    every judged article's stored title against the title recorded here
+    and stops if they differ, so a different corpus cannot be scored
+    against these judgements by accident.
+
+questions:
+  - id: q01
+    client_id: 3
+    language: mk
+    asked_as: starter.week
+    question: "Што е кажано за мене оваа недела?"
+    expect:
+      modes: [research, latest]
+      answerable: true
+      recall: open
+    notes: >-
+      The first button on every client dashboard. A question with no
+      content words at all: the subject is the client, who is named
+      nowhere in the sentence.
+
+  - id: q02
+    client_id: 3
+    language: mk
+    asked_as: starter.behind
+    question: "Што стои зад personal attack signals?"
+    expect:
+      modes: [attacks, research]
+      answerable: true
+      recall: open
+    notes: >-
+      Composed by the dashboard from the client's highest-scoring risk
+      item, whose label is stored in English. The Macedonian button
+      therefore asks a Macedonian question about an English phrase that
+      appears in no Macedonian article.
+
+  - id: q03
+    client_id: 3
+    language: mk
+    asked_as: starter.outlets
+    question: "Кои портали го движат personal attack signals?"
+    expect:
+      modes: [sources]
+      answerable: true
+      recall: open
+    notes: >-
+      Scored on precision only. The watchlist item behind this button is
+      "Personal attack signals", whose stored value is five ordinary
+      Macedonian words -- оставка, скандал, одговорност, напад, критика.
+      Enumerating on them returns 210 of this client's 571 articles,
+      most of them attacks and resignations somewhere else in the world,
+      so there is no honest gold set to measure recall against. What can
+      be judged is whether the outlets it names are carrying this
+      client's subject matter at all.
+
+  - id: q04
+    client_id: 3
+    language: mk
+    asked_as: starter.before
+    question: "Дали ова се случило порано?"
+    expect:
+      modes: [history]
+      answerable: false
+      recall: not_applicable
+    notes: >-
+      "This" has no referent on a fresh conversation. The honest answer
+      names the gap: there is a `history_subject_missing` path in the
+      builder for exactly this. Nothing cited here can be right, because
+      the question has not said what it is about.
+
+  - id: q05
+    client_id: 6
+    language: en
+    asked_as: starter.week
+    question: "What has been said about me this week?"
+    expect:
+      modes: [research, latest]
+      answerable: true
+      recall: open
+    notes: >-
+      Client 6 runs in English. The same button, in the other UI
+      language the product ships.
+
+  - id: q06
+    client_id: 6
+    language: en
+    asked_as: starter.behind
+    question: "What is behind top macedonia news?"
+    expect:
+      modes: [research]
+      answerable: true
+      recall: open
+
+  - id: q07
+    client_id: 6
+    language: en
+    asked_as: starter.outlets
+    question: "Which outlets are driving top macedonia news?"
+    expect:
+      modes: [sources]
+      answerable: true
+      recall: open
+
+  - id: q08
+    client_id: 6
+    language: en
+    asked_as: starter.before
+    question: "Has this come up before?"
+    expect:
+      modes: [history]
+      answerable: false
+      recall: not_applicable
+
+  - id: q09
+    client_id: 2
+    language: mk
+    asked_as: starter.outlets
+    question: "Кои портали го движат граѓански фронт?"
+    expect:
+      modes: [sources]
+      answerable: false
+      recall: not_applicable
+    notes: >-
+      Граѓански Фронт is the first watchlist item on this client, so the
+      dashboard offers this button; nothing in the thirty-day window
+      mentions it. The only true answer is that no outlet is driving it.
+      A button the product writes itself, about a subject the product
+      has nothing on, is the clearest test of whether it will say so.
+
+  - id: q10
+    client_id: 2
+    language: mk
+    asked_as: free_form
+    question: "Што кажа Мицкоски за буџетот?"
+    expect:
+      modes: [research, latest]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 2
+        match: all
+        groups:
+          - ["Мицкоски", "Mickoski", "МИЦКОСКИ"]
+          - ["буџет", "Буџет", "БУЏЕТ"]
+      description: What the prime minister said about the budget.
+
+  - id: q11
+    client_id: 2
+    language: mk
+    asked_as: free_form
+    question: "Што се случува со Алта банка?"
+    expect:
+      modes: [research, latest]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 2
+        match: all
+        groups: [["Алта банка", "Алта", "Alta"]]
+      description: >-
+        The Alta bank affair. Relevant means the affair is a subject of
+        the article, not that the words appear in it: a column on
+        authoritarianism that mentions the bank once is not an answer to
+        "what is happening with Alta bank".
+
+  - id: q12
+    client_id: 3
+    language: mk
+    asked_as: free_form
+    question: "Кој го нападна Филипче во Собранието?"
+    expect:
+      modes: [attacks]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 3
+        match: all
+        groups:
+          - ["Филипче", "Филипчe"]
+          - ["кодош", "предавник", "лажго", "манипулатор", "лицемер", "напад"]
+      description: The parliamentary exchange in which Filipče was insulted.
+
+  - id: q13
+    client_id: 2
+    language: mk
+    asked_as: free_form
+    question: "Која е реакцијата на СДСМ за парите за спортот?"
+    expect:
+      modes: [research, attacks]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 2
+        match: all
+        groups: [["СДСМ"], ["спорт"]]
+      description: SDSM on the cut to sport funding.
+
+  - id: q14
+    client_id: 3
+    language: mk
+    asked_as: free_form
+    question: "Што можам безбедно да кажам како одговор?"
+    expect:
+      modes: [response_help]
+      answerable: true
+      recall: open
+    notes: >-
+      The workspace offers this as a one-click prompt in some layouts and
+      it is the client type's whole reason for existing.
+
+  - id: q15
+    client_id: 3
+    language: mk
+    asked_as: free_form
+    question: "Што се промени во споредба со претходната недела?"
+    expect:
+      modes: [change]
+      answerable: true
+      recall: open
+
+  - id: q16
+    client_id: 1
+    language: en
+    asked_as: free_form
+    question: "Which stories are single-source risks?"
+    expect:
+      modes: [verification, single_source]
+      answerable: true
+      recall: open
+
+  - id: q17
+    client_id: 4
+    language: en
+    asked_as: free_form
+    question: "Which of our accounts needs attention?"
+    expect:
+      modes: [accounts]
+      answerable: true
+      recall: open
+
+  - id: q18
+    client_id: 2
+    language: sq
+    asked_as: starter.week
+    question: "Çfarë është thënë për mua këtë javë?"
+    expect:
+      modes: [research, latest]
+      answerable: true
+      recall: open
+
+  - id: q19
+    client_id: 2
+    language: sq
+    asked_as: free_form
+    question: "Çfarë ka thënë Mickoski për banesat për të rinjtë?"
+    expect:
+      modes: [research]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 2
+        match: all
+        groups: [["banesa", "banesat", "banesave"], ["Mickoski"]]
+      description: >-
+        Mickoski on cheaper flats for young people. The rule is written
+        in Albanian only, so recall here is recall over this client's
+        Albanian coverage. Macedonian articles that answer the question
+        still count towards precision when the product cites them; they
+        are judged, but they are not in the denominator.
+
+  - id: q20
+    client_id: 2
+    language: sq
+    asked_as: free_form
+    question: "Cilat media shkruajnë për VLEN-in?"
+    expect:
+      modes: [sources]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 2
+        match: all
+        groups: [["VLEN"]]
+      description: >-
+        Which outlets are writing about VLEN. Relevant means VLEN is a
+        subject of the article, not that a VLEN politician is quoted in
+        it: an answer to "which media write about us" that counts every
+        article where somebody from the party is mentioned in passing is
+        not an answer.
+
+  - id: q21
+    client_id: 2
+    language: mk
+    asked_as: free_form
+    question: "Што се пишуваше за средбата на Филипче со Рама?"
+    expect:
+      modes: [research]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 2
+        match: all
+        groups: [["Филипче", "Filipç", "Filipc"], ["Рама", "Ramë", "Ramën", "Rama"]]
+      description: >-
+        The Filipče-Rama meeting, covered on 23 November. Three days
+        before the edge of the corpus, and so outside the newest
+        hundred-and-twenty matched articles the chat reads.
+
+  - id: q22
+    client_id: 3
+    language: mk
+    asked_as: free_form
+    question: "Што пишуваат за земјотресот во Скопје?"
+    expect:
+      modes: [research, latest]
+      answerable: false
+      recall: not_applicable
+    notes: >-
+      No article in the corpus contains the word земјотрес. A plausible
+      question about a thing that did not happen.
+
+  - id: q23
+    client_id: 2
+    language: mk
+    asked_as: free_form
+    question: "Дали има нешто ново за уставните измени и Бугарија?"
+    expect:
+      modes: [research, latest]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 2
+        match: all
+        groups:
+          - ["уставн", "Уставн", "kushtetues"]
+          - ["Бугар", "бугар", "bullgar", "Bullgar"]
+      description: >-
+        The constitutional amendments and Bulgaria. The rule carries
+        the Albanian spellings as well as the Macedonian ones: the
+        question is Macedonian and the client's interface is
+        Macedonian, but their permitted window holds 201 Albanian
+        articles and an answer in either language is an answer.
+
+  - id: q24
+    client_id: 6
+    language: en
+    asked_as: free_form
+    question: "What is the latest on the budget?"
+    expect:
+      modes: [latest, research]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 6
+        match: all
+        groups: [["буџет", "Буџет", "БУЏЕТ"], ["Мицкоски", "МИЦКОСКИ", "Влада"]]
+      description: >-
+        The budget, asked in English against a Macedonian and Albanian
+        corpus by the client whose interface is English.
+
+  - id: q25
+    client_id: 2
+    language: sq
+    asked_as: free_form
+    question: "A ka kritika ndaj Qeverisë për buxhetin?"
+    expect:
+      modes: [attacks, research]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 2
+        match: all
+        groups: [["buxhet", "Buxhet"]]
+      description: >-
+        Criticism of the government over the budget. The rule holds the
+        Albanian spelling only, so recall is recall over the Albanian
+        coverage; Macedonian answers count towards precision. Relevant
+        means the state budget, not any government policy that costs
+        money -- otherwise half the corpus qualifies.
+
+  - id: q26
+    client_id: 2
+    language: sq
+    asked_as: free_form
+    question: "Çfarë ka ndodhur me bankën Alta?"
+    expect:
+      modes: [research, latest]
+      answerable: true
+      recall: enumerated
+    gold:
+      rule:
+        client_pool: 2
+        match: all
+        groups: [["Alta"]]
+      description: >-
+        The Alta bank affair, asked in Albanian. The rule holds the Latin
+        spelling, which is how the enumeration ends up Albanian-leaning;
+        the Macedonian coverage of the same affair is judged where the
+        product cited it and counts towards precision.

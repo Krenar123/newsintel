@@ -14,16 +14,91 @@ from src.search.normalization import normalize_text, search_variants
 
 
 _TOKEN_RE = re.compile(r"[\w\u0400-\u04ff]+", flags=re.UNICODE)
-_STOPWORDS = {
-    "a", "about", "and", "are", "for", "from", "how", "in", "is", "latest",
-    "me", "of", "on", "please", "show", "tell", "that", "the", "this", "to",
-    "what", "when", "where", "which", "who", "why", "with", "mention",
-    "mentions", "coverage", "recent", "today",
-    "за", "со", "од", "на", "во", "и", "или", "ова", "тоа", "овој", "кој",
-    "која", "како", "каде", "кога", "зошто", "што", "ми", "кажи", "покажи",
-    "dhe", "e", "i", "kjo", "ku", "kush", "me", "nga", "per", "për", "që",
-    "si", "tek", "te", "çfarë",
+
+# The words a question is asked with, as against the words it is about.
+#
+# "Што е кажано за мене оваа недела?" has no subject in it at all: every
+# word belongs to the asking. Left in the query they are what gets
+# searched for, and on the real corpus "недела" found an article about
+# Sunday as a working day, "оваа" found a bear in a library, and the
+# client was shown both under a confidence of "high".
+#
+# This is a list, and a list is the few somebody thought of -- which is
+# why `rank_documents` also drops any term that turns out to match most
+# of the permitted articles, whether or not it is written here. Between
+# them: the ones we knew about, and the ones we did not.
+#
+# A word here is unreachable as a search term. `недела` is both "week"
+# and "Sunday", and a client asking about the Sunday trading debate by
+# that word alone will not find it; they will find it by Дурмиши, by
+# неработен ден, or by the watchlist item that put it on their screen.
+_ASKING_WORDS_EN = {
+    "a", "about", "all", "am", "and", "any", "anything", "are", "as", "at",
+    "attention", "be", "been", "before", "behind", "being", "between", "but",
+    "by", "can",
+    "come", "comes", "could", "coverage", "did", "do", "does", "driving",
+    "drive", "drives", "for", "from", "had", "has", "have", "happened",
+    "happening", "here", "how", "in", "into", "is", "it", "its", "latest",
+    "me", "mention", "mentions", "more", "most", "my", "need", "needs",
+    "needed", "new", "news", "now", "of", "on", "once", "or", "other", "our",
+    "out", "over", "please", "recent", "said", "say", "says", "should",
+    "show", "single", "some", "story", "stories", "tell", "than", "that",
+    "the",
+    "their", "then", "there", "these", "they", "this", "to", "today", "top",
+    "up", "us", "was", "we", "week", "weeks", "were", "what", "when",
+    "where", "which", "while", "who", "why", "will", "with", "would", "you",
+    "your",
+    # The kind of answer wanted, not the subject of it. A client asking
+    # which outlets are driving something is not asking for articles
+    # about outlets.
+    "account", "accounts", "client", "clients", "outlet", "outlets",
+    "portal", "portals", "publish", "risk", "risks", "safe", "safely",
+    "source", "sources", "write", "writes", "writing", "written",
 }
+_ASKING_WORDS_MK = {
+    "а", "ама", "би", "беше", "биде", "биле", "било", "во", "го", "ги",
+    "да", "дали", "денес", "до", "за", "зад", "зошто", "и", "или", "има",
+    "имаат", "ја", "кажа", "кажано", "кажи", "каде", "кај", "како", "кога",
+    "кои", "кој", "која", "кон", "ли", "ме", "мене", "ми", "мои", "мој",
+    "моја", "може", "многу", "му", "на", "нас", "наш", "наша", "наши", "не",
+    "недела", "нешто", "ни", "ништо", "но", "нов", "нова", "ново", "ова",
+    "оваа", "овие", "овој", "од", "по", "покажи", "порано", "пред", "при",
+    "само", "се", "сега", "си", "сите", "случи", "случило", "случува",
+    "со", "според", "стои", "та", "тоа", "треба", "уште", "што", "ќе",
+    # As above: the shape of the answer, not its subject. The verbs
+    # belong to the question too -- "Кои портали го движат X" and "Што
+    # пишуваат за X" are the templates the dashboard writes, and
+    # "движат" is not something a client is asking to read about.
+    "движат", "движи", "извор", "извори", "медиум", "медиуми",
+    "објавуваат", "пишува", "пишуваа", "пишуваат", "пишуваше",
+    "портал", "портали", "пренесуваат", "спомнува", "сторија", "стории",
+}
+_ASKING_WORDS_SQ = {
+    "a", "cila", "cilat", "cili", "dhe", "diçka", "dicka", "do", "e", "edhe",
+    "është", "eshte", "flasin", "flet", "i", "janë", "jane", "javë", "jave",
+    "ka", "kanë", "kane", "kjo", "ku", "kur", "kush", "këtë", "kete", "me",
+    "mua", "ndodhur", "ndonjë", "ndonje", "nga", "nuk", "për", "per", "po",
+    "pse", "që", "qe", "sa", "shkruajnë", "shkruajne", "si", "sot", "së",
+    "se", "ta", "tani", "te", "tek", "të", "thënë", "thene", "unë", "une",
+    "çfarë", "cfare", "ynë", "yne", "tonë", "tone",
+    "botojnë", "botojne", "burim", "burime", "media", "mediat",
+    "nxis", "nxisin", "portalet", "shkruan", "shkruhet",
+}
+_STOPWORDS = _ASKING_WORDS_EN | _ASKING_WORDS_MK | _ASKING_WORDS_SQ
+
+#: A query term matching more than this share of the permitted articles
+#: cannot tell one of them from another. Measured rather than chosen: on
+#: the chat eval set the question words that wrecked answers sat at 69%
+#: ("го") and 99% ("се") of a client's pool, while every term carrying
+#: the subject of a question sat at 15% or below.
+UNINFORMATIVE_SHARE = 0.35
+
+#: ...but a share of three documents is not evidence about a word. Below
+#: this many matches the word is left alone, so that a handful of
+#: documents -- a single story's cluster, a client whose window holds
+#: four articles -- cannot have the word that matters declared
+#: meaningless because it is in two of the three.
+UNINFORMATIVE_MINIMUM = 8
 
 
 def _expanded_stopwords() -> frozenset[str]:
@@ -65,6 +140,8 @@ class RankedDocument:
     source_quality_score: float
     query_coverage: float
     matched_terms: tuple[str, ...]
+    #: How many of the question's own words this document carries.
+    matched_word_count: int = 0
 
     def diagnostics(self) -> dict:
         return {
@@ -77,6 +154,7 @@ class RankedDocument:
             "source_quality_score": round(self.source_quality_score, 4),
             "query_coverage": round(self.query_coverage, 4),
             "matched_terms": list(self.matched_terms),
+            "matched_word_count": self.matched_word_count,
         }
 
 
@@ -89,6 +167,16 @@ class RetrievalOutcome:
     source_count: int
     abstained: bool
     abstention_reason: str = ""
+    #: Words of the question that no permitted article contains at all.
+    missing_terms: tuple[str, ...] = ()
+    #: True when every word of the question matched most of the scope,
+    #: so the ranking rests on nothing the question narrowed.
+    did_not_narrow: bool = False
+    #: The question's words, when no one article carries all of them.
+    #: "Граѓански Фронт" is two ordinary words, both common in this
+    #: corpus and never together in it; eight articles matching one or
+    #: the other read as coverage of the party.
+    unmatched_together: tuple[str, ...] = ()
 
     def diagnostics(self) -> dict:
         return {
@@ -100,21 +188,47 @@ class RetrievalOutcome:
             "source_count": self.source_count,
             "abstained": self.abstained,
             "abstention_reason": self.abstention_reason,
+            "missing_terms": list(self.missing_terms),
+            "unmatched_together": list(self.unmatched_together),
+            "did_not_narrow": self.did_not_narrow,
             "top_results": [item.diagnostics() for item in self.results[:5]],
         }
 
 
+def query_term_groups(value: str) -> tuple[tuple[str, ...], ...]:
+    """The question's words, each with its spellings in the other script.
+
+    One group is one word. `search_variants` renders the whole question
+    in Cyrillic and in Latin, and a Macedonian article is indexed in
+    both, so "Мицкоски" and "mickoski" are one word asked for once --
+    not two of the four things a document could match. Counting them
+    separately made a document carrying half the question look as though
+    it carried all of it.
+    """
+    variants = [_TOKEN_RE.findall(variant) for variant in search_variants(value)]
+    if not variants:
+        return ()
+    groups: list[tuple[str, ...]] = []
+    seen: set[str] = set()
+    for position in range(len(variants[0])):
+        spellings: list[str] = []
+        for tokens in variants:
+            if position >= len(tokens):
+                continue
+            token = tokens[position]
+            if len(token) < 2 or token in _STOPWORD_FORMS or token in spellings:
+                continue
+            spellings.append(token)
+        if not spellings or spellings[0] in seen:
+            continue
+        seen.update(spellings)
+        groups.append(tuple(spellings))
+    return tuple(groups[:16])
+
+
 def query_terms(value: str) -> tuple[str, ...]:
     """Return distinct Cyrillic/Latin-aware content terms for retrieval."""
-    terms: list[str] = []
-    seen: set[str] = set()
-    for variant in search_variants(value):
-        for token in _TOKEN_RE.findall(variant):
-            if len(token) < 2 or token in _STOPWORD_FORMS or token in seen:
-                continue
-            seen.add(token)
-            terms.append(token)
-    return tuple(terms[:32])
+    return tuple(term for group in query_term_groups(value) for term in group)
 
 
 def rank_documents(
@@ -133,7 +247,8 @@ def rank_documents(
     refine documents that already have a lexical match.
     """
     docs = list(documents)
-    terms = query_terms(query)
+    groups = query_term_groups(query)
+    terms = tuple(term for group in groups for term in group)
     if not terms:
         return RetrievalOutcome(
             results=(), query_terms=(), considered_count=len(docs), eligible_count=0,
@@ -157,9 +272,44 @@ def rank_documents(
             if term in present:
                 document_frequency[term] += 1
 
+    # A term that most of the permitted articles carry cannot say which
+    # one answers the question. The stopword lists above hold the asking
+    # words somebody thought of; this holds the rest, and it is the part
+    # that does not need maintaining. Without it a question whose only
+    # searchable words were "се" and "го" -- present in 99% and 69% of
+    # one client's articles -- was answered with whatever those two
+    # happened to rank highest, and the client was told the confidence
+    # was high.
+    total_documents = len(prepared)
+    informative_groups = tuple(
+        group for group in groups
+        if min(document_frequency[term] for term in group) <= max(
+            UNINFORMATIVE_MINIMUM, UNINFORMATIVE_SHARE * total_documents
+        )
+    )
+    # ...unless that leaves nothing. A client who watches one subject
+    # has a window where every article carries its name, and asking
+    # about it must not be refused on the grounds that the name is in
+    # all of them. When no word narrows the scope, the question has
+    # not narrowed the scope -- which is worth saying, and is not the
+    # same as having nothing to show.
+    did_not_narrow = not informative_groups and bool(groups)
+    if did_not_narrow:
+        informative_groups = groups
+    informative = frozenset(term for group in informative_groups for term in group)
+    # Words of the question that no permitted article carries at all.
+    # Not a reason to abstain -- the rest of the question may still be
+    # answerable -- but the client has to be told, or the answer reads
+    # as coverage of something the product has never seen. "Што
+    # пишуваат за земјотресот во Скопје?" was answered with eight
+    # articles about Skopje, in a corpus where no article contains the
+    # word земјотрес.
+    missing = tuple(
+        group[0] for group in informative_groups
+        if not any(document_frequency[term] for term in group)
+    )
     current_time = now or utc_now()
     scored: list[RankedDocument] = []
-    total_documents = len(prepared)
     for item in prepared:
         document = item["document"]
         field_tokens = item["tokens"]
@@ -168,6 +318,10 @@ def rank_documents(
             if any(term in tokens for tokens in field_tokens.values())
         )
         if not matched_terms:
+            continue
+        # Matching only words that nearly everything matches is not
+        # evidence of anything.
+        if not any(term in informative for term in matched_terms):
             continue
 
         lexical = 0.0
@@ -190,7 +344,18 @@ def rank_documents(
                     (frequency * 2.2) / (frequency + 1.2 * length_norm)
                 )
 
-        coverage = len(matched_terms) / max(1, len(terms))
+        # Over the question's words, not over the tokens the query
+        # expander produced. "Мицкоски" and "mickoski" are one word
+        # asked for once, and counting them separately made a document
+        # carrying half the question look as though it carried all of
+        # it. Uninformative words are left out of the denominator too:
+        # transliterating an English question into Cyrillic adds words
+        # no Macedonian article will ever contain.
+        matched_groups = sum(
+            1 for group in informative_groups
+            if any(term in matched_terms for term in group)
+        )
+        coverage = matched_groups / max(1, len(informative_groups))
         normalized_queries = [normalize_text(variant) for variant in search_variants(query)]
         phrase = 0.0
         if len(terms) >= 2:
@@ -223,6 +388,7 @@ def rank_documents(
             source_quality_score=reliability,
             query_coverage=coverage,
             matched_terms=matched_terms,
+            matched_word_count=matched_groups,
         ))
 
     scored.sort(key=lambda item: (
@@ -236,7 +402,7 @@ def rank_documents(
     remaining = list(scored)
     while remaining and len(selected) < limit:
         best_index = -1
-        best_adjusted = -1.0
+        best_adjusted = (-1, -1.0)
         for index, candidate in enumerate(remaining):
             source_key = str(candidate.document.source_id or candidate.document.source_name)
             if source_usage[source_key] >= max_per_source:
@@ -244,8 +410,18 @@ def rank_documents(
             repeat_penalty = 1.0 / (1.0 + 0.22 * source_usage[source_key])
             duplicate_penalty = _story_similarity_penalty(candidate, selected)
             adjusted = candidate.score * repeat_penalty * duplicate_penalty
-            if adjusted > best_adjusted:
-                best_adjusted = adjusted
+            # How much of the question a document answers comes before
+            # how strongly it answers that much. A question with two
+            # words in it -- Мицкоски and буџет -- had eight citations
+            # under it of which four carried only the name, because one
+            # word repeated in a title outscores two words mentioned
+            # once. Spreading across sources and dropping near
+            # duplicates are adjustments within one level of answering;
+            # they do not promote a document that answers less of the
+            # question.
+            ranked = (candidate.matched_word_count, adjusted)
+            if ranked > best_adjusted:
+                best_adjusted = ranked
                 best_index = index
         if best_index < 0:
             break
@@ -256,6 +432,19 @@ def rank_documents(
     source_count = len({
         item.document.source_id or item.document.source_name for item in selected
     })
+    # Nothing in the permitted scope carries the whole question. Each
+    # word may be ordinary and common -- "граѓански" and "фронт" both
+    # are -- and the articles that carry one of them are not coverage
+    # of the two together.
+    together = (
+        tuple(group[0] for group in informative_groups)
+        if len(informative_groups) >= 2
+        and not any(
+            item.matched_word_count >= len(informative_groups) for item in scored
+        )
+        else ()
+    )
+
     abstained = not selected
     return RetrievalOutcome(
         results=tuple(selected), query_terms=terms, considered_count=len(docs),
@@ -264,6 +453,9 @@ def rank_documents(
             "No permitted document met the minimum relevance threshold."
             if abstained else ""
         ),
+        missing_terms=missing,
+        unmatched_together=together,
+        did_not_narrow=did_not_narrow,
     )
 
 
