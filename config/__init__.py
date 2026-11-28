@@ -94,6 +94,14 @@ class Settings(BaseSettings):
     default_country: str = "mk"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000,http://127.0.0.1:3000"
     token_expiry_hours: int = 12
+    # Shorter for the accounts that hold a politician's attack list and
+    # their unsent drafts. A stolen token is only worth what is left of
+    # its life (docs/PRODUCT_DIRECTION.md gap C).
+    privileged_token_expiry_hours: int = 2
+    # Who must carry a second factor: staff always, and clients on the
+    # plan sold to people under attack.
+    require_second_factor_for_staff: bool = True
+    require_second_factor_for_plans: str = "political_defense,campaign"
     # Connections are created on demand, so these are ceilings, not a
     # preallocation. The API caps its worker threads to their sum.
     db_pool_size: int = 20

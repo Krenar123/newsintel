@@ -30,6 +30,16 @@ _SUITE_DB = Path(tempfile.gettempdir()) / "newsintel-test-suite.db"
 settings.database_url = f"sqlite:///{_SUITE_DB}"
 
 
+# The second factor is on by default in the product, because this holds a
+# politician's attack list and their unsent drafts. It is off for the
+# suite: sixty-five existing tests log in as staff to exercise war rooms
+# and briefings, and making each of them enrol a TOTP secret would turn
+# them into tests about TOTP. The control itself is exercised in
+# tests/test_two_factor.py, which switches it back on.
+settings.require_second_factor_for_staff = False
+settings.require_second_factor_for_plans = ""
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _suite_database():
     """Start from an empty file and leave none behind."""

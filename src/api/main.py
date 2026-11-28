@@ -104,7 +104,8 @@ from src.models.database import (
     Article, Summary, Entity, EntityMention, ArticleCategory as ArticleCategoryModel,
     Source, Subscription, Report, SummaryType, EntityType,
     SubscriptionFrequency, ReportFormat,
-    Client, ClientWatchlistItem, ClientType, SubscriptionPlan, WatchlistItemType,
+    Client, ClientWatchlistItem, ClientType, ClientDataAccess,
+    SubscriptionPlan, WatchlistItemType,
     ClientDashboardCache,
     FacebookPageMonitor, ClientIncident, ClientIncidentEvidence, IncidentStatus,
     ClientEntitlement,
@@ -159,6 +160,8 @@ from src.api.schemas import (
     AttackChangeReportResponse,
     VerificationDeskResponse,
     ClientChatRequest, ClientChatResponse,
+    TotpSetupResponse, TotpCodeRequest,
+    ClientAccessEntry, ClientAccessLog,
     ClientChatConversationResponse, ClientChatTurnResponse,
     FacebookPageMonitorCreate, FacebookPageMonitorResponse,
     PartyBriefingRequest, PartyBriefingResponse,
@@ -191,7 +194,9 @@ from src.intelligence.grounded_ai import (
     output_language_instruction,
 )
 from src.intelligence.retrieval import RetrievalDocument, RetrievalOutcome, rank_documents
+from src.api import totp
 from src.api.access_log import AccessLogMiddleware
+from src.api.client_audit import ClientAccessAuditMiddleware
 from src.logging_config import configure_logging
 
 import structlog
@@ -340,6 +345,9 @@ app = FastAPI(
 # Registered before CORS so it wraps the whole request, including
 # responses CORS short-circuits.
 app.add_middleware(AccessLogMiddleware)
+# Added after, so it runs inside the access log: it needs the route the
+# router matched, which only exists once the request has been through it.
+app.add_middleware(ClientAccessAuditMiddleware)
 
 
 @app.exception_handler(Exception)
@@ -413,11 +421,52 @@ def get_db() -> Session:
         session.close()
 
 
+#: The only routes a session without its second factor may reach.
+#: Everything else is refused, which is what makes the requirement a
+#: requirement rather than a suggestion -- but locking somebody out of
+#: the page where they enrol would make it unenforceable instead.
+SECOND_FACTOR_SETUP_PATHS = frozenset({
+    "/api/v1/auth/2fa/setup",
+    "/api/v1/auth/2fa/confirm",
+    "/api/v1/auth/logout",
+})
+
+
+def requires_second_factor(user: User) -> bool:
+    """Whether this account must carry a second factor.
+
+    Staff, because they can read every client. And clients on the
+    plans sold to people who are under attack: this product holds, for
+    a political figure, a list of everybody attacking them and drafts
+    of what they intend to say (docs/PRODUCT_DIRECTION.md gap C).
+    """
+    if user.role in (UserRole.ADMIN, UserRole.ANALYST):
+        return bool(settings.require_second_factor_for_staff)
+    plans = {
+        value.strip().casefold()
+        for value in (settings.require_second_factor_for_plans or "").split(",")
+        if value.strip()
+    }
+    plan = getattr(getattr(user, "client", None), "plan", None)
+    return bool(plan and getattr(plan, "value", str(plan)).casefold() in plans)
+
+
+def session_lifetime(user: User) -> datetime.timedelta:
+    """How long a session lasts. Shorter for the accounts worth stealing."""
+    hours = (
+        settings.privileged_token_expiry_hours
+        if requires_second_factor(user)
+        else settings.token_expiry_hours
+    )
+    return datetime.timedelta(hours=max(1, hours))
+
+
 def get_current_user(
+    http_request: Request,
     authorization: Optional[str] = Header(default=None),
     db: Session = Depends(get_db),
 ) -> User:
-    """Resolve bearer token to an active user."""
+    """Resolve bearer token to an active user, and to a proved session."""
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Missing bearer token")
     token = authorization.split(" ", 1)[1].strip()
@@ -433,7 +482,28 @@ def get_current_user(
     )
     if not auth or not auth.user or not auth.user.is_active:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
-    return auth.user
+
+    user = auth.user
+    if (
+        requires_second_factor(user)
+        and not auth.second_factor_verified
+        and http_request.url.path not in SECOND_FACTOR_SETUP_PATHS
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "This account needs a second factor. Enrol one at "
+                "/api/v1/auth/2fa/setup; this session can reach nothing else "
+                "until it has."
+            ),
+        )
+
+    # Read by the audit middleware after the response, which is the one
+    # place that sees both the authenticated user and the route it was
+    # for. See ClientDataAccess.
+    http_request.state.actor_user_id = user.id
+    http_request.state.actor_role = user.role.value
+    return user
 
 
 def require_admin(user: User = Depends(get_current_user)) -> User:
@@ -2820,6 +2890,58 @@ def compose_weekly_brief(
         "generation": brief.generation,
         "window": brief.window.as_dict(),
     }
+
+
+@app.get("/api/v1/clients/{client_id}/access-log", response_model=ClientAccessLog)
+def get_client_access_log(
+    client_id: int,
+    limit: int = Query(default=100, le=500),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Who read this client's data.
+
+    The point of keeping the record is that the client can see it, and
+    a political account asking "who at your company opened my file"
+    should not have to ask a person. Reading it is itself a read of
+    the account, so this request appears the next time the page is
+    opened -- the row is written after the response, which is the
+    correct behaviour for an audit log and not an oversight.
+
+    A refused attempt is recorded against the client whose data was
+    sought, not the account that tried: a political figure seeing
+    "another account asked for your dashboard and was refused" is the
+    whole value of keeping the record.
+    """
+    _get_client_or_404(db, client_id)
+    _authorize_client_access(user, client_id)
+    rows = (
+        db.query(ClientDataAccess)
+        .filter(ClientDataAccess.client_id == client_id)
+        .order_by(ClientDataAccess.at.desc())
+        .limit(limit)
+        .all()
+    )
+    total = (
+        db.query(func.count(ClientDataAccess.id))
+        .filter(ClientDataAccess.client_id == client_id)
+        .scalar()
+    ) or 0
+    return ClientAccessLog(
+        client_id=client_id,
+        total=int(total),
+        entries=[
+            ClientAccessEntry(
+                at=row.at,
+                actor_role=row.actor_role,
+                actor_name=row.user.name if row.user else None,
+                route=row.route,
+                method=row.method,
+                status_code=row.status_code,
+            )
+            for row in rows
+        ],
+    )
 
 
 @app.get("/api/v1/clients/{client_id}/risk", response_model=PoliticalRiskResponse)
@@ -5910,13 +6032,28 @@ def login(
         _record_login_failure(db, login_key)
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
+    enrolled = bool(user.totp_secret and user.totp_confirmed_at)
+    if enrolled:
+        if not request.totp_code:
+            # Counted as a failure like any other: without it, asking
+            # for the code is a free oracle for whether a password is
+            # right, which is the thing throttling exists to hide.
+            _record_login_failure(db, login_key)
+            raise HTTPException(status_code=401, detail="Two-factor code required.")
+        if not totp.verify(user.totp_secret, request.totp_code):
+            # A six-digit code has a million values. Unthrottled, that
+            # is an afternoon.
+            _record_login_failure(db, login_key)
+            raise HTTPException(status_code=401, detail="Invalid two-factor code.")
+
     _clear_login_failures(db, login_key)
     raw_token = secrets.token_urlsafe(32)
-    expires_at = utc_now() + datetime.timedelta(hours=settings.token_expiry_hours)
+    expires_at = utc_now() + session_lifetime(user)
     db.add(AuthToken(
         token_hash=_hash_token(raw_token),
         user_id=user.id,
         expires_at=expires_at,
+        second_factor_verified=enrolled,
     ))
     user.last_login_at = utc_now()
     db.commit()
@@ -5925,6 +6062,100 @@ def login(
         access_token=raw_token,
         expires_at=expires_at,
         user=user_to_response(user),
+        second_factor_setup_required=requires_second_factor(user) and not enrolled,
+    )
+
+
+@app.post("/api/v1/auth/2fa/setup", response_model=TotpSetupResponse)
+def start_second_factor_setup(
+    http_request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Generate a secret for this account. Shown once, never again.
+
+    Re-running before confirmation replaces the unconfirmed secret,
+    because somebody who lost the QR code halfway through has to be
+    able to start over. Re-running after confirmation is refused:
+    quietly issuing a new secret to whoever holds the session would
+    make the second factor a formality.
+    """
+    if user.totp_secret and user.totp_confirmed_at:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "A second factor is already enrolled for this account. "
+                "Disable it with a current code before enrolling another."
+            ),
+        )
+    secret = totp.new_secret()
+    user.totp_secret = secret
+    user.totp_confirmed_at = None
+    db.commit()
+    logger.info("second_factor_setup_started", user_id=user.id, role=user.role.value)
+    return TotpSetupResponse(
+        secret=secret,
+        provisioning_uri=totp.provisioning_uri(secret, account=user.email),
+    )
+
+
+@app.post("/api/v1/auth/2fa/confirm", response_model=UserResponse)
+def confirm_second_factor(
+    request: TotpCodeRequest,
+    http_request: Request,
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Prove the phone and the server agree, and unlock this session."""
+    if not user.totp_secret:
+        raise HTTPException(status_code=409, detail="Start setup first.")
+    if not totp.verify(user.totp_secret, request.code):
+        raise HTTPException(status_code=401, detail="That code did not match.")
+
+    user.totp_confirmed_at = utc_now()
+    # The session that enrolled is proved by the act of enrolling;
+    # making somebody log in again here is friction with no gain.
+    token = _token_from_header(db, authorization)
+    if token:
+        token.second_factor_verified = True
+    db.commit()
+    db.refresh(user)
+    logger.info("second_factor_confirmed", user_id=user.id, role=user.role.value)
+    return user_to_response(user)
+
+
+@app.post("/api/v1/auth/2fa/disable", response_model=UserResponse)
+def disable_second_factor(
+    request: TotpCodeRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Remove the second factor, with a current code as the proof.
+
+    A session alone is not enough. Somebody who has stolen a session
+    could otherwise turn the second factor off and keep the account.
+    """
+    if not user.totp_secret or not user.totp_confirmed_at:
+        raise HTTPException(status_code=409, detail="No second factor is enrolled.")
+    if not totp.verify(user.totp_secret, request.code):
+        raise HTTPException(status_code=401, detail="That code did not match.")
+    user.totp_secret = None
+    user.totp_confirmed_at = None
+    db.commit()
+    db.refresh(user)
+    logger.info("second_factor_disabled", user_id=user.id, role=user.role.value)
+    return user_to_response(user)
+
+
+def _token_from_header(db: Session, authorization: Optional[str]) -> Optional[AuthToken]:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    raw = authorization.split(" ", 1)[1].strip()
+    return (
+        db.query(AuthToken)
+        .filter(AuthToken.token_hash == _hash_token(raw), AuthToken.revoked_at.is_(None))
+        .first()
     )
 
 

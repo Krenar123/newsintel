@@ -289,6 +289,52 @@ once in a single outlet — is where a portal's page furniture collects:
 on the test corpus six names from one outlet's sports widget accounted
 for 237 mentions.
 
+## 6e. Second Factor And The Access Record
+
+This product holds, for a political figure, a list of everybody
+attacking them and drafts of what they intend to say. A password was
+the only thing in front of it.
+
+**It is on by default** for staff and for clients on the Defence and
+Campaign plans. On the deploy that carries this, those accounts log in
+as usual, get `second_factor_setup_required: true`, and **can reach
+nothing but the enrolment route** until they scan a code. That is the
+control working, not a fault; it takes a minute:
+
+```bash
+curl -X POST "https://your-host/api/v1/auth/2fa/setup" -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+Scan the `provisioning_uri` in any authenticator app, then confirm
+with the six digits it shows. **The secret is returned once and never
+again** -- losing it means an administrator clears `users.totp_secret`
+by hand. Turning it off needs a current code, not just a session, so a
+stolen session cannot disable it.
+
+Who must carry one is configurable:
+
+```text
+REQUIRE_SECOND_FACTOR_FOR_STAFF=true
+REQUIRE_SECOND_FACTOR_FOR_PLANS=political_defense,campaign
+PRIVILEGED_TOKEN_EXPIRY_HOURS=2
+```
+
+Those accounts also get **two-hour sessions** instead of twelve. A
+stolen token is worth what is left of its life.
+
+### Who read what
+
+Every read of a client's data writes a row to `client_data_access`,
+including refused attempts by other accounts, and the client can read
+their own record at `GET /api/v1/clients/{id}/access-log`. It records
+which page was opened, never what was searched for -- the operational
+request log is deliberately the other way round, and
+`src/api/access_log.py` says why.
+
+Nothing updates or deletes those rows. If the ЗЗЛП retention question
+in section 4 produces a deletion requirement, it will need a
+deliberate route; there is not one today.
+
 ## 7. Apply Database Migrations
 
 Run this once per deployment, before starting the API, and never from two
