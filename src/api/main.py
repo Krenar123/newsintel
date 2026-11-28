@@ -71,6 +71,7 @@ from src.intelligence.digest import (
     story_reach,
 )
 from src.intelligence.response_pack import build_response_pack
+from src.search import watchlist_resolution
 from src.search.client_articles import (
     active_article_filter,
     articles_for_watchlist_item,
@@ -186,7 +187,7 @@ from src.api.schemas import (
 from src.processing.entities import (
     corrected_entity_type, is_likely_entity_name, ner_model_report, EntityExtractor,
 )
-from src.processing.entity_registry import EntityRegistry, alias_value
+from src.processing.entity_registry import EntityRegistry, alias_value, load_country_registry
 from src.processing.story_clustering import StoryClusterer
 from src.processing.risk_scoring import PoliticalRiskScorer
 from src.processing.attack_analysis import (
@@ -831,6 +832,39 @@ def client_to_response(client: Client) -> ClientResponse:
         identity_verified_at=client.identity_verified_at,
         created_at=client.created_at,
     )
+
+
+def _resolve_watchlist_item(
+    db: Session, client: Client, item: ClientWatchlistItem,
+) -> watchlist_resolution.Resolution:
+    """Attach the registry entity this name means, where there is one.
+
+    Only for the two types that name somebody, and only when nobody has
+    already chosen an id: an operator who picked a row from the entity
+    search knows better than a string match does.
+
+    An id never replaces the text. See
+    `src.search.watchlist_resolution` for the measurement that settles
+    it -- resolving "Венко Филипче" to his registry row and matching on
+    that alone loses ten Albanian-language articles about him.
+    """
+    if item.item_type not in (
+        WatchlistItemType.ENTITY, WatchlistItemType.OPPONENT,
+    ):
+        return watchlist_resolution.Resolution(reason="not_applicable")
+    if item.entity_id:
+        entity = db.get(Entity, item.entity_id)
+        return watchlist_resolution.Resolution(
+            entity_id=item.entity_id,
+            entity_name=entity.name if entity else None,
+            reason="chosen_by_operator",
+        )
+    resolution = watchlist_resolution.resolve(
+        db, item.value, label=item.label, country_code=client.country_code,
+    )
+    if resolution.resolved:
+        item.entity_id = resolution.entity_id
+    return resolution
 
 
 def watchlist_item_to_response(item: ClientWatchlistItem) -> WatchlistItemResponse:
@@ -4641,6 +4675,40 @@ def get_launch_checklist(
             )
         ) if client_rows else "No active accounts for this country yet.",
     })
+    # Which watchlist names the product recognises. A name matched as
+    # a string still works -- that is how every one of them worked
+    # before resolution existed -- but it misses the inflected and
+    # capitalised forms the registry knows, and on the processed corpus
+    # that was 21 of 116 articles for one figure.
+    named_items = (
+        db.query(ClientWatchlistItem)
+        .join(Client, Client.id == ClientWatchlistItem.client_id)
+        .filter(Client.country_code == country_code, Client.is_active.is_(True))
+        .filter(ClientWatchlistItem.item_type.in_([
+            WatchlistItemType.ENTITY, WatchlistItemType.OPPONENT,
+        ]))
+        .all()
+    )
+    text_only = [item for item in named_items if not item.entity_id]
+    checks.append({
+        "key": "watchlist_names_resolved",
+        "label": "Watchlist names recognised",
+        "status": (
+            "pass" if named_items and not text_only
+            else "warn" if named_items
+            else "manual"
+        ),
+        "detail": (
+            f"{len(named_items) - len(text_only)} of {len(named_items)} tracked "
+            "name(s) are attached to a registry entity"
+            + (
+                f". {len(text_only)} still match as plain text; run "
+                "POST /api/v1/admin/watchlist/resolve to see what a pass would "
+                "attach."
+                if text_only else "."
+            )
+        ) if named_items else "No people or organisations are being tracked yet.",
+    })
     overall = "ready" if all(check["status"] in {"pass", "manual"} for check in checks) else "needs_attention"
     return {"country_code": country_code, "overall": overall, "checks": checks}
 
@@ -7038,11 +7106,14 @@ def create_watchlist_item(
         response_assist_enabled=request.response_assist_enabled,
         notes=request.notes,
     )
+    resolution = _resolve_watchlist_item(db, client, item)
     db.add(item)
     _invalidate_client_dashboard_cache(db, client_id)
     db.commit()
     db.refresh(item)
-    return watchlist_item_to_response(item)
+    response = watchlist_item_to_response(item)
+    response.resolution = resolution.as_dict()
+    return response
 
 
 @app.delete("/api/v1/clients/{client_id}/watchlist/{item_id}")
@@ -7945,6 +8016,81 @@ def set_client_daily_brief(
         "client_name": client.name,
         "daily_brief_email": daily_brief_email.wants_the_brief(client),
         "has_address": bool((client.email or "").strip()),
+    }
+
+
+@app.post("/api/v1/admin/watchlist/resolve")
+def resolve_watchlist_names(
+    country_code: str = "mk",
+    client_id: Optional[int] = None,
+    apply: bool = False,
+    db: Session = Depends(get_db),
+    staff: User = Depends(require_staff),
+):
+    """Attach registry entities to watchlist names that have none.
+
+    Every item created before this existed carries a string and no id,
+    because the create route took `entity_id` from its caller and
+    resolved nothing. This is the pass that catches up.
+
+    `apply` defaults to false and the route is a report until it is
+    set: an operator should be able to read what a run would change to
+    whose watchlist before it changes it.
+    """
+    query = (
+        db.query(ClientWatchlistItem)
+        .join(Client, Client.id == ClientWatchlistItem.client_id)
+        .filter(Client.country_code == country_code)
+        .filter(ClientWatchlistItem.item_type.in_([
+            WatchlistItemType.ENTITY, WatchlistItemType.OPPONENT,
+        ]))
+        .filter(ClientWatchlistItem.entity_id.is_(None))
+    )
+    if client_id is not None:
+        query = query.filter(ClientWatchlistItem.client_id == client_id)
+
+    rows = query.order_by(ClientWatchlistItem.client_id, ClientWatchlistItem.id).all()
+    resolved, ambiguous, unknown = [], [], []
+    for item in rows:
+        client = db.get(Client, item.client_id)
+        outcome = watchlist_resolution.resolve(
+            db, item.value, label=item.label,
+            country_code=client.country_code if client else country_code,
+        )
+        record = {
+            "client_id": item.client_id,
+            "watchlist_item_id": item.id,
+            "typed": item.value,
+            **outcome.as_dict(),
+        }
+        if outcome.resolved:
+            resolved.append(record)
+            if apply:
+                item.entity_id = outcome.entity_id
+                _invalidate_client_dashboard_cache(db, item.client_id)
+        elif outcome.reason == "ambiguous":
+            ambiguous.append(record)
+        else:
+            unknown.append(record)
+
+    if apply and resolved:
+        db.commit()
+        logger.info(
+            "watchlist_names_resolved",
+            country_code=country_code, applied=len(resolved), by=staff.email,
+        )
+    else:
+        db.rollback()
+
+    return {
+        "country_code": country_code,
+        "applied": bool(apply),
+        "considered": len(rows),
+        # Nothing is lost by leaving one unresolved: the text still
+        # matches, which is how every one of these has been matching.
+        "resolved": resolved,
+        "ambiguous": ambiguous,
+        "unresolved": unknown,
     }
 
 
@@ -11003,16 +11149,16 @@ def _client_chat_claims(citations: list[dict], legal_context: list[dict]) -> lis
     return claims
 
 
-@functools.lru_cache(maxsize=4)
 def _country_registry(country_code: str = "mk") -> EntityRegistry:
     """The curated name list, loaded once.
 
-    Reloading a 192-entry YAML on every chat turn is a file read per
-    question for a file that changes when somebody edits the repo.
+    Reloading a 202-entry YAML on every chat turn is a file read per
+    question for a file that changes when somebody edits the repo. The
+    cache and the path arithmetic now live in the registry module, so
+    the chat, the extractor and the watchlist resolver share one object
+    instead of keeping three caches of the same file.
     """
-    code_to_file = {"mk": "north_macedonia"}
-    path = settings.countries_dir.parent / "entities" / f"{code_to_file.get(country_code, country_code)}.yaml"
-    return EntityRegistry.load(path)
+    return load_country_registry(country_code)
 
 
 def _chat_history_subject(

@@ -138,32 +138,32 @@ def matching_watchlist_articles(
     # src.search.watchlist_matching for why, and for what a value means
     # everywhere else that reads one.
     #
-    # An ENTITY or OPPONENT item whose name was never resolved to a
-    # registry entity falls back to its text, which is what
-    # `articles_for_watchlist_item` below has always done. Without it
-    # such an item contributed no condition at all and therefore
-    # matched nothing, silently: the watchlist route takes `entity_id`
-    # from the caller and resolves nothing itself, so an operator who
-    # types "Христијан Мицкоски" and picks no registry row gets an item
-    # that the dashboard, the daily brief and the chat all read as
-    # empty while the risk panel beside them counts its articles. Two
-    # functions in this module answering "what matches" differently is
-    # the whole reason the module exists.
+    # An ENTITY or OPPONENT item matches by its registry id *and* by its
+    # text, not by whichever it happens to have. Two measurements on the
+    # processed corpus say why, and they say opposite things:
+    #
+    #   "Христијан Мицкоски"   text 95   registry id 116
+    #   "Венко Филипче"        text 29   registry id  22
+    #
+    # The id finds twenty-one articles the text misses for the first --
+    # inflected, capitalised, named only in the body. The text finds ten
+    # the id misses for the second, every one of them Albanian and
+    # spelling him "Filipçe", a surface form the registry has not
+    # learned. Resolving a name must therefore never *replace* its text:
+    # a client watching a name can only see more than they saw
+    # yesterday, never less.
+    #
+    # Before any of this an unresolved entity item contributed no
+    # condition at all and matched nothing, silently, while the risk
+    # panel beside it counted its articles by text.
     keyword_terms = [
         watchlist_terms(item.value) for item in watchlist
-        if item.value and (
-            item.item_type in (
-                WatchlistItemType.KEYWORD,
-                WatchlistItemType.TOPIC,
-                WatchlistItemType.FACEBOOK_PAGE,
-            )
-            or (
-                item.item_type in (
-                    WatchlistItemType.ENTITY,
-                    WatchlistItemType.OPPONENT,
-                )
-                and not item.entity_id
-            )
+        if item.value and item.item_type in (
+            WatchlistItemType.KEYWORD,
+            WatchlistItemType.TOPIC,
+            WatchlistItemType.FACEBOOK_PAGE,
+            WatchlistItemType.ENTITY,
+            WatchlistItemType.OPPONENT,
         )
     ]
 
@@ -252,6 +252,34 @@ def articles_for_watchlist_item(
             .limit(limit)
             .all()
         )
+        # And whatever the text still catches that the registry has not
+        # learned. Same reasoning as the entity branch of
+        # `matching_watchlist_articles` above, and the same rule: the
+        # two functions in this module answer "what matches this item"
+        # the same way or the dashboard disagrees with the panel beside
+        # it.
+        condition = article_text_match(db, watchlist_terms(item.value))
+        if condition is not None:
+            seen = {article.id for article, _, _ in rows}
+            extra = (
+                db.query(Article)
+                .filter(active_article_filter())
+                .filter(_recent_article_filter(since, until))
+                .filter(condition)
+                .order_by(date_column.desc())
+                .limit(limit)
+                .all()
+            )
+            rows = rows + [
+                (article, None, 1) for article in extra if article.id not in seen
+            ]
+            rows.sort(
+                key=lambda row: (
+                    row[0].published_at or row[0].fetched_at or row[0].ingested_at
+                    or datetime.datetime.min
+                ),
+                reverse=True,
+            )
         return _filter_client_article_rows(rows)[:kept]
 
     if item.source_id:

@@ -6,6 +6,7 @@ automatic publication path; statistical NER remains a discovery mechanism.
 
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ from typing import Iterable
 
 import yaml
 
+from config import settings
 from src.search.normalization import ALBANIAN_LETTERS
 
 
@@ -416,3 +418,18 @@ class EntityRegistry:
         sentence_end = min(right_positions) + 1 if right_positions else len(text)
         context = " ".join(text[sentence_start:sentence_end].split())
         return context[:limit] + ("..." if len(context) > limit else "")
+
+
+@functools.lru_cache(maxsize=4)
+def load_country_registry(country_code: str = "mk") -> "EntityRegistry":
+    """The curated name list for a country, loaded once.
+
+    Lives here rather than beside one of its callers: the chat, the
+    watchlist resolver and the extractor all want the same object, and
+    three private copies of the path arithmetic is how two of them end
+    up reading a different file.
+    """
+    code_to_file = {"mk": "north_macedonia"}
+    name = code_to_file.get(country_code, country_code)
+    path = settings.countries_dir.parent / "entities" / f"{name}.yaml"
+    return EntityRegistry.load(path)
