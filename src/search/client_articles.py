@@ -148,10 +148,12 @@ def matching_watchlist_articles(
     # The id finds twenty-one articles the text misses for the first --
     # inflected, capitalised, named only in the body. The text finds ten
     # the id misses for the second, every one of them Albanian and
-    # spelling him "Filipçe", a surface form the registry has not
-    # learned. Resolving a name must therefore never *replace* its text:
-    # a client watching a name can only see more than they saw
-    # yesterday, never less.
+    # spelling him "Filipçe": those mentions hang off separate
+    # needs_review rows whose stored canonical_name predates the
+    # Albanian fold, so they can never merge with the approved one.
+    # Resolving a name must therefore never *replace* its text: a client
+    # watching a name can only see more than they saw yesterday, never
+    # less, whatever state the entity table is in.
     #
     # Before any of this an unresolved entity item contributed no
     # condition at all and matched nothing, silently, while the risk
