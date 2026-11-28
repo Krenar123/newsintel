@@ -177,6 +177,14 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=func.now())
     last_login_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    #: Base32 TOTP secret. Written once at enrolment and never returned
+    #: again: the server shows it, the phone keeps it, and from then on
+    #: only codes cross the wire.
+    totp_secret: Mapped[Optional[str]] = mapped_column(String(64))
+    #: Set when a code proved the phone and the server agree. An
+    #: unconfirmed secret is somebody who started enrolling and walked
+    #: away, and must not lock them out.
+    totp_confirmed_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
 
     client: Mapped[Optional["Client"]] = relationship()
 
@@ -191,6 +199,10 @@ class AuthToken(Base):
     expires_at: Mapped[datetime.datetime] = mapped_column(DateTime, index=True)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=func.now())
     revoked_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    #: Whether a second factor was presented for this session. Held on
+    #: the token rather than the user, because the question is "was
+    #: this session proved" and not "can this person prove it".
+    second_factor_verified: Mapped[bool] = mapped_column(Boolean, default=False)
 
     user: Mapped["User"] = relationship()
 
@@ -204,6 +216,43 @@ class LoginAttempt(Base):
     attempt_key: Mapped[str] = mapped_column(String(320), index=True)
     attempted_at: Mapped[datetime.datetime] = mapped_column(
         DateTime, default=func.now(), index=True
+    )
+
+
+class ClientDataAccess(Base):
+    """Who read a client's data, and when. Append-only.
+
+    The operational request log (`src/api/access_log.py`) deliberately
+    records the shape of a request and not its content -- it ships to
+    wherever container logs ship, and "who is being looked into" is
+    the same sensitive material as the dashboards it protects.
+
+    This is the opposite requirement and lives in the opposite place.
+    A political client asking "who at your company read my attack
+    list" deserves an answer, and that answer has to be inside the
+    database, under the same access control as the data it describes.
+    Nothing updates or deletes these rows.
+    """
+
+    __tablename__ = "client_data_access"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), index=True)
+    #: The route template, never the filled path: the template already
+    #: says what kind of thing was read.
+    route: Mapped[str] = mapped_column(String(300), index=True)
+    method: Mapped[str] = mapped_column(String(10))
+    status_code: Mapped[int] = mapped_column(Integer, index=True)
+    #: admin | analyst | client, so a client can tell staff reads from
+    #: their own without joining to a table they cannot see.
+    actor_role: Mapped[str] = mapped_column(String(32), index=True)
+    at: Mapped[datetime.datetime] = mapped_column(DateTime, default=func.now(), index=True)
+
+    user: Mapped[Optional["User"]] = relationship()
+
+    __table_args__ = (
+        Index("ix_client_access_client_at", "client_id", "at"),
     )
 
 

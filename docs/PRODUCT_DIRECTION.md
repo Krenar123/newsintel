@@ -723,7 +723,7 @@ difference between "monitored" and "told". Pair it with a **daily 07:00
 brief** by email and Telegram, which is the same job as the weekly brief on
 a shorter window.
 
-## C. Security for a political product
+## C. Security for a political product — DONE 28 November 2026
 
 No two-factor authentication, no audit log of who read what, no session
 expiry policy were found. The product will hold, for a politician, a list
@@ -731,6 +731,39 @@ of everyone attacking them and drafts of what they intend to say. That is
 material somebody would try to read. Before the first Defence client:
 TOTP second factor for staff and Defence accounts, an append-only log of
 client-data reads, short sessions. These are small.
+
+### What shipped
+
+TOTP for staff and for Defence/Campaign clients, written against the
+standard library and checked against RFC 6238's own published vectors
+(`src/api/totp.py`, `tests/test_two_factor.py`) rather than taking a
+dependency on the one path that decides whether a stranger can read
+that material.
+
+An account that must carry a second factor and has not enrolled can
+reach **nothing but the enrolment route** — refusing the enrolment
+page too would make the requirement unenforceable rather than
+enforced. A wrong code counts toward the login throttle: six digits is
+a million values and unthrottled that is an afternoon, and asking for
+the code without counting the attempt would also be a free oracle for
+whether the password was right. Disabling needs a current code, not
+just a session.
+
+Those accounts get two-hour sessions instead of twelve.
+
+`client_data_access` records every read of a client's page — including
+attempts that were refused, against the account they were aimed at —
+and the client can read their own record. It stores the route
+template, never the filled path or the query: the operational request
+log next door is deliberately the opposite trade and
+`src/api/access_log.py` explains why.
+
+**Rollout note:** this is on by default, so on the deploy that carries
+it every staff account is locked to the enrolment route until it
+enrols. That is the control working. It also broke 65 existing tests
+on the first run, which is how the blast radius became visible; the
+suite now runs with the requirement off and `tests/test_two_factor.py`
+turns it on.
 
 Also: comments and NER extraction store the names of private individuals.
 North Macedonia's personal-data law (ЗЗЛП, aligned with the GDPR) applies.

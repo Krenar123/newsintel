@@ -851,6 +851,10 @@ class LoginRequest(BaseModel):
     """Login request."""
     email: str
     password: str
+    #: Required once a second factor is enrolled. Absent on the first
+    #: call by design: the server says it is needed rather than the
+    #: client guessing.
+    totp_code: Optional[str] = None
 
 
 class LoginResponse(BaseModel):
@@ -859,6 +863,47 @@ class LoginResponse(BaseModel):
     token_type: str = "bearer"
     expires_at: datetime.datetime
     user: UserResponse
+    #: True when this account must enrol a second factor and has not.
+    #: The session works only for the enrolment routes until it does.
+    second_factor_setup_required: bool = False
+
+
+class TotpSetupResponse(BaseModel):
+    """The one and only time a secret is returned."""
+    secret: str
+    provisioning_uri: str
+    note: str = (
+        "Scan this in an authenticator app now. The secret is never shown "
+        "again; losing it means an administrator has to reset it."
+    )
+
+
+class TotpCodeRequest(BaseModel):
+    code: str
+
+
+class ClientAccessEntry(BaseModel):
+    """One recorded read of this client's data."""
+    at: datetime.datetime
+    actor_role: str
+    #: The person's name, not their email: a client is entitled to know
+    #: who read their file and not to a staff directory.
+    actor_name: Optional[str] = None
+    route: str
+    method: str
+    status_code: int
+
+
+class ClientAccessLog(BaseModel):
+    client_id: int
+    entries: list[ClientAccessEntry] = Field(default_factory=list)
+    total: int = 0
+    note: str = (
+        "Every read of this account's data, including refused attempts by "
+        "other accounts, and including reads of this page -- which appear "
+        "the next time you open it. Records which page was opened, never "
+        "what was searched for."
+    )
 
 
 class FacebookPageMonitorCreate(BaseModel):
