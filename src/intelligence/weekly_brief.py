@@ -50,6 +50,7 @@ from src.models.database import (
     StoryClusterArticle,
 )
 from src.search.normalization import search_variants
+from src.search.client_articles import active_article_filter
 from src.search.predicates import client_publishable_entity_filter
 
 logger = structlog.get_logger()
@@ -418,6 +419,17 @@ def _extractive_body(stories: list[BriefStory]) -> list[str]:
 def _opening(stories: list[BriefStory], article_count: int, window: WeekWindow) -> str:
     multi = sum(1 for story in stories if story.source_count >= 2)
     if not stories:
+        # Two different silences, and only one of them is a collection
+        # gap. With articles on file and no clusters over them, saying
+        # "no stored coverage" blames the scrapers for the clustering
+        # job not having run -- and sends somebody to fix the wrong
+        # thing.
+        if article_count:
+            return (
+                f"{article_count} article(s) were collected in {window.label}, "
+                "and none of them has been grouped into a story yet. Nothing "
+                "below is missing from the week; the grouping has not run."
+            )
         return (
             f"No stored coverage for {window.label}. This is a gap in what we "
             "collected, not a quiet week."
@@ -427,6 +439,33 @@ def _opening(stories: list[BriefStory], article_count: int, window: WeekWindow) 
         f"{len(stories)} {'story' if len(stories) == 1 else 'stories'} below, "
         f"{multi} of them carried by more than one outlet."
     )
+
+
+def _collected_count(db: Session, *, country_code: str, window: WeekWindow) -> int:
+    """How many articles this brief was drawn from.
+
+    The first sentence a reader sees is this number, and it used to
+    count every article in the database for the week -- every country,
+    and the ones the quality audit had already excluded. The stories
+    below it are selected from one country's clusters, so on a database
+    holding a second country the brief said "1,701 articles were
+    collected" over eight Macedonian stories, 500 of those articles
+    being Serbian and none of them having informed a line of it.
+
+    `scripts/add_country.py` exists, so the second country is a matter
+    of when. Counting what the brief is actually about costs a join.
+    """
+    return (
+        db.query(func.count(Article.id))
+        .join(Source, Source.id == Article.source_id)
+        .filter(
+            Source.country_code == country_code,
+            Article.published_at >= window.start,
+            Article.published_at < window.end,
+            active_article_filter(),
+        )
+        .scalar()
+    ) or 0
 
 
 def compose(
@@ -442,11 +481,7 @@ def compose(
     window = window or week_window(now)
     stories = select_stories(db, country_code=country_code, window=window, limit=limit)
     names = top_names(db, stories=stories)
-    article_count = (
-        db.query(func.count(Article.id))
-        .filter(Article.published_at >= window.start, Article.published_at < window.end)
-        .scalar()
-    ) or 0
+    article_count = _collected_count(db, country_code=country_code, window=window)
 
     body = _extractive_body(stories)
     generation: dict[str, Any] = {
