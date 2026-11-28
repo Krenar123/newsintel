@@ -1383,6 +1383,85 @@ class Subscription(Base):
     )
 
 
+class BriefSubscriberStatus(str, enum.Enum):
+    """Where a address stands with us.
+
+    PENDING is not a subscriber. It is an address somebody typed into a
+    public form, which is not the same as a person who asked for mail:
+    anybody can type anybody's address. Nothing but the one confirmation
+    message is ever sent to a PENDING row, and a PENDING row that is not
+    confirmed is deleted rather than kept.
+    """
+
+    PENDING = "pending"
+    CONFIRMED = "confirmed"
+    UNSUBSCRIBED = "unsubscribed"
+    BOUNCED = "bounced"
+
+
+class BriefSubscriber(Base):
+    """Somebody who asked for the free weekly brief, and the proof of it.
+
+    North Macedonia's ЗЗЛП follows the GDPR here: consent has to be
+    freely given, specific, informed and unambiguous, and the
+    controller has to be able to *show* it. An address in a table
+    shows nothing. What shows it is the row below -- the exact words
+    the person agreed to, kept verbatim rather than by reference, so
+    that changing the wording on the form later cannot rewrite what
+    somebody consented to in the past, plus when they confirmed it and
+    from where.
+
+    `unsubscribed_at` rows are kept rather than deleted, which looks
+    backwards and is not: an address that comes back through the form
+    after unsubscribing must not be mailed on the strength of the old
+    consent, and a deleted row cannot say that. A person asking to be
+    forgotten entirely is a different request and needs the deletion
+    route that section 4 of docs/OWNER_ACTIONS.md is waiting on
+    counsel for.
+    """
+
+    __tablename__ = "brief_subscribers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    language: Mapped[str] = mapped_column(String(8), default="mk")
+    country_code: Mapped[str] = mapped_column(String(10), default="mk", index=True)
+    status: Mapped[BriefSubscriberStatus] = mapped_column(
+        Enum(BriefSubscriberStatus),
+        default=BriefSubscriberStatus.PENDING,
+        index=True,
+    )
+
+    # Hashes, not tokens. A reader of this table must not be able to
+    # confirm somebody else's subscription or unsubscribe them, and the
+    # same rule already governs auth_tokens.
+    confirm_token_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    confirm_sent_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    unsubscribe_token_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+
+    #: The words on the form at the moment this person agreed to them.
+    consent_text: Mapped[Optional[str]] = mapped_column(Text)
+    consent_ip: Mapped[Optional[str]] = mapped_column(String(64))
+    consent_user_agent: Mapped[Optional[str]] = mapped_column(String(512))
+    confirmed_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    unsubscribed_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+
+    #: Which brief this address last received. The send is keyed on it,
+    #: so re-running a send after a failure half way through does not
+    #: mail the first half of the list the same brief twice.
+    last_sent_briefing_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("saved_briefings.id", ondelete="SET NULL")
+    )
+    last_sent_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    send_failures: Mapped[int] = mapped_column(Integer, default=0)
+
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=func.now())
+
+    __table_args__ = (
+        Index("ix_brief_subscribers_status_country", "status", "country_code"),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Database engine & session factory
 # ---------------------------------------------------------------------------

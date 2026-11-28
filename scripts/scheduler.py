@@ -608,6 +608,48 @@ def job_weekly_brief(country_code: str = "mk"):
         session.close()
 
 
+def job_send_weekly_brief(country_code: str = "mk"):
+    """Mail the published brief to everyone who confirmed.
+
+    Half an hour after it is written, and a separate job rather than
+    the tail of the composing one. Composing costs a model call and
+    sending costs an SMTP session; they fail for unrelated reasons,
+    and a send that dies must not take the published brief with it or
+    make an operator re-run a paid composition to retry a free send.
+
+    Re-running is safe: each address records which brief it last
+    received, so a second run after a timeout mails only the people
+    the first run did not reach.
+    """
+    from src.delivery import brief_email
+
+    session = SessionFactory()
+    try:
+        purged = brief_email.purge_expired_pending(session)
+        session.commit()
+        if purged:
+            logger.info("brief_pending_purged", deleted=purged)
+
+        report = brief_email.send_weekly_brief(session, country_code=country_code)
+        if report.skipped_reason:
+            # Named, because "nothing was sent" and "nothing could be
+            # sent" look identical in a log that only counts.
+            logger.warning(
+                "weekly_brief_email_skipped",
+                country_code=country_code,
+                reason=report.skipped_reason,
+            )
+            return
+        logger.info("weekly_brief_emailed", **report.as_dict())
+    except Exception as error:
+        session.rollback()
+        logger.error(
+            "weekly_brief_email_failed", country_code=country_code, error=str(error)
+        )
+    finally:
+        session.close()
+
+
 # ── Main: Schedule all jobs ──────────────────────────────────────────
 
 def main():
@@ -698,6 +740,13 @@ def main():
             kwargs={"country_code": code},
             id=f"weekly_brief_{code}",
             name=f"Weekly Public Brief ({code})",
+        )
+        scheduler.add_job(
+            job_send_weekly_brief,
+            CronTrigger(day_of_week="sun", hour=19, minute=30),
+            kwargs={"country_code": code},
+            id=f"weekly_brief_email_{code}",
+            name=f"Weekly Public Brief, emailed ({code})",
         )
 
     # Retrain ML model weekly (Sunday midnight)

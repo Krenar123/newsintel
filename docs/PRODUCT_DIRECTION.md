@@ -517,12 +517,65 @@ Three decisions worth keeping:
   but it means the names section stays thin until the registry grows
   or someone works the review queue.
 
-**Not built: the email.** The brief is composed, stored and served;
-nothing sends it. `scripts/scheduler.py` already has report delivery
-and an SMTP config (`docs/OWNER_ACTIONS.md` §2), so the remaining work
-is a subscriber list for the public newsletter and a template — plus
-whatever consent the ЗЗЛП requires for an unsolicited mailing list,
-which is a counsel question, not a code one.
+### The email — DONE 28 November 2026
+
+`src/delivery/brief_email.py`, a `brief_subscribers` table (migration
+`93364f9f4d01`), four public routes, and a second Sunday job at 19:30.
+Off by default and it refuses to run half-configured: no SMTP, no From
+address, or no sender identity, and it reports *which* rather than
+sending anything.
+
+The whole design is about the recipient, because every one of these
+failures happens in somebody else's mailbox where nobody here will see
+it:
+
+- **Double opt-in.** Anybody can type anybody's address into a public
+  form, so a single opt-in list is a list of addresses somebody typed,
+  not of people who asked. Subscribing creates a PENDING row and sends
+  exactly one message. The click is the consent and is what gets
+  recorded; an address that never clicks is **deleted** after 72
+  hours, because an unconfirmed address is personal data with nothing
+  behind it.
+- **Consent the ЗЗЛП can be shown.** The row keeps the words agreed
+  to, verbatim rather than by key, so rewording the form later cannot
+  rewrite what somebody consented to; plus when, from what address and
+  what client. An unsubscribed row is **kept**, which looks backwards
+  and is not: a deleted row cannot stop the next form submission being
+  mailed on the strength of the consent that was just withdrawn.
+- **Per-recipient unsubscribe tokens**, minted at send time, plus
+  `List-Unsubscribe` and `List-Unsubscribe-Post` so the mail client's
+  own button works. The human link opens a page with a button rather
+  than acting on the GET, because a mail provider's link scanner
+  fetches every URL in a message and would take readers off a list
+  they never left.
+- **The sign-up answers one sentence whatever it found.** A form that
+  distinguished "new" from "already subscribed" would be a way to ask
+  whether a named journalist reads a political newsletter.
+- **The send is keyed per address**, written as each message goes out,
+  so a crash at message four hundred does not mail the first four
+  hundred twice.
+
+Composing the message turned up three things worth recording. The
+brief's `body` is, with no model configured, one paragraph per story
+restating the title, the spread and the outlets, each carrying an
+`[S1]` evidence marker meant for a model — printed above the story
+list it gives the reader the whole brief twice, with footnotes, so the
+email prints it only when a model actually wrote it. The sentences the
+brief composes in English and stores once (the subject line, the week,
+"4 outlets reported this", the unconfirmed-story disclaimer) are
+rebuilt per copy from the numbers and dates behind them, because a
+Macedonian newsletter whose every second line is English reads like an
+abandoned translation. And the HTML part now declares its own charset:
+the MIME part always did, so the mail was never wrong, but anything
+that takes the document out of the envelope turned Cyrillic into
+mojibake.
+
+**Still open:** bounce handling needs an inbound route this product
+does not have, so a hard bounce is counted and logged rather than
+acted on. There is no open or click tracking and none is planned. The
+ЗЗЛП retention question and a deletion route are still with counsel
+(`docs/OWNER_ACTIONS.md` §4), and what is built here records consent
+rather than answering that.
 
 **Not measured: the model path.** As everywhere else in this product,
 no `AI_API_KEY` exists, so the brief that ships is the extractive one:

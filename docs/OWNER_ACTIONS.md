@@ -367,6 +367,97 @@ which the server writes in English. Making the server answer in the
 reader's language is a prompt and a model rather than a dictionary; it is
 recorded as open work in `docs/PRODUCT_DIRECTION.md` §D.
 
+## 6g. Turn On The Newsletter
+
+**An evening, plus a day or two of waiting for DNS. Nothing else is
+blocked on it — the brief is published and readable whether or not
+anybody is emailed.**
+
+The brief is written every Sunday at 19:00 and, once this is on, sent
+at 19:30. It is off by default and **refuses to send half-configured**
+rather than going out from an address nobody can reply to. Four
+settings:
+
+```bash
+BRIEF_EMAIL_ENABLED=true
+BRIEF_EMAIL_FROM=brief@your-domain.mk
+BRIEF_EMAIL_SENDER_IDENTITY="Your company DOOEL, street and number, Skopje"
+PUBLIC_BASE_URL=https://your-domain.mk
+```
+
+`BRIEF_EMAIL_SENDER_IDENTITY` is a legal name and a postal address,
+not "NewsIntel". A commercial message has to identify its sender, and
+it goes in the footer of every message. The send stops with
+`no_sender_identity` while it is empty.
+
+`PUBLIC_BASE_URL` is where the confirm and unsubscribe links point.
+They are in somebody else's inbox, so localhost produces a dead link
+for every reader.
+
+SMTP itself reuses the settings in section 2 (`SMTP_HOST`,
+`SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`). **Set the password in the
+environment yourself; never put it in a commit.**
+
+### Before the first send
+
+1. **SPF, DKIM and DMARC on the sending domain.** Without them a
+   political newsletter from a new domain goes to spam, and this is
+   not something the code can do for you — it is three DNS records at
+   whoever hosts your domain, and your SMTP provider gives you the
+   values. Allow a day for them to propagate.
+2. **Send yourself one first.** Subscribe your own address through the
+   form, confirm it, then:
+
+```bash
+curl -X POST "$API/api/v1/admin/briefs/weekly/send?country_code=mk&dry_run=true" -H "Authorization: Bearer $TOKEN"
+```
+
+   `dry_run` is **true by default** and composes every message in full
+   without sending any, so what it reports is what would go out. Pass
+   `dry_run=false` when you are satisfied.
+
+3. **Check the list before a real send:**
+
+```bash
+curl "$API/api/v1/admin/briefs/weekly/subscribers?country_code=mk" -H "Authorization: Bearer $TOKEN"
+```
+
+   It returns counts, never addresses. That is deliberate: nobody
+   needs a route that prints a political newsletter's subscriber list,
+   and a route that exists is a route that leaks.
+
+### What the law needs from you, and what the code already does
+
+The code records consent the way the ЗЗЛП wants it recorded: nothing
+is sent to an address until somebody clicks a link in it, and the row
+keeps the exact words they agreed to, when they agreed, and from
+where. Unsubscribing is one click, needs no account, and works from
+the mail client's own button.
+
+Three things are still yours, and two of them are questions for the
+counsel in section 4:
+
+- **How long an unsubscribed row may be kept.** The code keeps it
+  deliberately — a deleted row cannot stop the next sign-up being
+  mailed on the strength of the consent just withdrawn — but "keep
+  forever" is not an answer a regulator accepts. Ask what period
+  applies.
+- **A deletion route** for somebody who asks to be erased entirely
+  rather than just unsubscribed. There is not one today. Same
+  question, same section.
+- **A privacy notice** the sign-up form can link to. The consent text
+  is in `src/delivery/brief_email.py` (`CONSENT_TEXT`), in all three
+  languages; counsel should read it before the first real send.
+
+### What is not built
+
+A bounced address is counted and logged, not acted on: acting on it
+needs an inbound mail route this product does not have. If a provider
+starts rejecting, you will see it in `send_failures` on the row and in
+the `brief_email_failed` log lines. There is no open or click
+tracking, and none is planned — it would mean a tracking pixel and a
+redirect domain, and nothing here needs either.
+
 ## 7. Apply Database Migrations
 
 Run this once per deployment, before starting the API, and never from two
