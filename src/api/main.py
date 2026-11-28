@@ -1343,8 +1343,15 @@ def entity_review_summary(
     )
 
 
-def _review_tier_counts(db: Session) -> dict[str, int]:
-    rows = (
+def _review_evidence_counts(db: Session):
+    """(entity id, distinct outlets, distinct articles) for everything queued.
+
+    One query, used both to count the tiers for the note and to choose
+    which names a tier's page may contain. They were two different
+    pieces of arithmetic before, which is how the note could promise
+    names the page had no way to reach.
+    """
+    return (
         db.query(
             Entity.id,
             func.count(func.distinct(Article.source_id)).label("sources"),
@@ -1356,6 +1363,10 @@ def _review_tier_counts(db: Session) -> dict[str, int]:
         .group_by(Entity.id)
         .all()
     )
+
+
+def _review_tier_counts(db: Session) -> dict[str, int]:
+    rows = _review_evidence_counts(db)
     counts = {"total_queued": len(rows), "corroborated": 0, "repeated": 0, "thin": 0}
     for _, sources, articles in rows:
         counts[review_tier(int(sources or 0), int(articles or 0))] += 1
@@ -1454,6 +1465,22 @@ def list_entities_for_review(
         query = query.filter(Entity.status == EntityStatus(status))
     else:
         query = query.filter(Entity.status.notin_([EntityStatus.APPROVED, EntityStatus.HIDDEN]))
+
+    # The tier is chosen in the query, not by filtering a window after
+    # it. It used to take the 800 names with the most mentions, then
+    # keep whichever of those fell in the asked-for tier -- so a name
+    # with two outlets behind it and few mentions was never considered,
+    # and no amount of reviewing brought it closer. Measured on a
+    # processed corpus: an operator who worked the queue until it
+    # served nothing reached 992 of 1,271 corroborated names and 64 of
+    # 147 repeated ones. The other 362 stayed in the count on the
+    # screen with no page that could show them.
+    if tier != "all":
+        wanted_ids = [
+            entity_id for entity_id, sources, articles in _review_evidence_counts(db)
+            if review_tier(int(sources or 0), int(articles or 0)) == tier
+        ]
+        query = query.filter(Entity.id.in_(wanted_ids)) if wanted_ids else query.filter(False)
 
     candidates = (
         query.order_by(desc(Entity.total_mentions), Entity.name.asc())

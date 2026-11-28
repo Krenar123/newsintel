@@ -1025,6 +1025,33 @@ README's numbers are the honest ones for what a client met that day;
 the processed figures are what the same code does once the pipeline has
 caught up, and the gap between them is the cost of the backlog.
 
+### The review queue, 28 November 2026
+
+Processing the corpus put **6,616 names** in the entity review queue
+where there had been about 560 — 1,271 carried by more than one outlet,
+147 seen more than once in one outlet, 5,198 seen once. The queue was
+already tiered and already had bulk review, both built when it stood at
+562.
+
+What did not survive the size: the tiers were **counted** with one
+query and **served** from another — the 800 names with the most
+mentions, filtered afterwards to whichever fell in the asked-for tier.
+A name two outlets carried but few articles mentioned was never in that
+window, and reviewing did not bring it closer. An operator who worked
+the queue until it served nothing reached 992 of the 1,271 corroborated
+names and 64 of the 147 repeated ones: **362 names stayed in the number
+on the screen with no page that could show them.** The tier is now
+chosen in the query, and every tier drains to zero.
+
+Review decisions do survive a reprocess — checked rather than assumed,
+and now guarded: a hidden name stays hidden and an approved one stays
+approved when the pipeline sees it again.
+
+The top of the corroborated tier is foreign place names — Украина,
+Европа, Русија, Црна Гора — which the curated registry deliberately
+does not hold. That is a first day's work on a fresh corpus, not a
+defect, and the decisions persist.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat
