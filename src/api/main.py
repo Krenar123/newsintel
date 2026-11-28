@@ -103,7 +103,8 @@ from src.clock import utc_now
 from src.models.database import (
     LoginAttempt,
     get_engine, get_session_factory, create_all_tables,
-    Article, Summary, Entity, EntityMention, ArticleCategory as ArticleCategoryModel,
+    Article, Summary, Entity, EntityMention, EntityRole,
+    ArticleCategory as ArticleCategoryModel,
     Source, Subscription, Report, SummaryType, EntityType,
     SubscriptionFrequency, ReportFormat,
     Client, ClientWatchlistItem, ClientType, ClientDataAccess,
@@ -4562,6 +4563,50 @@ def get_launch_checklist(
             "detail": f"Run `{operator_command('smoke_test.py')}` before demos.",
         },
     ]
+    # Every check above is about getting articles in and keeping them
+    # clean. None of them was about whether the pipeline had read any
+    # of them. On the corpus the three eval sets were scored against --
+    # 100 of 1,578 articles processed -- this screen reported "Entity
+    # quality clean: pass", "Story validation ready: pass" and "Daily
+    # digest ready: pass", because each one is true of the six per cent
+    # it could see. An operator would have fixed the scheduler and the
+    # alerts and taken a client live on it.
+    backlog = _processing_backlog(db, country_code)
+    checks.append({
+        "key": "corpus_processed",
+        "label": "Corpus processed",
+        "status": (
+            "pass" if not backlog["pending"]
+            else "fail" if backlog["processed_share"] < 0.5
+            else "warn"
+        ),
+        "detail": (
+            f"{backlog['processed']} of {backlog['stored']} stored article(s) "
+            f"have been through the pipeline ({backlog['processed_share']:.0%}). "
+            + (
+                "Entity mentions, attack detection and the chat read only that "
+                f"share; run `{operator_command('reprocess_entities.py --apply')}`."
+                if backlog["pending"] else "Nothing is waiting."
+            )
+        ),
+    })
+    # An archive nobody filled. `office_summary` answers "what has this
+    # person held" from entity_roles, and the chat's history mode asks
+    # it on every question about a named figure; with no rows it says
+    # nothing and says nothing about saying nothing.
+    role_count = db.query(EntityRole).count()
+    checks.append({
+        "key": "offices_known",
+        "label": "Offices on record",
+        "status": "pass" if role_count else "warn",
+        "detail": (
+            f"{role_count} office(s) recorded against entities."
+            if role_count else
+            "No offices on record, so a history answer cannot say what "
+            f"somebody held. Run `{operator_command('import_wikidata_roles.py')}` "
+            f"or `{operator_command('ingest_assembly.py')}`."
+        ),
+    })
     overall = "ready" if all(check["status"] in {"pass", "manual"} for check in checks) else "needs_attention"
     return {"country_code": country_code, "overall": overall, "checks": checks}
 

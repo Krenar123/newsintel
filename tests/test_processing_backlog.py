@@ -160,3 +160,69 @@ class TestTheOperatorScreen:
             api.get_scheduler_status, api.list_ingestion_source_health = original
         assert payload["processing"]["pending"] == 0
         assert payload["overall"] == "healthy"
+
+
+class TestTheLaunchChecklist:
+    """The screen somebody reads before putting a client on this.
+
+    Its ten checks were all about getting articles in and keeping them
+    clean; none asked whether the pipeline had read any of them. On the
+    corpus the three eval sets were scored against -- 100 of 1,578
+    articles processed -- it reported "Entity quality clean: pass",
+    "Story validation ready: pass" and "Daily digest ready: pass",
+    because each is true of the six per cent it could see.
+    """
+
+    @staticmethod
+    def _checklist(session):
+        import src.api.main as api
+        return api.get_launch_checklist(country_code="mk", db=session, _=None)
+
+    @staticmethod
+    def _check(payload, key):
+        return next(item for item in payload["checks"] if item["key"] == key)
+
+    def test_a_mostly_unprocessed_corpus_fails_the_checklist(self, session):
+        _corpus(session, processed=100, pending=1478)
+        check = self._check(self._checklist(session), "corpus_processed")
+        assert check["status"] == "fail"
+        assert "100 of 1578" in check["detail"]
+        assert self._checklist(session)["overall"] == "needs_attention"
+
+    def test_a_partly_processed_corpus_warns(self, session):
+        _corpus(session, processed=900, pending=100)
+        assert self._check(self._checklist(session), "corpus_processed")["status"] == "warn"
+
+    def test_a_caught_up_corpus_passes(self, session):
+        _corpus(session, processed=40, pending=0)
+        check = self._check(self._checklist(session), "corpus_processed")
+        assert check["status"] == "pass"
+        assert "Nothing is waiting" in check["detail"]
+
+    def test_an_empty_office_archive_is_said_out_loud(self, session):
+        """`office_summary` answers "what has this person held" from
+        entity_roles, and the chat's history mode asks it about every
+        named figure. With no rows it says nothing, and said nothing
+        about saying nothing."""
+        _corpus(session, processed=10, pending=0)
+        check = self._check(self._checklist(session), "offices_known")
+        assert check["status"] == "warn"
+        assert "No offices on record" in check["detail"]
+
+    def test_a_filled_office_archive_passes(self, session):
+        import datetime as dt
+        from src.models.database import Entity, EntityRole, EntityStatus, EntityType
+        _corpus(session, processed=10, pending=0)
+        entity = Entity(
+            name="Некој Министер", canonical_name="некој министер",
+            entity_type=EntityType.PERSON, status=EntityStatus.APPROVED,
+        )
+        session.add(entity)
+        session.flush()
+        session.add(EntityRole(
+            entity_id=entity.id, role="министер", role_key="минист",
+            source_kind="wikidata", source_url="https://www.wikidata.org/wiki/Q1",
+            source_ref="Q1-P39-1", started_on=dt.datetime(2024, 1, 1),
+        ))
+        session.commit()
+        assert self._check(self._checklist(session), "offices_known")["status"] == "pass"

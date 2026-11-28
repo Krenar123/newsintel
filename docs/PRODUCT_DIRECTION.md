@@ -1047,6 +1047,19 @@ Review decisions do survive a reprocess — checked rather than assumed,
 and now guarded: a hidden name stays hidden and an approved one stays
 approved when the pipeline sees it again.
 
+**The launch checklist did not ask.** Its ten checks were all about
+getting articles in and keeping them clean; none asked whether the
+pipeline had read any of them. On the 6%-processed corpus it reported
+"Entity quality clean: pass", "Story validation ready: pass" and "Daily
+digest ready: pass" — each true of the six per cent it could see — and
+flagged the scheduler and the alerts instead. It now carries a **Corpus
+processed** check that fails below half, and an **Offices on record**
+check, because `entity_roles` is empty: `office_summary` answers "what
+has this person held" for every history question the chat is asked, and
+with no rows it says nothing and said nothing about saying nothing.
+Filling it needs `import_wikidata_roles.py` or `ingest_assembly.py`,
+both of which reach a network this machine has not been asked to use.
+
 The top of the corroborated tier is foreign place names — Украина,
 Европа, Русија, Црна Гора — which the curated registry deliberately
 does not hold. That is a first day's work on a fresh corpus, not a
