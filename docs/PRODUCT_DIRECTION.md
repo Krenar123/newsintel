@@ -834,7 +834,7 @@ nothing. `tests/test_source_config.py` now fails on that shape, and on a
 pattern that admits a foreign host, a feed listed under the wrong outlet,
 a duplicate name, and a source reachable by no route at all.
 
-## B. How a spokesperson actually finds out
+## B. How a spokesperson actually finds out — the 07:00 brief DONE 29 November 2026
 
 Alerts exist with four channels in the enum — email, webhook, Telegram,
 in-app — and there is an email sender. There is no Telegram sender that
@@ -844,6 +844,82 @@ not a dashboard. A Telegram bot is an afternoon's work and is the
 difference between "monitored" and "told". Pair it with a **daily 07:00
 brief** by email and Telegram, which is the same job as the weekly brief on
 a shorter window.
+
+### What shipped, 29 November 2026
+
+Telegram is still not built; the owner declined it. The daily brief is.
+
+What was there already: a job firing at 07:00 since the scheduler was
+written. What it sent, measured on a database holding five overnight
+articles naming the subscriber's own watchlist entry, was a country-wide
+PDF whose email body carried three statistics —
+
+> **0** Articles  **0** Sources  **0** Key Figures
+
+— each of them the literal integer `0`, written into the template data
+by the job itself, above an empty list of stories, under an
+**Unsubscribe** link pointing at `#`. None of the five articles was
+mentioned. A spokesperson reading that at 07:10 learned nothing and had
+no working way to stop it arriving.
+
+Now each account gets its own brief at 07:00: the headline, the summary,
+its risk lines, and the overnight coverage with outlet and link. It is
+composed by `compose_client_daily_brief`, which is the same function the
+dashboard calls — lifted out of the endpoint so there is one composer
+and not two, because a morning email and a morning screen that disagree
+are worse than either alone.
+
+Three decisions:
+
+- **A quiet night is still sent.** A monitoring product whose morning
+  mail simply fails to arrive is indistinguishable from one that died in
+  the night, and the client cannot tell which from an empty inbox. The
+  brief goes out saying nothing happened, in as many words.
+- **It is not a mailing list.** The address is the one on the account,
+  so there is no double opt-in and no one-click token; an operator turns
+  it off per account (`POST /admin/clients/{id}/daily-brief`) and the
+  footer says who to tell. The headers still mark it automated.
+- **The send route dry-runs by default**, like the weekly one. It
+  composes every message in full and sends none.
+
+#### Two defects found underneath it
+
+Building the mail surfaced two things that were wrong on the screen too.
+
+**The two matchers disagreed.** `src/search/client_articles.py` says in
+its own docstring that every client-facing surface selects through it
+"so the quality bar is one decision rather than one per endpoint" — and
+the two functions in it answered "what matches this watchlist item"
+differently. `articles_for_watchlist_item` falls back to matching the
+item's text when it has no registry id; `matching_watchlist_articles`
+contributed **no condition at all** for such an item, so it matched
+nothing. The watchlist route takes `entity_id` from the caller and
+resolves nothing itself, so an operator who types "Христијан Мицкоски"
+and picks no registry row creates exactly that item. The daily brief,
+the dashboard and the chat read it as empty while the risk panel beside
+them counted five articles. On the measurement database: 0 against 2 for
+the same item, same window, same articles.
+
+**The summary named the same subject twice.** With no confident attack to
+lead on, `build_brief_summary` left `lead_item` as `None`, so every
+ranked subject counted as an "other" and a figure watching one name read
+*"Coverage matched Христијан Мицкоски … Also active: Христијан
+Мицкоски."*
+
+And one leak caught by its own guard before it shipped: risk items are
+plain dicts carrying the internal row — `risk_score`, `attack_details`,
+`watchlist_item_id`. A first draft reached for `.label` as an attribute,
+missed on a dict, fell through to `str(item)` and put the whole
+structure in a client's inbox. The guard that catches it decodes the
+message body first, because a Cyrillic body is base64 in the envelope
+and a check against the envelope passes while the reader sees everything.
+
+The country-wide report still exists for the people who subscribed to
+one. Its three statistics are now counted off the same window the
+attached PDF is built from, scoped to the country it is about, and its
+footer prints an instruction instead of a link that does nothing.
+
+Sixteen mutations, sixteen caught.
 
 ## C. Security for a political product — DONE 28 November 2026
 

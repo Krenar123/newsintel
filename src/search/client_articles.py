@@ -137,12 +137,33 @@ def matching_watchlist_articles(
     # may list several names for the same thing; see
     # src.search.watchlist_matching for why, and for what a value means
     # everywhere else that reads one.
+    #
+    # An ENTITY or OPPONENT item whose name was never resolved to a
+    # registry entity falls back to its text, which is what
+    # `articles_for_watchlist_item` below has always done. Without it
+    # such an item contributed no condition at all and therefore
+    # matched nothing, silently: the watchlist route takes `entity_id`
+    # from the caller and resolves nothing itself, so an operator who
+    # types "Христијан Мицкоски" and picks no registry row gets an item
+    # that the dashboard, the daily brief and the chat all read as
+    # empty while the risk panel beside them counts its articles. Two
+    # functions in this module answering "what matches" differently is
+    # the whole reason the module exists.
     keyword_terms = [
         watchlist_terms(item.value) for item in watchlist
-        if item.value and item.item_type in (
-            WatchlistItemType.KEYWORD,
-            WatchlistItemType.TOPIC,
-            WatchlistItemType.FACEBOOK_PAGE,
+        if item.value and (
+            item.item_type in (
+                WatchlistItemType.KEYWORD,
+                WatchlistItemType.TOPIC,
+                WatchlistItemType.FACEBOOK_PAGE,
+            )
+            or (
+                item.item_type in (
+                    WatchlistItemType.ENTITY,
+                    WatchlistItemType.OPPONENT,
+                )
+                and not item.entity_id
+            )
         )
     ]
 

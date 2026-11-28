@@ -100,7 +100,11 @@ EMAIL_TEMPLATE = """
     </div>
     <div class="footer">
       <p>You're receiving this because you subscribed to NewsIntel briefings.</p>
+      {% if unsubscribe_url %}
       <p><a href="{{ unsubscribe_url }}" style="color: #999;">Unsubscribe</a></p>
+      {% elif unsubscribe_note %}
+      <p>{{ unsubscribe_note }}</p>
+      {% endif %}
     </div>
   </div>
 </body>

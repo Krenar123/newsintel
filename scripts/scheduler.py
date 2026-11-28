@@ -442,6 +442,67 @@ def _record_source_stat(
 
 # ── Job: Send Subscriber Reports ─────────────────────────────────────
 
+def _report_counts(session, country_code: str, date_from, date_to) -> dict:
+    """What the window actually holds, for the email body.
+
+    Three numbers and the stories behind them. The PDF counts the same
+    window; this is the summary of it that a reader sees without
+    opening an attachment.
+    """
+    from sqlalchemy import func as sa_func
+    from src.models.database import Article, ArticleCategory, EntityMention, Source
+
+    window = [
+        Source.country_code == country_code,
+        Article.published_at >= date_from,
+        Article.published_at <= date_to,
+    ]
+    base = session.query(Article).join(Source, Source.id == Article.source_id).filter(*window)
+    articles = base.count()
+    sources = (
+        session.query(sa_func.count(sa_func.distinct(Article.source_id)))
+        .join(Source, Source.id == Article.source_id)
+        .filter(*window)
+        .scalar()
+    ) or 0
+    entities = (
+        session.query(sa_func.count(sa_func.distinct(EntityMention.entity_id)))
+        .join(Article, Article.id == EntityMention.article_id)
+        .join(Source, Source.id == Article.source_id)
+        .filter(*window)
+        .scalar()
+    ) or 0
+
+    categories: dict[str, list] = {}
+    rows = (
+        session.query(Article, ArticleCategory.category)
+        .join(Source, Source.id == Article.source_id)
+        .join(ArticleCategory, ArticleCategory.article_id == Article.id)
+        .filter(*window, ArticleCategory.is_primary.is_(True))
+        .order_by(Article.published_at.desc())
+        .limit(60)
+        .all()
+    )
+    for article, category in rows:
+        name = getattr(category, "value", category)
+        bucket = categories.setdefault(str(name), [])
+        if len(bucket) >= 5:
+            continue
+        bucket.append({
+            "url": article.url,
+            "title": article.title,
+            "source": article.source.name if article.source else "",
+            "date": article.published_at.strftime("%d %b %H:%M") if article.published_at else "",
+            "summary": (article.content or "")[:220],
+        })
+    return {
+        "articles": articles,
+        "sources": sources,
+        "entities": entities,
+        "categories": categories,
+    }
+
+
 def job_send_reports(frequency: str):
     """Generate and send reports to subscribers of the given frequency."""
     if not SEND_EMAIL:
@@ -508,6 +569,14 @@ def job_send_reports(frequency: str):
                 f"{country_name} — {config.date_to.strftime('%B %d, %Y')}"
             )
 
+            # These three used to be the literal integer 0, every day,
+            # written here and rendered as "0 Articles / 0 Sources / 0
+            # Key Figures" over an empty list of stories. A subscriber
+            # whose country had published a hundred articles overnight
+            # was told none had been. Counted off the same window the
+            # attached PDF is built from, so the body and the
+            # attachment cannot disagree.
+            counts = _report_counts(session, country_code, config.date_from, config.date_to)
             template_data = {
                 "title": "News Intelligence Briefing",
                 "subtitle": country_name,
@@ -517,12 +586,21 @@ def job_send_reports(frequency: str):
                     f"{config.date_from.strftime('%B %d')} — "
                     f"{config.date_to.strftime('%B %d, %Y')}"
                 ),
-                "total_articles": 0,
-                "total_sources": 0,
-                "total_entities": 0,
-                "categories": {},
+                "total_articles": counts["articles"],
+                "total_sources": counts["sources"],
+                "total_entities": counts["entities"],
+                "categories": counts["categories"],
                 "pdf_attached": True,
-                "unsubscribe_url": "#",
+                # Not a link. There is no public unsubscribe route for
+                # these rows, and an "Unsubscribe" that goes to "#" is
+                # worse than none: it is a button that silently does
+                # nothing to somebody who wants out. The template drops
+                # the link and prints the instruction when this is
+                # empty.
+                "unsubscribe_url": "",
+                "unsubscribe_note": (
+                    "To stop these, reply to this message and say so."
+                ),
             }
 
             recipients = [
@@ -650,6 +728,38 @@ def job_send_weekly_brief(country_code: str = "mk"):
         session.close()
 
 
+def job_send_client_daily_briefs(country_code: str = "mk"):
+    """The 07:00 brief, to the accounts it is about.
+
+    Separate from `job_send_reports`, which mails a country-wide PDF to
+    whoever asked for a country-wide PDF. This one sends each client the
+    brief their own dashboard shows: their watchlist, their risk items,
+    the outlets that carried it overnight.
+    """
+    if not SEND_EMAIL:
+        logger.info("email_disabled, skipping client daily briefs")
+        return
+
+    from src.delivery import daily_brief_email
+
+    session = SessionFactory()
+    try:
+        report = daily_brief_email.send_daily_briefs(
+            session, country_code=country_code,
+        )
+        session.commit()
+        logger.info("client_daily_briefs_sent", **report.as_dict())
+        return report.as_dict()
+    except Exception as error:
+        session.rollback()
+        logger.error(
+            "client_daily_briefs_failed",
+            country_code=country_code, error=str(error),
+        )
+    finally:
+        session.close()
+
+
 # ── Main: Schedule all jobs ──────────────────────────────────────────
 
 def main():
@@ -712,6 +822,17 @@ def main():
         id="daily_reports",
         name="Daily Report Delivery",
     )
+
+    # The client's own morning brief, same hour. The person who has to
+    # react at 07:10 should not have to open anything to find out.
+    for code in COUNTRIES:
+        scheduler.add_job(
+            job_send_client_daily_briefs,
+            CronTrigger(hour=7, minute=0),
+            kwargs={"country_code": code},
+            id=f"client_daily_brief_{code}",
+            name=f"Client Daily Brief ({code})",
+        )
 
     # Weekly reports on Monday at 7:00 AM UTC
     scheduler.add_job(
