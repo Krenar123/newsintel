@@ -11441,7 +11441,8 @@ def _attack_detail_for_article(
     aliases = list(names)
     if target_entity:
         aliases.extend((target_entity.metadata_json or {}).get("aliases", []) or [])
-    candidate_attackers = []
+    #: every form that may appear in the text -> the name a client sees
+    candidate_attackers: dict[str, str] = {}
     # Names that would have served as the attacker but have not been
     # approved for a client surface. Counted, never listed: the reason
     # they are excluded is that nobody has checked them, and the NER
@@ -11469,14 +11470,29 @@ def _attack_detail_for_article(
         if not is_client_publishable_entity(entity):
             names_awaiting_review += 1
             continue
-        candidate_attackers.append(entity.name)
+        # Under the names the article may actually spell them with, not
+        # only the canonical one. Canonical names in this registry are
+        # Cyrillic and an Albanian article writes "Filipçe", so a
+        # canonical-only list can never attribute anything in the
+        # Albanian press -- measured at nothing named in ten attacks,
+        # `evals/attack_relations`. Capitalised forms only: "влада"
+        # matches the Government too, and a common noun is not a name to
+        # put on an accusation.
+        for form in [entity.name, *((entity.metadata_json or {}).get("aliases") or [])]:
+            form = str(form or "").strip()
+            if form and (form[:1].isupper() or form.upper() == form):
+                candidate_attackers[form] = entity.name
     detail = analyze_attack_text(
         title=article.title or "",
         content=article.content or "",
         target=target,
         target_aliases=aliases,
-        candidate_attackers=candidate_attackers,
+        candidate_attackers=sorted(candidate_attackers),
     )
+    # A client is shown the entity's own name, never the inflected or
+    # transliterated form that happened to be matched.
+    if detail.get("attacker"):
+        detail["attacker"] = candidate_attackers.get(detail["attacker"], detail["attacker"])
     article_date = article.published_at or article.fetched_at or article.ingested_at
     blocked_by = None
     if detail["unattributed_attack"]:

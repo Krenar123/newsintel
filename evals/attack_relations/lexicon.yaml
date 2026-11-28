@@ -1,0 +1,76 @@
+# Attack language in Macedonian, Albanian and English, written from the
+# language rather than from the code under test.
+#
+# This file exists to buy positives when a uniform sample holds too few
+# of them. It is deliberately broader and differently shaped than
+# `ATTACK_VERBS` in `src/processing/attack_analysis.py`: stems rather than
+# whole surface forms, nouns as well as verbs, and the words a story uses
+# around an accusation as well as the accusation itself. Enriching with
+# the extractor's own list would ask the extractor to choose the sample it
+# is scored on; enriching with this one can still turn up a pair it misses
+# entirely, which is the point.
+#
+# Stems are cut short enough to survive the endings Macedonian and Albanian
+# add. They are matched casefolded, as plain substrings, inside a sentence
+# that also names the target.
+stems:
+  # Macedonian
+  - обвин          # обвини, обвинува, обвинил, обвинија, обвинет, обвинувања
+  - критик         # критикува, критика, критички, искритикува
+  - напад          # напад, напади, нападите
+  - нападн         # нападна, нападнат
+  - осуд           # осуди, осуда, осудува
+  - прозив         # прозива, прозивки
+  - оставк         # оставка, оставки
+  - разреш         # разрешување, разрешен
+  - корупц
+  - криминал
+  - скандал
+  - афер           # афера, аферата
+  - злоупотреб
+  - поткуп
+  - непотиз
+  - судир на интерес
+  - клиентелиз
+  - манипул
+  - измам          # измама, измамник
+  - фалсифик
+  - неспособ
+  - предавник
+  - лицемер
+  - срамн          # срамно, срамен -- plain "срам" also catches "срамежливо"
+  - лажго
+  - лаже
+  - лажн           # лажни, лажно
+  # Albanian
+  - akuz           # akuzoi, akuzon, akuzuan, akuza, i akuzuar
+  - kritik         # kritikoi, kritikon, kritikë
+  - sulm           # sulmoi, sulm, sulmuar
+  - dënoi
+  - dënim
+  - dorëheqj
+  - shkarkim
+  - korrupsion
+  - krim           # krim, kriminal, krimineli
+  - skandal
+  - aferë
+  - keqpërdor
+  - ryshfet
+  - nepotiz
+  - konflikt interesi
+  - klienteliz
+  - manipul
+  - mashtrim
+  - falsifik
+  - paaft
+  - tradht
+  - hipokrit
+  - gënjesht
+  - turp
+  # English, for the quotes and the wire copy that reach these outlets
+  - accus
+  - criticis
+  - criticiz
+  - corrupt
+  - scandal
+  - resign
