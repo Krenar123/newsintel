@@ -187,7 +187,9 @@ from src.api.schemas import (
 from src.processing.entities import (
     corrected_entity_type, is_likely_entity_name, ner_model_report, EntityExtractor,
 )
-from src.processing.entity_registry import EntityRegistry, alias_value, load_country_registry
+from src.processing.entity_registry import (
+    EntityRegistry, alias_value, canonicalize, load_country_registry,
+)
 from src.processing.story_clustering import StoryClusterer
 from src.processing.risk_scoring import PoliticalRiskScorer
 from src.processing.attack_analysis import (
@@ -659,12 +661,57 @@ def _merge_entity_records(db: Session, source: Entity, target: Entity):
         else:
             mention.entity_id = target.id
 
+    _repoint_entity_references(db, source, target)
+
     source.status = EntityStatus.HIDDEN
     source.review_notes = f"Merged into entity #{target.id}: {target.name}"
     source.reviewed_at = utc_now()
     target.status = EntityStatus.APPROVED
     _recompute_entity_totals(db, target)
     _recompute_entity_totals(db, source)
+
+
+def _repoint_entity_references(db: Session, source: Entity, target: Entity) -> dict:
+    """Everything else that points at the row about to be hidden.
+
+    Five tables carry an `entities.id`, and the merge moved exactly one
+    of them. A watchlist item, an office record or a saved briefing left
+    pointing at the hidden duplicate goes on referring to a row the
+    product no longer shows -- so a client watching a name through a
+    resolved id would, after the merge that was supposed to improve
+    their coverage, match nothing at all.
+    """
+    moved = {"watchlist_items": 0, "entity_roles": 0, "saved_briefings": 0}
+
+    for item in (
+        db.query(ClientWatchlistItem)
+        .filter(ClientWatchlistItem.entity_id == source.id).all()
+    ):
+        item.entity_id = target.id
+        moved["watchlist_items"] += 1
+        _invalidate_client_dashboard_cache(db, item.client_id)
+
+    for briefing in (
+        db.query(SavedBriefing)
+        .filter(SavedBriefing.entity_id == source.id).all()
+    ):
+        briefing.entity_id = target.id
+        moved["saved_briefings"] += 1
+
+    # Roles move whole. `uq_entity_role_source_ref` is unique on
+    # (source_kind, source_ref) across the table rather than per
+    # entity, so the same statement cannot already be recorded against
+    # both spellings of a name and repointing cannot collide. A first
+    # draft here carried a branch that dropped such a duplicate; the
+    # constraint makes that state unreachable, and a guard against a
+    # state the database forbids is not a guard.
+    for role in db.query(EntityRole).filter(EntityRole.entity_id == source.id).all():
+        role.entity_id = target.id
+        moved["entity_roles"] += 1
+    db.query(EntityRole).filter(
+        EntityRole.institution_entity_id == source.id
+    ).update({"institution_entity_id": target.id}, synchronize_session=False)
+    return moved
 
 
 def _story_cluster_to_response(cluster: StoryCluster) -> dict:
@@ -2126,6 +2173,122 @@ def merge_entity(
 
 
 # ── Routes: Trends ───────────────────────────────────────────────────
+
+@app.post("/api/v1/admin/entities/recanonicalize")
+def recanonicalize_entities(
+    dry_run: bool = True,
+    db: Session = Depends(get_db),
+    staff: User = Depends(require_staff),
+):
+    """Recompute stored canonical names, and merge what then collides.
+
+    `canonical_name` is written once, when a row is created, and every
+    lookup in the product compares against the stored string: the
+    curated lexicon merge, the watchlist resolver, the unique key
+    `(canonical_name, entity_type)`. So a change to `canonicalize()`
+    does not take effect on anything already stored -- it quietly
+    divides the table into rows that were canonicalised the old way and
+    rows that were canonicalised the new way, and nothing says so.
+
+    When the canonicaliser learned to fold Albanian ç and ë, 766 of the
+    corpus's 6,707 rows were left behind. `Filipçe` kept the stored form
+    `filipçe` while the registry's own alias `Filipche` canonicalises to
+    `filipche`, so the lexicon merge compared two strings that should
+    have been one and left sixteen mentions of the health minister on
+    rows the product treats as unknown names.
+
+    A report until `dry_run=false`. Rewriting the column every lookup
+    depends on is not something to discover afterwards.
+    """
+    rows = db.query(Entity).order_by(Entity.id.asc()).all()
+    stale = [
+        row for row in rows
+        if canonicalize(row.name) != (row.canonical_name or "")
+    ]
+
+    # What the table would look like afterwards: the unique key is
+    # (canonical_name, entity_type), so two rows that disagreed only in
+    # an unfolded letter become one row and one of them has to go.
+    by_identity: dict[tuple, list[Entity]] = {}
+    for row in rows:
+        by_identity.setdefault(
+            (canonicalize(row.name), row.entity_type), []
+        ).append(row)
+    collisions = {k: v for k, v in by_identity.items() if len(v) > 1}
+
+    merges = []
+    merged_away: set[int] = set()
+    for identity, members in collisions.items():
+        wanted = identity[0]
+        survivor = sorted(
+            members,
+            key=lambda row: (
+                # A row that already stores the canonical form the whole
+                # group is heading for has to be the one that survives.
+                # The key is unique, so at most one row can hold it, and
+                # if that row were merged away instead it would keep
+                # holding it as a hidden duplicate -- and rewriting the
+                # survivor onto the same value would be refused by the
+                # database. Preferring it costs nothing: the merge
+                # approves whichever row survives.
+                (row.canonical_name or "") != wanted,
+                row.status != EntityStatus.APPROVED,
+                -(row.total_mentions or 0),
+                row.id,
+            ),
+        )[0]
+        for row in members:
+            if row.id == survivor.id:
+                continue
+            merged_away.add(row.id)
+            merges.append({
+                "source_id": row.id, "source_name": row.name,
+                "source_status": row.status.value,
+                "target_id": survivor.id, "target_name": survivor.name,
+            })
+
+    # Hidden duplicates keep the canonical form they were stored with.
+    # Rewriting them would put two rows on one key, and nothing reads
+    # the canonical name of a row the product no longer shows.
+    rewritable = [row for row in stale if row.id not in merged_away]
+
+    if not dry_run:
+        for plan in merges:
+            source = db.get(Entity, plan["source_id"])
+            target = db.get(Entity, plan["target_id"])
+            if source and target and source.id != target.id:
+                _merge_entity_records(db, source, target)
+        db.flush()
+        for row in rewritable:
+            row.canonical_name = canonicalize(row.name)
+        db.commit()
+        logger.info(
+            "entities_recanonicalized",
+            rewritten=len(rewritable), merged=len(merges), by=staff.email,
+        )
+    else:
+        db.rollback()
+
+    return {
+        "dry_run": dry_run,
+        "entities": len(rows),
+        "stale": len(stale),
+        "rewritten": len(rewritable),
+        "merges": len(merges),
+        # The whole plan is counted; this is only how much of it is
+        # printed. Reporting the slice as the total is how a queue of
+        # five hundred reads as twenty-five.
+        "sample": [
+            {
+                "id": row.id, "name": row.name,
+                "stored": row.canonical_name,
+                "would_be": canonicalize(row.name),
+            }
+            for row in rewritable[:25]
+        ],
+        "merge_sample": merges[:25],
+    }
+
 
 @app.post("/api/v1/admin/entities/merge-lexicon-aliases")
 def merge_lexicon_alias_entities(
