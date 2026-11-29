@@ -27,6 +27,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from config import settings
+from src import phrasebook
 from src.clock import utc_now
 from src.api import main
 from src.api.main import _client_chat_mode, _recommended_action
@@ -217,14 +218,22 @@ def test_a_reporter_is_not_told_to_lawyer_up_about_their_subject(
 
 
 def test_the_research_advice_tells_them_what_to_do_instead(client, desk, headers):
+    """Research advice, not defence advice.
+
+    This used to look for the English words "read", "check", "source
+    trail" or "watch" in the sentence. The desk client's language is
+    `mk`, so once the advice was translated it read "Вреди да се
+    следи..." and the test failed on a product that had got *more*
+    correct. What it is actually asserting is which table the sentence
+    came from, so it asserts that.
+    """
     dashboard = client.get(
         f"/api/v1/clients/{desk}/dashboard?days=30", headers=headers
     ).json()
     top = dashboard["risk_items"][0]
 
-    assert any(
-        word in top["recommended_action"].lower()
-        for word in ("read", "check", "source trail", "watch")
+    assert top["recommended_action"] == phrasebook.by_severity(
+        "action.research", top["severity"], "mk",
     ), top["recommended_action"]
 
 

@@ -1271,12 +1271,97 @@ the answers are English prose from `_client_chat_answer`, and making the
 server answer in the reader's language is a prompt and a model, not a
 dictionary. That is separate work and is not done.
 
+> Half of that was wrong, and it was corrected on 29 November 2026. It
+> is true of the chat answers. It was never true of the **brief**,
+> whose headline, summary, recommended actions and risk-row advice are
+> fixed templates in Python -- which is precisely what a dictionary
+> translates. See "The brief was still in English" below.
+
 The translations are Claude's and have not been reviewed by a Macedonian or
 Albanian speaker. The tests check that they are complete and well-formed --
 every key present in every language, no placeholder lost in translation, no
 language still English. No test can check that they are good, and a passing
 run should not be read as saying so. A review by a speaker of each is in
 `docs/OWNER_ACTIONS.md`.
+
+### The brief was still in English — DONE 29 November 2026
+
+The interface was translated on 28 November. The sentences inside it
+were not, and the note above explained that away with an argument that
+only covers half the ground.
+
+Measured against three accounts -- a Macedonian figure, an Albanian
+party and a Macedonian reader -- over a corpus of ten articles about
+one watched politician: **26 of 26 server-composed lines came back in
+English**. A Macedonian account's own dashboard opened
+
+    брифот е готов: Христијан Мицкоски: medium coverage to check before writing
+
+Macedonian chrome, English content, in one sentence. The product's own
+argument for translating the interface was that an Albanian-speaking
+party will not use an English dashboard; a Macedonian dashboard that
+says `medium coverage to check before writing` is that objection with
+one more step in it.
+
+`src/phrasebook.py` holds 100 sentences in English, Macedonian and
+Albanian: the four advice tables (a newsroom, an assessor, a reader,
+and the client the coverage is about), the brief's headline for each
+persona and severity, the summary frame, the per-type next step, and
+the whole reader's digest. `_recommended_action`, the brief composers
+in `src/api/main.py`, `build_brief_summary` and `build_reader_digest`
+all take the reader's language; an account whose language is unknown
+or unset gets English rather than an error. Re-measured the same way:
+**0 of 26**.
+
+Four things learned building it.
+
+**Sentences are keyed whole, including by severity.** The obvious
+design is one template with a `{severity}` slot, and neither language
+survives it: adjectives agree with their noun, so "medium" is `средна`
+beside покриеност and `среден` beside сигнал. A slot would have to know
+the gender of the noun it landed next to. More keys, no agreement to
+get wrong.
+
+**The quoted allegation stays in the language it was published in.**
+`_lead` lifts a sentence verbatim from an article; only the frame
+around it moves. Translating it would be putting words in an outlet's
+mouth.
+
+**Two English habits had to go.** `item(s)`, `outlet(s)` and
+`subject(s)` have no bracketed-plural equivalent in either language,
+so both forms are written out -- which reads better in English too.
+And the empty brief said "No stored articles matched this
+political_party watchlist": a database enum, in English, in a sentence
+about somebody's own account.
+
+**The measurement was wrong before the thing it measured.** The first
+pass asked only whether a line contained Cyrillic, and an English
+sentence with a Macedonian politician's name in it answered no. It
+reported 17 of 26; the honest number was 26 of 26. The guard has the
+same hazard and does not rely on the same trick: a summary that leads
+on an attack quotes a Macedonian article, so it contains Cyrillic
+whatever language the frame is in. `test_no_english_frame_survives_in_a_translated_brief`
+derives the English literals from the phrasebook itself and asserts
+none of them is in the line, so a phrase added later is covered
+without anybody remembering to.
+
+Fifteen mutations reverted, fifteen caught -- four of them only after
+the guard that let them through was rewritten.
+
+Two things deliberately left in English. `build_situation_summary`
+feeds the chat answer and the response pack: the first is generated
+prose that does need a model, and the second carries its own reviewed
+mk/sq text in dedicated fields, so translating the frame would leave a
+sentence half in each. And the operator screens, because staff work in
+English.
+
+**These translations are Claude's and have not been reviewed by a
+Macedonian or Albanian speaker.** `tests/test_phrasebook.py` checks
+every key exists in all three, that no placeholder was lost or
+invented, that nothing was left in English and that the Macedonian is
+in Cyrillic. None of that is a check that they are good, and a passing
+run must not be read as one. `docs/OWNER_ACTIONS.md` section 6f now
+covers these as well as the interface strings.
 
 ## E. Onboarding, concretely — DONE 29 November 2026
 

@@ -26,6 +26,8 @@ configured and cannot drift from the evidence.
 import datetime
 from typing import Iterable, Optional
 
+from src import phrasebook
+
 # How many distinct lines of attack to name before summarising the
 # rest as a count. Three is about what a person holds while reading.
 NAMED_THEMES = 3
@@ -54,7 +56,7 @@ def _confident(details: Iterable[dict]) -> list[dict]:
     ]
 
 
-def _lead(detail: dict, target: str) -> str:
+def _lead(detail: dict, target: str, language: Optional[str] = None) -> str:
     """The single most specific thing that can be said.
 
     The allegation field holds a sentence lifted verbatim from the
@@ -63,18 +65,28 @@ def _lead(detail: dict, target: str) -> str:
     result of treating it as the latter.
     """
     allegation = (detail.get("allegation") or "").strip()
-    outlet = detail.get("reported_by") or "An outlet"
+    outlet = detail.get("reported_by") or phrasebook.phrase(
+        "situation.an_outlet", language,
+    )
     when = _date_label(detail.get("published_at"))
-    on = f" on {when}" if when else ""
+    on = phrasebook.phrase("situation.on_date", language, date=when) if when else ""
     if allegation:
-        # The quote stays verbatim; the stop goes outside it when the
-        # extracted sentence was clipped without one, so the next
-        # sentence does not run straight on from the closing quote.
+        # The quote stays verbatim -- it is somebody else's sentence,
+        # lifted from the article, and translating it would be putting
+        # words in an outlet's mouth. Only the frame around it moves.
+        # The stop goes outside the quote when the extracted sentence
+        # was clipped without one, so the next sentence does not run
+        # straight on from the closing mark.
         stop = "" if allegation[-1] in ".!?" else "."
-        return f'{outlet} reported{on}: "{allegation}"{stop}'
+        return phrasebook.phrase(
+            "situation.reported_quote", language,
+            outlet=outlet, on=on, allegation=allegation, stop=stop,
+        )
     attacker = detail.get("attacker")
-    said = f"{attacker} accused {target}" if attacker else f"{target} was accused"
-    return f"{said}. {outlet} carried it{on}."
+    key = "situation.accused_by" if attacker else "situation.accused"
+    return phrasebook.phrase(
+        key, language, attacker=attacker, target=target, outlet=outlet, on=on,
+    )
 
 
 def _theme_clause(theme: str, details: list[dict]) -> str:
@@ -87,6 +99,15 @@ def _theme_clause(theme: str, details: list[dict]) -> str:
     who = f" ({', '.join(attackers[:2])})" if attackers else ""
     where = f" in {', '.join(outlets[:2])}" if outlets else ""
     return f"{theme.replace('_', ' ')}{who}{where}"
+
+
+# `build_situation_summary` below, and the two sentences it builds
+# here, are deliberately left in English. They feed the chat answer
+# and the response pack, and both are English prose for reasons
+# docs/PRODUCT_DIRECTION.md section D already gives: the chat answer
+# needs a model rather than a dictionary, and a response pack carries
+# its own reviewed mk/sq text in dedicated fields. Translating the
+# frame around English prose would leave a sentence half in each.
 
 
 def _spread_sentence(details: list[dict], article_count: int, source_count: int) -> str:
@@ -190,6 +211,7 @@ def build_brief_summary(
     article_count: int,
     source_count: int,
     days: int,
+    language: Optional[str] = None,
 ) -> dict:
     """The same treatment across a whole watchlist.
 
@@ -205,9 +227,8 @@ def build_brief_summary(
     """
     if not article_count:
         return {
-            "text": (
-                f"Nothing matched this watchlist in the last {days} days. "
-                f"{watchlist_size} tracked subject(s), no coverage."
+            "text": phrasebook.counted(
+                "situation.nothing_matched", watchlist_size, language, days=days,
             ),
             "sentences": [],
             "grounded_in": [],
@@ -232,8 +253,10 @@ def build_brief_summary(
     if lead_item:
         details = _confident(lead_item["attack_details"])
         lead = max(details, key=lambda detail: detail.get("confidence") or 0)
-        label = lead_item.get("label") or "a tracked subject"
-        sentences.append(f"{label}: {_lead(lead, label)}")
+        label = lead_item.get("label") or phrasebook.phrase(
+            "situation.a_tracked_subject", language,
+        )
+        sentences.append(f"{label}: {_lead(lead, label, language)}")
         if lead.get("article_id"):
             grounded.append(lead["article_id"])
     # Whatever the opening sentence has already named. "Also active"
@@ -249,10 +272,9 @@ def build_brief_summary(
     elif ranked:
         named = ranked[:3]
         labels = ", ".join(item.get("label", "?") for item in named)
-        sentences.append(
-            f"Coverage matched {labels}, with no attacker identified confidently "
-            f"enough to name."
-        )
+        sentences.append(phrasebook.phrase(
+            "situation.no_attacker_named", language, labels=labels,
+        ))
 
     others = [
         item for item in ranked
@@ -271,16 +293,28 @@ def build_brief_summary(
                 if detail.get("article_id") and detail["article_id"] not in grounded:
                     grounded.append(detail["article_id"])
         rest = len(others) - len(clauses)
-        more = f", and {rest} more" if rest > 0 else ""
-        sentences.append(f"Also active: {'; '.join(clauses)}{more}.")
+        more = (
+            phrasebook.phrase("situation.and_more", language, rest=rest)
+            if rest > 0 else ""
+        )
+        sentences.append(phrasebook.phrase(
+            "situation.also_active", language,
+            clauses="; ".join(clauses), more=more,
+        ))
 
     quiet = watchlist_size - len(active)
     if quiet > 0:
-        sentences.append(f"{quiet} tracked subject(s) had no coverage in this window.")
+        sentences.append(phrasebook.counted(
+            "situation.quiet_subjects", quiet, language,
+        ))
 
-    sentences.append(
-        f"In total {article_count} item(s) across {source_count} outlet(s)."
-    )
+    # "7 item(s) across 3 outlet(s)" was the English, and neither
+    # Macedonian nor Albanian has a bracketed plural to copy. Both
+    # forms are written out, which also reads better in English.
+    sentences.append(phrasebook.counted(
+        "situation.totals", article_count, language,
+        outlets=phrasebook.counted("situation.outlets", source_count, language),
+    ))
 
     return {
         "text": " ".join(sentences),

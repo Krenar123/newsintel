@@ -74,6 +74,7 @@ from src.intelligence.digest import (
 )
 from src.intelligence.response_pack import build_response_pack
 from src.operations.schema_repair import inspect_drift
+from src import phrasebook
 from src.onboarding import first_brief
 from src.onboarding import invitations as onboarding
 from src.search import watchlist_resolution
@@ -12616,6 +12617,7 @@ def _client_brief_headline(
         client.client_type.value
         if hasattr(client.client_type, "value") else str(client.client_type)
     )
+    language = getattr(client, "language", None)
     researching = client_type in RESEARCH_CLIENT_TYPES
     assessing = client_type in DUE_DILIGENCE_CLIENT_TYPES
 
@@ -12624,24 +12626,40 @@ def _client_brief_headline(
         severity = str(top["severity"])
         label = top["label"]
         if researching:
-            return f"{label}: {severity} coverage to check before writing"
+            return phrasebook.by_severity(
+                "headline.research", severity, language, label=label,
+            )
         if assessing:
-            return f"{label}: {severity} coverage bearing on the assessment"
-        signal = f"{severity.title()} watchlist signal on {label}"
+            return phrasebook.by_severity(
+                "headline.assessment", severity, language, label=label,
+            )
+        signal = phrasebook.by_severity(
+            "headline.signal", severity, language, label=label,
+        )
         # The subject is the account itself, so naming it twice says
         # nothing the second time.
-        return signal if label == client.name else f"{client.name}: {signal}"
+        if label == client.name:
+            return signal
+        return phrasebook.phrase(
+            "headline.for_client", language, client=client.name, line=signal,
+        )
 
     if articles:
         count = len(articles)
-        noun = "match" if count == 1 else "matches"
+        stem = "headline.matches.read" if researching else "headline.matches"
+        line = phrasebook.counted(stem, count, language)
         if researching:
-            return f"{count} new watchlist {noun} to read in the latest brief"
-        return f"{client.name}: {count} new watchlist {noun} in the latest brief"
+            return line
+        return phrasebook.phrase(
+            "headline.for_client", language, client=client.name, line=line,
+        )
 
+    quiet = phrasebook.phrase("headline.quiet", language)
     if researching:
-        return "No new watchlist movement in this brief window"
-    return f"{client.name}: no new watchlist movement in this brief window"
+        return quiet
+    return phrasebook.phrase(
+        "headline.for_client", language, client=client.name, line=quiet,
+    )
 
 
 def _client_brief_summary(
@@ -12652,7 +12670,7 @@ def _client_brief_summary(
     watchlist_size: int | None = None,
 ) -> str:
     source_count = len({article.source_id for article in articles})
-    client_type = client.client_type.value if hasattr(client.client_type, "value") else str(client.client_type)
+    language = getattr(client, "language", None)
     if not articles:
         # The window is named, not called "the selected window". An
         # account on its first day gets a fortnight (see
@@ -12660,12 +12678,16 @@ def _client_brief_summary(
         # window" reads as "nothing today" -- a quiet morning and a
         # quiet fortnight are very different news about a politician,
         # and the sentence was telling the reader which one it was.
-        span = "the last 24 hours" if days <= 1 else f"the last {days} days"
-        return (
-            f"No stored articles matched this {client_type} watchlist in "
-            f"{span}. Keep monitoring and broaden the watchlist if the "
-            "client expects active coverage."
+        #
+        # The client type is no longer in it either. "No stored
+        # articles matched this political_party watchlist" printed an
+        # enum value at a reader, in English, inside a sentence about
+        # their own account.
+        span = (
+            phrasebook.phrase("summary.window.day", language) if days <= 1
+            else phrasebook.phrase("summary.window.days", language, days=days)
         )
+        return phrasebook.phrase("summary.nothing_matched", language, span=span)
     # Composed from the detections rather than counted over them, the
     # same way the response pack's summary is.
     composed = build_brief_summary(
@@ -12677,12 +12699,30 @@ def _client_brief_summary(
         article_count=len(articles),
         source_count=source_count,
         days=days,
+        language=language,
     )
-    return (
-        composed["text"]
-        + " Use the evidence bullets below as source-backed references, not as "
-        "independent factual conclusions."
-    )
+    return composed["text"] + " " + phrasebook.phrase("summary.caveat", language)
+
+
+#: The one next step that belongs to each kind of client, as a
+#: phrasebook key. At module scope and not inside the function
+#: because a test needs to see it: a journalist once fell through to
+#: the generic advice when the dispatch named media_analyst and
+#: forgot the role beside it, and the guard written for that read the
+#: function's own source text with a regex, which broke the moment
+#: the if/elif chain became this table. A table can be asserted
+#: against directly.
+BRIEF_NEXT_STEP = {
+    ClientType.POLITICAL_PARTY: "brief.party",
+    ClientType.POLITICAL_FIGURE: "brief.figure",
+    ClientType.PR_AGENCY: "brief.agency",
+    ClientType.JOURNALIST: "brief.journalist",
+    ClientType.MEDIA_ANALYST: "brief.analyst",
+    ClientType.BUSINESS_RISK: "brief.business",
+    # Written for whoever compiles a digest, handed to the person
+    # reading one.
+    ClientType.DIASPORA: "brief.reader_skip",
+}
 
 
 def _client_brief_actions(
@@ -12695,6 +12735,7 @@ def _client_brief_actions(
         client.client_type.value
         if hasattr(client.client_type, "value") else str(client.client_type)
     )
+    language = getattr(client, "language", None)
     # A reader is not going to publish a rebuttal, and telling them to
     # verify names and legal claims "before external use" describes a
     # job they do not have. Everything below the first line was written
@@ -12710,44 +12751,29 @@ def _client_brief_actions(
     }
     if risk_items:
         top = risk_items[0]
-        actions.append(
-            f"Start with {top['label']}: {top['recommended_action']}" if reader else
-            f"Review {top['label']} first: {top['recommended_action']}"
-        )
+        actions.append(phrasebook.phrase(
+            "brief.start_with" if reader else "brief.review_first",
+            language, label=top["label"], advice=top["recommended_action"],
+        ))
     if defends_a_reputation and any(item.get("attack_count", 0) for item in risk_items):
-        actions.append("Open a response pack for attack-language items before publishing a rebuttal.")
+        actions.append(phrasebook.phrase("brief.open_response_pack", language))
     if len({article.source_id for article in articles}) <= 1 and articles:
-        actions.append(
-            "Only one outlet has carried this so far, so treat it as unconfirmed."
-            if reader else
-            "Treat this as limited-source coverage; verify independently before using it externally."
-        )
-    if client.client_type == ClientType.POLITICAL_PARTY:
-        actions.append("Turn the strongest source-backed items into a press briefing if a statement is planned.")
-    elif client.client_type == ClientType.POLITICAL_FIGURE:
-        actions.append("Save serious negative mentions as incident cases to preserve evidence.")
-    elif client.client_type == ClientType.PR_AGENCY:
-        actions.append("Send the client a short sourced update and flag anything requiring approval.")
-    elif client.client_type == ClientType.JOURNALIST:
-        actions.append("Open the verification desk before repeating any of this; single-source items are listed first.")
-    elif client.client_type == ClientType.MEDIA_ANALYST:
-        actions.append("Compare these matches with narratives and story clusters before writing analysis.")
-    elif client.client_type == ClientType.BUSINESS_RISK:
-        actions.append("Attach the dated originals to the file; a summary is not evidence.")
-    elif client.client_type == ClientType.DIASPORA:
-        # Written for whoever compiles a digest, handed to the person
-        # reading one.
-        actions.append("You can skip the rest; these are the ones being widely carried.")
+        actions.append(phrasebook.phrase(
+            "brief.single_source.reader" if reader
+            else "brief.single_source.operator",
+            language,
+        ))
+    key = BRIEF_NEXT_STEP.get(client.client_type)
+    if key:
+        actions.append(phrasebook.phrase(key, language))
     if not actions:
-        actions.append(
-            "Nothing new to read yet." if reader else
-            "No urgent action. Continue monitoring the watchlist and source health."
-        )
-    actions.append(
-        "Open the original article when you want the full story."
-        if reader else
-        "Verify dates, names, numbers, and legal claims against the original URLs before external use."
-    )
+        actions.append(phrasebook.phrase(
+            "brief.nothing.reader" if reader else "brief.nothing.operator",
+            language,
+        ))
+    actions.append(phrasebook.phrase(
+        "brief.verify.reader" if reader else "brief.verify.operator", language,
+    ))
     return actions[:6]
 
 
@@ -13096,6 +13122,9 @@ def _build_watchlist_risk_items(
     # do about an item depends on what that client is.
     owner = watchlist[0].client if watchlist else None
     client_type = owner.client_type.value if owner else None
+    # The row's advice is read on this client's own screen, so it is
+    # written in the language they read it in.
+    client_language = owner.language if owner else None
     article_rows_by_item = {
         item.id: articles_for_watchlist_item(db, item, since)
         for item in watchlist
@@ -13206,7 +13235,8 @@ def _build_watchlist_risk_items(
                 else None
             ),
             "recommended_action": _recommended_action(
-                severity, attack_count, item.item_type.value, client_type
+                severity, attack_count, item.item_type.value, client_type,
+                language=client_language,
             ),
             "response_assist_enabled": item.response_assist_enabled,
         })
@@ -13465,41 +13495,9 @@ READER_CLIENT_TYPES = {ClientType.DIASPORA.value}
 # allegations as proven.
 DUE_DILIGENCE_CLIENT_TYPES = {ClientType.BUSINESS_RISK.value}
 
-RESEARCH_ACTIONS = {
-    "critical": (
-        "Heavily covered and contested. Read the original reports and establish who "
-        "is making the claim before writing."
-    ),
-    "high": (
-        "Several outlets and nothing settled. Open the source trail and check whether "
-        "any of them did their own reporting."
-    ),
-    "medium": "Worth watching; it becomes a story if more outlets carry it.",
-    "low": "Thin so far. Keep it on the list rather than chasing it.",
-    "none": "Nothing here to check yet.",
-}
-
-DUE_DILIGENCE_ACTIONS = {
-    "critical": (
-        "Serious allegations, widely carried. Record the sources and dates in the "
-        "file, and check whether any official or court record confirms them."
-    ),
-    "high": (
-        "Repeated allegations across outlets. Treat as a reported concern to "
-        "verify against registers and filings, not as an established fact."
-    ),
-    "medium": "Reported, unresolved. Note it in the file and watch whether it develops.",
-    "low": "Minor coverage. Log it; it does not change the assessment on its own.",
-    "none": "Nothing in this window that bears on the assessment.",
-}
-
-READER_ACTIONS = {
-    "critical": "A lot is being said about this. Read more than one outlet before deciding what to think.",
-    "high": "Widely covered and disputed. Compare what different outlets say.",
-    "medium": "Developing. Read the sources rather than the headline.",
-    "low": "A small amount of coverage so far.",
-    "none": "Nothing new here.",
-}
+def by_phrase(stem: str, severity: str | None, language: str | None) -> str:
+    """A severity-keyed sentence, falling back to the quiet one."""
+    return phrasebook.by_severity(stem, severity, language)
 
 
 def _recommended_action(
@@ -13507,41 +13505,43 @@ def _recommended_action(
     attack_count: int,
     item_type: str | None = None,
     client_type: str | None = None,
+    language: str | None = None,
 ) -> str:
-    """What this client should do about this item.
+    """What this client should do about this item, in their language.
 
     A journalist researching a politician was told to "prepare a
     response pack now; preserve evidence and escalate for legal
     review" -- about their own subject, on coverage with zero attack
     signals. The sentence is written for someone defending a
-    reputation, and it was the only sentence there was.
+    reputation, and it was the only sentence there was. Hence the four
+    audiences below.
+
+    The sentences used to live in three dicts here. They are in
+    `src/phrasebook.py` now, with their Macedonian and Albanian beside
+    them: this line is read on a client's own dashboard, and on 29
+    November 2026 every one of them reached a Macedonian reader in
+    English. `language` defaults to None, which is English, because
+    the operator screens that call this have no client to ask.
     """
     if client_type in RESEARCH_CLIENT_TYPES:
-        return RESEARCH_ACTIONS.get(severity, RESEARCH_ACTIONS["none"])
+        return by_phrase("action.research", severity, language)
     if client_type in READER_CLIENT_TYPES:
-        return READER_ACTIONS.get(severity, READER_ACTIONS["none"])
+        return by_phrase("action.reader", severity, language)
     if client_type in DUE_DILIGENCE_CLIENT_TYPES:
-        return DUE_DILIGENCE_ACTIONS.get(severity, DUE_DILIGENCE_ACTIONS["none"])
+        return by_phrase("action.assessment", severity, language)
     if item_type in MONITORED_ITEM_TYPES:
         # Never "escalate for legal review": there is nothing here to
         # answer. What the client needs is to know what was said.
         if severity in ("critical", "high"):
-            return (
-                "Opponent activity, not an allegation against you. Read what was said "
-                "before responding to any of it."
-            )
+            return phrasebook.phrase("action.opponent.loud", language)
         if severity == "medium":
-            return "Opponent is being covered; read it before shaping a public line."
-        return "No notable opponent activity in this window."
-    if severity == "critical":
-        return "Prepare response pack now; preserve evidence and escalate for legal review."
-    if severity == "high":
-        return "Draft a factual response and monitor amplification over the next few hours."
-    if severity == "medium":
-        return "Review context and prepare a measured clarification if the story spreads."
+            return phrasebook.phrase("action.opponent.medium", language)
+        return phrasebook.phrase("action.opponent.quiet", language)
+    if severity in ("critical", "high", "medium"):
+        return phrasebook.phrase(f"action.defence.{severity}", language)
     if attack_count:
-        return "Monitor closely; response may be useful if more sources repeat the claim."
-    return "No immediate response recommended."
+        return phrasebook.phrase("action.defence.watch", language)
+    return phrasebook.phrase("action.defence.none", language)
 
 
 def _merge_facebook_monitors(
