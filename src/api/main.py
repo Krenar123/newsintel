@@ -74,6 +74,8 @@ from src.intelligence.digest import (
 )
 from src.intelligence.response_pack import build_response_pack
 from src.operations.schema_repair import inspect_drift
+from src.onboarding import first_brief
+from src.onboarding import invitations as onboarding
 from src.search import watchlist_resolution
 from src.search.client_articles import (
     active_article_filter,
@@ -105,6 +107,7 @@ from src.intelligence.drafting import (
 )
 from src.clock import utc_now
 from src.models.database import (
+    ClientInvitation, EntityRequest, EntityRequestStatus, InvitationStatus,
     LoginAttempt,
     get_engine, get_session_factory, create_all_tables,
     Article, Summary, Entity, EntityMention, EntityRole,
@@ -154,6 +157,9 @@ from src.processing.alerts import (
 from src.processing.sentiment import SentimentAnalyzer
 from src.api.schemas import (
     BriefSubscribeRequest,
+    ClientTypeChoice, EntityRequestCreate, EntityRequestDecision,
+    EntityRequestResponse, InvitationCreate, InvitationIssued,
+    InvitationPreview, InvitationResponse, OnboardingAccept, OnboardingResult,
     ArticleResponse, ArticleListResponse, ArticleSummary, ArticleEntity,
     ArticleCategory, EntityResponse, EntityDetailResponse, EntityArticle,
     EntityBulkReview, EntityBulkReviewResult, ReviewCandidate, ReviewQueue,
@@ -952,8 +958,9 @@ def _resolve_watchlist_item(
     """Attach the registry entity this name means, where there is one.
 
     Only for the two types that name somebody, and only when nobody has
-    already chosen an id: an operator who picked a row from the entity
-    search knows better than a string match does.
+    already chosen an id: whoever picked a row from the entity search --
+    an operator, or since section E the client themselves -- knows
+    better than a string match does.
 
     An id never replaces the text. See
     `src.search.watchlist_resolution` for the measurement that settles
@@ -969,7 +976,9 @@ def _resolve_watchlist_item(
         return watchlist_resolution.Resolution(
             entity_id=item.entity_id,
             entity_name=entity.name if entity else None,
-            reason="chosen_by_operator",
+            # Not "chosen_by_operator": a client picks their own
+            # names now, and the reason is read on their screen.
+            reason="chosen_from_registry",
         )
     resolution = watchlist_resolution.resolve(
         db, item.value, label=item.label, country_code=client.country_code,
@@ -6786,6 +6795,457 @@ def list_countries(
     return countries
 
 
+
+def _start_session(
+    db: Session, user: User, *, second_factor_verified: bool,
+) -> tuple[str, datetime.datetime]:
+    """Issue a bearer token. The caller commits.
+
+    Shared by signing in and by signing up, because two places minting
+    sessions with their own idea of how long one lasts is how a session
+    lifetime stops meaning anything.
+    """
+    raw_token = secrets.token_urlsafe(32)
+    expires_at = utc_now() + session_lifetime(user)
+    db.add(AuthToken(
+        token_hash=_hash_token(raw_token),
+        user_id=user.id,
+        expires_at=expires_at,
+        second_factor_verified=second_factor_verified,
+    ))
+    user.last_login_at = utc_now()
+    return raw_token, expires_at
+
+
+# -- Routes: Onboarding -----------------------------------------------
+#
+# docs/PRODUCT_DIRECTION.md section E. The operator opens a door; the
+# person who holds the link does everything after it. Why it is a door
+# and not a public form is argued in src/onboarding/invitations.py.
+
+#: A chosen password is only as good as its floor, and this is the one
+#: place in the product where the person choosing it is not staff.
+MIN_PASSWORD_LENGTH = 12
+
+
+def _invitation_to_response(invitation: ClientInvitation) -> InvitationResponse:
+    return InvitationResponse(
+        id=invitation.id,
+        email=invitation.email,
+        organisation_name=invitation.organisation_name,
+        plan=invitation.plan.value if invitation.plan else None,
+        country_code=invitation.country_code,
+        language=invitation.language,
+        status=invitation.status.value,
+        invited_by=invitation.invited_by,
+        note=invitation.note,
+        created_at=invitation.created_at,
+        expires_at=invitation.expires_at,
+        accepted_at=invitation.accepted_at,
+        client_id=invitation.client_id,
+    )
+
+
+@app.post("/api/v1/admin/onboarding/invitations", response_model=InvitationIssued)
+def create_invitation(
+    request: InvitationCreate,
+    db: Session = Depends(get_db),
+    operator: User = Depends(require_staff),
+):
+    """Invite one address to open an account.
+
+    The link comes back once. Only its hash is stored, so a lost link
+    is re-issued rather than looked up -- the same reason a password
+    cannot be read back out of the users table.
+    """
+    plan = None
+    if request.plan:
+        try:
+            plan = SubscriptionPlan(request.plan)
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"Unknown plan {request.plan!r}")
+    invitation, token = onboarding.issue(
+        db,
+        email=request.email,
+        organisation_name=request.organisation_name,
+        plan=plan,
+        country_code=request.country_code,
+        language=request.language,
+        invited_by=operator.email,
+        note=request.note,
+        ttl=datetime.timedelta(days=request.expires_in_days),
+    )
+    db.commit()
+    db.refresh(invitation)
+    logger.info("invitation_issued", invitation_id=invitation.id)
+    return InvitationIssued(
+        **_invitation_to_response(invitation).model_dump(),
+        accept_path=f"/onboarding/{token}",
+    )
+
+
+@app.get("/api/v1/admin/onboarding/invitations",
+         response_model=list[InvitationResponse])
+def list_invitations(
+    status: Optional[str] = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """Doors opened, and which of them somebody walked through."""
+    query = db.query(ClientInvitation).order_by(desc(ClientInvitation.created_at))
+    if status:
+        try:
+            query = query.filter(ClientInvitation.status == InvitationStatus(status))
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"Unknown status {status!r}")
+    return [_invitation_to_response(row) for row in query.limit(200).all()]
+
+
+@app.post("/api/v1/admin/onboarding/invitations/{invitation_id}/revoke",
+          response_model=InvitationResponse)
+def revoke_invitation(
+    invitation_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """Shut a door that has not been walked through."""
+    invitation = db.get(ClientInvitation, invitation_id)
+    if not invitation:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+    if invitation.status is InvitationStatus.ACCEPTED:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This invitation was already accepted. Deactivate the "
+                "account instead; revoking the link would not close it."
+            ),
+        )
+    invitation.status = InvitationStatus.REVOKED
+    db.commit()
+    db.refresh(invitation)
+    return _invitation_to_response(invitation)
+
+
+@app.get("/api/v1/onboarding/{token}", response_model=InvitationPreview)
+def preview_invitation(token: str, db: Session = Depends(get_db)):
+    """What the holder of a link sees before committing to anything."""
+    try:
+        invitation = onboarding.redeemable(db, token)
+    except onboarding.InvitationProblem as problem:
+        raise HTTPException(status_code=404, detail=str(problem))
+    return InvitationPreview(
+        email=invitation.email,
+        organisation_name=invitation.organisation_name,
+        country_code=invitation.country_code,
+        language=invitation.language,
+        expires_at=invitation.expires_at,
+        choices=[ClientTypeChoice(**choice) for choice in onboarding.selectable()],
+    )
+
+
+@app.post("/api/v1/onboarding/{token}", response_model=OnboardingResult)
+def accept_invitation(
+    token: str,
+    request: OnboardingAccept,
+    db: Session = Depends(get_db),
+):
+    """Sign up, say what you are, and be signed in.
+
+    The account is created here rather than when the invitation was
+    issued, because the answer to "what are you" decides the
+    entitlements it starts with, and an operator filling that in
+    beforehand turns the question into a field somebody else already
+    answered.
+    """
+    try:
+        invitation = onboarding.redeemable(db, token)
+    except onboarding.InvitationProblem as problem:
+        raise HTTPException(status_code=404, detail=str(problem))
+
+    try:
+        client_type = ClientType(request.client_type)
+    except ValueError:
+        raise HTTPException(
+            status_code=422, detail=f"Unknown client type {request.client_type!r}"
+        )
+    if client_type not in onboarding.SELECTABLE_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{request.client_type!r} is not an account anybody signs up for.",
+        )
+    if len(request.password or "") < MIN_PASSWORD_LENGTH:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Choose a password of at least {MIN_PASSWORD_LENGTH} "
+                "characters. This account can hold a list of everybody "
+                "attacking you."
+            ),
+        )
+    if db.query(User).filter(User.email == invitation.email).first():
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "An account already uses that address. Sign in instead, "
+                "or ask for the password to be reset."
+            ),
+        )
+
+    language = request.language or invitation.language
+    client = Client(
+        name=request.name.strip(),
+        email=invitation.email,
+        client_type=client_type,
+        plan=onboarding.starting_plan(invitation, client_type),
+        country_code=invitation.country_code,
+        language=language,
+    )
+    db.add(client)
+    db.flush()
+    applied = onboarding.apply_defaults(db, client, client_type)
+    user = User(
+        email=invitation.email,
+        name=(request.contact_name or request.name).strip(),
+        password_hash=_hash_password(request.password),
+        role=UserRole.CLIENT,
+        client_id=client.id,
+    )
+    db.add(user)
+    db.flush()
+    invitation.status = InvitationStatus.ACCEPTED
+    invitation.accepted_at = utc_now()
+    invitation.client_id = client.id
+
+    raw_token, expires_at = _start_session(db, user, second_factor_verified=False)
+    db.commit()
+    db.refresh(client)
+    db.refresh(user)
+    logger.info(
+        "invitation_accepted",
+        client_id=client.id, client_type=client_type.value,
+    )
+    return OnboardingResult(
+        client=client_to_response(client),
+        access_token=raw_token,
+        expires_at=expires_at,
+        user=user_to_response(user),
+        applied_defaults=applied,
+        identity_verification_needed=client_type in (
+            ClientType.POLITICAL_FIGURE, ClientType.POLITICAL_PARTY,
+            ClientType.PR_AGENCY,
+        ),
+        second_factor_setup_required=requires_second_factor(user),
+    )
+
+
+# -- Routes: Entity requests ------------------------------------------
+
+def _entity_request_to_response(
+    db: Session, record: EntityRequest,
+) -> EntityRequestResponse:
+    entity = db.get(Entity, record.entity_id) if record.entity_id else None
+    client = db.get(Client, record.client_id)
+    return EntityRequestResponse(
+        id=record.id,
+        client_id=record.client_id,
+        client_name=client.name if client else None,
+        name=record.name,
+        entity_type=record.entity_type.value,
+        note=record.note,
+        status=record.status.value,
+        watchlist_item_id=record.watchlist_item_id,
+        entity_id=record.entity_id,
+        entity_name=entity.name if entity else None,
+        decided_by=record.decided_by,
+        decision_note=record.decision_note,
+        decided_at=record.decided_at,
+        created_at=record.created_at,
+    )
+
+
+@app.post("/api/v1/clients/{client_id}/entity-requests",
+          response_model=EntityRequestResponse)
+def create_entity_request(
+    client_id: int,
+    request: EntityRequestCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Ask for a name the registry does not hold.
+
+    Two things happen, and keeping them apart is the point. A request
+    goes to an operator, because who is in the registry is curated.
+    And, unless the client says otherwise, the name goes on their
+    watchlist as text straight away, because the coverage is already
+    there and making somebody wait for a curation decision to see it
+    would be making them wait for nothing.
+    """
+    _authorize_client_access(user, client_id)
+    client = _get_client_or_404(db, client_id)
+    try:
+        entity_type = EntityType(request.entity_type)
+    except ValueError:
+        raise HTTPException(
+            status_code=422, detail=f"Unknown entity type {request.entity_type!r}"
+        )
+    name = request.name.strip()
+
+    already = watchlist_resolution.resolve(
+        db, name, label=name, country_code=client.country_code,
+    )
+    if already.resolved:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"The registry already holds {already.entity_name!r}. "
+                "Add it to your watchlist instead of requesting it."
+            ),
+        )
+
+    item = None
+    if request.watch_now:
+        _enforce_plan_limit(db, client, "watchlist_items")
+        item = ClientWatchlistItem(
+            client_id=client_id,
+            item_type=WatchlistItemType.KEYWORD,
+            label=name,
+            value=name,
+            priority=3,
+            notes="Requested for the registry; matching on the text meanwhile.",
+        )
+        db.add(item)
+        db.flush()
+        _invalidate_client_dashboard_cache(db, client_id)
+
+    record = EntityRequest(
+        client_id=client_id,
+        requested_by_user_id=user.id,
+        name=name,
+        entity_type=entity_type,
+        note=request.note,
+        status=EntityRequestStatus.PENDING,
+        watchlist_item_id=item.id if item else None,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    logger.info("entity_requested", client_id=client_id, request_id=record.id)
+    return _entity_request_to_response(db, record)
+
+
+@app.get("/api/v1/clients/{client_id}/entity-requests",
+         response_model=list[EntityRequestResponse])
+def list_client_entity_requests(
+    client_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """What this client asked for, and where each ask got to."""
+    _authorize_client_access(user, client_id)
+    _get_client_or_404(db, client_id)
+    rows = (
+        db.query(EntityRequest)
+        .filter(EntityRequest.client_id == client_id)
+        .order_by(desc(EntityRequest.created_at))
+        .limit(200)
+        .all()
+    )
+    return [_entity_request_to_response(db, row) for row in rows]
+
+
+@app.get("/api/v1/admin/entity-requests",
+         response_model=list[EntityRequestResponse])
+def list_entity_requests(
+    status: str = Query(default="pending"),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """Names paying clients asked for.
+
+    Its own list, not a tier of the extraction review queue. That queue
+    ranks by how many outlets carried a name; a name a client typed has
+    no mentions at all and would sit under a thousand others forever.
+    """
+    query = db.query(EntityRequest).order_by(EntityRequest.created_at.asc())
+    if status != "all":
+        try:
+            query = query.filter(EntityRequest.status == EntityRequestStatus(status))
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"Unknown status {status!r}")
+    return [_entity_request_to_response(db, row) for row in query.limit(200).all()]
+
+
+@app.post("/api/v1/admin/entity-requests/{request_id}/decision",
+          response_model=EntityRequestResponse)
+def decide_entity_request(
+    request_id: int,
+    request: EntityRequestDecision,
+    db: Session = Depends(get_db),
+    operator: User = Depends(require_staff),
+):
+    """Answer one.
+
+    Approving points the request at a registry row; it does not mint
+    one. Who belongs in the registry has its own rules
+    (docs/PRODUCT_DIRECTION.md section 3), and a client typing a name
+    is a request for that decision, not the making of it. The client\'s
+    watchlist item is then pointed at the row, so their matching stops
+    being a string search and starts being the entity.
+    """
+    record = db.get(EntityRequest, request_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if record.status is not EntityRequestStatus.PENDING:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This request was already {record.status.value}.",
+        )
+    if request.decision not in ("approved", "declined"):
+        raise HTTPException(
+            status_code=422, detail="Decision is 'approved' or 'declined'."
+        )
+
+    if request.decision == "approved":
+        if not request.entity_id:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Approving needs the registry row this name means. "
+                    "Create or find the entity first, then approve with "
+                    "its id -- a client\'s typing does not make a "
+                    "registry entry."
+                ),
+            )
+        entity = db.get(Entity, request.entity_id)
+        if not entity:
+            raise HTTPException(status_code=404, detail="Entity not found")
+        record.entity_id = entity.id
+        record.status = EntityRequestStatus.APPROVED
+        item = (
+            db.get(ClientWatchlistItem, record.watchlist_item_id)
+            if record.watchlist_item_id else None
+        )
+        if item is not None:
+            item.item_type = WatchlistItemType.ENTITY
+            item.entity_id = entity.id
+            item.label = entity.name
+            item.notes = None
+            _invalidate_client_dashboard_cache(db, record.client_id)
+    else:
+        record.status = EntityRequestStatus.DECLINED
+
+    record.decided_by = operator.email
+    record.decision_note = request.note
+    record.decided_at = utc_now()
+    db.commit()
+    db.refresh(record)
+    logger.info(
+        "entity_request_decided",
+        request_id=record.id, decision=record.status.value,
+    )
+    return _entity_request_to_response(db, record)
+
+
 # -- Routes: Clients / Watchlists -------------------------------------
 
 @app.post("/api/v1/auth/login", response_model=LoginResponse)
@@ -6823,15 +7283,9 @@ def login(
             raise HTTPException(status_code=401, detail="Invalid two-factor code.")
 
     _clear_login_failures(db, login_key)
-    raw_token = secrets.token_urlsafe(32)
-    expires_at = utc_now() + session_lifetime(user)
-    db.add(AuthToken(
-        token_hash=_hash_token(raw_token),
-        user_id=user.id,
-        expires_at=expires_at,
-        second_factor_verified=enrolled,
-    ))
-    user.last_login_at = utc_now()
+    raw_token, expires_at = _start_session(
+        db, user, second_factor_verified=enrolled,
+    )
     db.commit()
     db.refresh(user)
     return LoginResponse(
@@ -7330,9 +7784,20 @@ def create_watchlist_item(
     client_id: int,
     request: WatchlistItemCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff),
+    user: User = Depends(get_current_user),
 ):
-    """Add a tracked item to a client watchlist."""
+    """Add a tracked item to a client watchlist.
+
+    Open to the client's own user, not only to staff. Section E of
+    docs/PRODUCT_DIRECTION.md has the person signing up pick what they
+    watch; until 29 November 2026 their own token got `403 Staff role
+    required` here, so every name on every watchlist had to be typed by
+    an operator and onboarding could not finish without one.
+
+    What stops abuse is the plan limit below, which was already here and
+    already counts rows rather than trusting the caller.
+    """
+    _authorize_client_access(user, client_id)
     client = _get_client_or_404(db, client_id)
     _enforce_plan_limit(db, client, "watchlist_items")
     if WatchlistItemType(request.item_type) == WatchlistItemType.FACEBOOK_PAGE:
@@ -7375,9 +7840,15 @@ def delete_watchlist_item(
     client_id: int,
     item_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff),
+    user: User = Depends(get_current_user),
 ):
-    """Remove a tracked item from a client watchlist."""
+    """Remove a tracked item from a client watchlist.
+
+    The other half of letting a client pick. A client who may add up to
+    their cap and never remove is a client stuck with their first three
+    guesses.
+    """
+    _authorize_client_access(user, client_id)
     item = (
         db.query(ClientWatchlistItem)
         .filter(
@@ -7642,14 +8113,22 @@ def compose_client_daily_brief(
          response_model=ClientDailyBriefResponse)
 def get_client_daily_brief(
     client_id: int,
-    days: int = Query(default=1, le=30),
+    days: Optional[int] = Query(default=None, ge=1, le=30),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Client-specific daily brief from watchlist matches and risk items."""
+    """Client-specific daily brief from watchlist matches and risk items.
+
+    `days` is unset by default rather than 1, so that an account on its
+    first day gets the catch-up window instead of being told nothing
+    changed since a yesterday it did not have. See
+    `src.onboarding.first_brief`. Asking for a number still gets that
+    number, and `period_days` in the response always says which was used.
+    """
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    return compose_client_daily_brief(db, client, days=days)
+    window = days if days is not None else first_brief.window_days(db, client)
+    return compose_client_daily_brief(db, client, days=window)
 
 
 @app.get("/api/v1/clients/{client_id}/triage",
@@ -8009,14 +8488,21 @@ def get_client_chat_conversation(
           response_model=ReportResponse)
 def generate_client_daily_brief_report(
     client_id: int,
-    days: int = Query(default=1, le=30),
+    days: Optional[int] = Query(default=None, ge=1, le=30),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Generate a PDF export from the client-specific daily brief."""
+    """Generate a PDF export from the client-specific daily brief.
+
+    Unset by default, like the brief itself. A PDF of "the brief" that
+    covered a different window from the brief on the screen would be
+    this codebase's own recurring defect -- one thing rendered two
+    ways -- printed and handed to a journalist.
+    """
     client = _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
     _enforce_plan_feature(db, client, "pdf_reports")
+    days = days if days is not None else first_brief.window_days(db, client)
     brief = get_client_daily_brief(client_id, days, db, user)
     payload = _model_to_export_dict(brief)
 
@@ -12168,9 +12654,17 @@ def _client_brief_summary(
     source_count = len({article.source_id for article in articles})
     client_type = client.client_type.value if hasattr(client.client_type, "value") else str(client.client_type)
     if not articles:
+        # The window is named, not called "the selected window". An
+        # account on its first day gets a fortnight (see
+        # src.onboarding.first_brief), and "nothing in the selected
+        # window" reads as "nothing today" -- a quiet morning and a
+        # quiet fortnight are very different news about a politician,
+        # and the sentence was telling the reader which one it was.
+        span = "the last 24 hours" if days <= 1 else f"the last {days} days"
         return (
-            f"No stored articles matched this {client_type} watchlist in the selected window. "
-            "Keep monitoring and broaden the watchlist if the client expects active coverage."
+            f"No stored articles matched this {client_type} watchlist in "
+            f"{span}. Keep monitoring and broaden the watchlist if the "
+            "client expects active coverage."
         )
     # Composed from the detections rather than counted over them, the
     # same way the response pack's summary is.

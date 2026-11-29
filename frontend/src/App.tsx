@@ -2,6 +2,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminLegalLibrary } from "./adminLegal";
 import { AdminUsers } from "./adminUsers";
+import { AdminEntityRequests, AdminOnboarding } from "./adminOnboarding";
+import { OnboardingScreen } from "./onboarding";
 import { AdminFacebookPages } from "./adminFacebook";
 import * as clientRisk from "./clientRiskActions";
 import * as ops from "./opsActions";
@@ -887,7 +889,15 @@ export function App() {
   const [sourcePicker, setSourcePicker] = useState("");
   const [facebookPicker, setFacebookPicker] = useState("");
 
+  /* Read once at mount. Reading it on every render would re-open a
+     link the sign-up has already spent. */
+  const [invitationToken, setInvitationToken] = useState(() => {
+    const match = window.location.pathname.match(/^\/onboarding\/([^/]+)\/?$/);
+    return match ? decodeURIComponent(match[1]) : "";
+  });
+
   function handleLogin(user: User) {
+    setInvitationToken("");
     setCurrentUser(user);
     setView(user.role === "client" ? "clients" : "overview");
     if (user.client_id) setSelectedClientId(user.client_id);
@@ -2087,6 +2097,27 @@ export function App() {
   const languageValue = useLanguageState(modeClient?.language);
   const t = languageValue.t;
 
+  /* An invitation link comes in as /onboarding/<token>, which is the
+     one address in this app that is not a login. Checked before the
+     login screen, not after: somebody holding an invitation has no
+     account to sign in with, so sending them to a sign-in form would
+     be sending them past the only door they have. */
+  if (!currentUser && invitationToken) {
+    return (
+      <OnboardingScreen
+        token={invitationToken}
+        onDone={handleLogin}
+        /* The address bar only. Clearing the state here as well
+           unmounted the screen the moment the account was created --
+           no user yet, no token, so App fell through to the sign-in
+           form and step two was gone, along with the account it had
+           just made. The token stops mattering when handleLogin sets
+           a user. */
+        onClearToken={() => window.history.replaceState({}, "", "/")}
+      />
+    );
+  }
+
   if (!currentUser) {
     return <LoginScreen onLogin={handleLogin} />;
   }
@@ -2782,6 +2813,12 @@ export function App() {
 
 
               <AdminBriefReadiness clientBriefReadinessData={clientBriefReadinessData} />
+
+
+              <AdminOnboarding />
+
+
+              <AdminEntityRequests />
 
 
               <AdminUsers />

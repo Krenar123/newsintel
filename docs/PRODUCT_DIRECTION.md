@@ -1232,7 +1232,7 @@ language still English. No test can check that they are good, and a passing
 run should not be read as saying so. A review by a speaker of each is in
 `docs/OWNER_ACTIONS.md`.
 
-## E. Onboarding, concretely
+## E. Onboarding, concretely — DONE 29 November 2026
 
 Sign up → say what you are (sets default entitlements) → pick what to watch
 by searching the registry, or request an entity that is not there (lands in
@@ -1240,6 +1240,88 @@ the review queue) → verification only if the account will *act as* a figure
 → the first brief appears immediately, because the corpus already holds
 the history. A new client must never see an empty dashboard; the backfill
 is what makes day one credible, and it is a one-off ~$20 on Haiku Batch.
+
+### What it did before, measured — 29 November 2026
+
+Walked as somebody who is not a client yet, against a corpus holding
+twelve articles about a watched politician across the previous twelve
+days. Four of the five steps stopped:
+
+| Step | What happened |
+|---|---|
+| Sign up | No route of any kind. `POST /api/v1/clients` answered an unauthenticated caller `401 Missing bearer token`, and `403 Staff role required` with anything less than an operator's token. |
+| Say what you are | The client type was a card on the login screen explaining what the user would see. Entitlements came from the plan alone, so a party and a diaspora reader on the same plan held identical rows and the answer granted nothing. |
+| Pick what to watch | `POST .../watchlist` with the client's own token: **403 Staff role required**. Every name on every watchlist had to be typed by an operator. |
+| Request a missing name | Nowhere. No route matched. |
+| The first brief | The dashboard filled — 12 matched articles, 1 risk row. The brief beside it read *"no new watchlist movement in this brief window"*, because a daily brief covers a day and the account was minutes old. |
+
+The last one is the one worth dwelling on. Nothing was broken: the
+brief was answering "what changed since yesterday?" for somebody who
+had never had a yesterday here, and the true answer to that question
+is nothing — which is also the least useful sentence this product can
+produce on the morning somebody starts paying for it.
+
+### What shipped, 29 November 2026
+
+**Sign-up is an invitation, not a public form.** An operator issues a
+link to one address (`POST /api/v1/admin/onboarding/invitations`);
+everything after the link is the client's own hands. The build order
+already excludes self-serve card billing, and the reason applies
+harder to the account itself: this product holds, for a political
+figure, the list of everybody attacking them. A form that lets anybody
+open an account naming themselves a party is a form that lets anybody
+open one naming themselves *somebody else's* party. Only the token's
+hash is stored, so a lost link is re-issued and never looked up; a
+token that is wrong, spent, revoked or expired all get the same
+sentence, so the route cannot be used to ask which.
+
+**What you are sets the shape; the plan sets the size.** The type
+decides which features make sense at all and which trial comes with
+it — the three free response drafts the ladder names, as a `once`
+grant that does not refill, and no response assistant, war room,
+press brief or draft for a newsroom, analyst or reader *on any plan*.
+The plan the operator sold decides the ceilings. One trap found while
+building it: `allowance` ignores the plan bundle entirely once any
+grant row exists, so a three-draft trial written over a Defence plan
+that includes five would have taken two away. The trial is a floor,
+never a ceiling.
+
+**A client picks their own names.** `POST`/`DELETE .../watchlist` take
+the client's own token now and check ownership rather than role; the
+plan limit, which counts rows rather than trusting the caller, is
+what stops abuse. A name the registry does not hold goes to
+`POST .../entity-requests` — its own operator list, not a tier of the
+extraction review queue, because that queue ranks by how many outlets
+carried a name and a name a client typed has none. The name is
+watched as text immediately, so nobody waits on a curation decision
+to see coverage, and approving points the request at a registry row
+rather than minting one.
+
+**The first brief covers the history.** `src/onboarding/first_brief.py`:
+for the first 24 hours of an account the window is the plan's own
+history ceiling capped at 14 days, and 1 day after that. `period_days`
+in the response says which was used, the summary is written from the
+same number, and the empty-brief sentence now names its window instead
+of saying "the selected window" — a quiet morning and a quiet
+fortnight are very different news about a politician. The 07:00 sender
+uses the same function, so the first mail is the catch-up too. The
+screen pinned `days=1` into the URL, which meant the fix was invisible
+there until that was removed; the PDF export takes the same window as
+the brief it exports, for the same reason.
+
+Guards in `tests/test_onboarding.py`, 30 of them, 24 mutations
+reverted and every one caught. The first version of the withholding
+guard was a journalist on Basic and survived its mutation, because
+Basic grants none of those features to anybody — it was checking the
+plan bundle and calling itself a guard. It now runs on Defence.
+
+Two things deliberately not done. The in-app brief headline is still
+English in a Macedonian interface (the email chrome translates, the
+headline composer does not) — a section D gap, not this one. And a
+client can pick names during onboarding but has no screen to change
+them afterwards; adding a watchlist panel to a dashboard section 1
+exists to empty would be undoing that work, so it waits for a
+decision about where it belongs.
 
 ## F. Measurement — DONE 28 November 2026
 

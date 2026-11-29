@@ -458,6 +458,39 @@ the `brief_email_failed` log lines. There is no open or click
 tracking, and none is planned — it would mean a tracking pixel and a
 redirect domain, and nothing here needs either.
 
+## 6h. Invite The First Client
+
+Onboarding is an invitation, not a public sign-up form: you open the
+door, and the person who holds the link does the rest themselves.
+Admin -> Platform -> **Invitations**:
+
+1. Their email address, the organisation name they will see on the
+   sign-up screen, and the plan you sold them. Leave the plan as
+   "let the account type decide" and they start on the conservative
+   default for whatever they say they are -- free for a reader,
+   Monitor for everyone else.
+2. **Send the link yourself.** It is shown once. Only its hash is
+   stored, so it cannot be read back out of this screen later; a lost
+   link is re-issued, not recovered. It is good for a fortnight and
+   works once.
+3. They pick what kind of account it is, set their own password --
+   nobody here can read it -- search the registry for names to watch,
+   and land on a dashboard the corpus has already filled. Their first
+   brief covers the last fortnight rather than the last day, because
+   on the first morning "nothing changed since yesterday" is true and
+   useless.
+
+Two things still land on your desk afterwards:
+
+* **Identity verification**, if the account will draft statements in
+  its own name. Admin -> Platform -> "Who may speak as themselves".
+  Watching, searching and briefs need none of it.
+* **Names they asked for**, in Admin -> Platform -> "Names clients
+  asked for". Approving one points the request at a registry row; it
+  does not create one. Find or create the entity first (section 6d),
+  then paste its id. Their watchlist matches the text meanwhile, so
+  nobody is waiting on you to see coverage.
+
 ## 7. Apply Database Migrations
 
 Run this once per deployment, before starting the API, and never from two

@@ -52,6 +52,20 @@ PUBLIC_ROUTES = {
     ("GET", "/api/v1/briefs/weekly/confirm"),
     ("GET", "/api/v1/briefs/weekly/unsubscribe"),
     ("POST", "/api/v1/briefs/weekly/unsubscribe"),
+    # Onboarding, and for the same reason as the newsletter: the person
+    # walking through has no account yet, so requiring one would be
+    # requiring the thing they are here to get
+    # (docs/PRODUCT_DIRECTION.md section E).
+    #
+    # What stands in for a login is the invitation token: unguessable,
+    # issued by an operator to one address, good once and for a
+    # fortnight. The preview reveals nothing an attacker could not
+    # already have -- the address the holder was sent the link at -- and
+    # a token that is wrong, spent, revoked or expired gets the same
+    # sentence, so the route cannot be used to ask which of those it is.
+    # Guarded in tests/test_onboarding.py.
+    ("GET", "/api/v1/onboarding/{token}"),
+    ("POST", "/api/v1/onboarding/{token}"),
 }
 
 
