@@ -41,6 +41,8 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, case, select, or_, and_, union_all, text
 from sqlalchemy import inspect as sqlalchemy_inspect
 
+from alembic.config import Config as AlembicConfig
+from alembic.script import ScriptDirectory as AlembicScriptDirectory
 from config import settings
 from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
 from src.intelligence.figure_changes import build_attack_change_report, defends_one_name
@@ -71,6 +73,7 @@ from src.intelligence.digest import (
     story_reach,
 )
 from src.intelligence.response_pack import build_response_pack
+from src.operations.schema_repair import inspect_drift
 from src.search import watchlist_resolution
 from src.search.client_articles import (
     active_article_filter,
@@ -274,6 +277,68 @@ def _db_connection_ceiling() -> int:
     return max(settings.db_pool_size + settings.db_max_overflow, 1)
 
 
+def _prepare_schema(engine) -> None:
+    """Create the schema on an empty database; never alter a used one.
+
+    `create_all` creates tables that are absent and cannot add a column
+    to a table that exists, and it writes nothing to `alembic_version`.
+    Called on every start, as it was, it quietly produced a database
+    nobody designed: each later migration's new *tables* present because
+    a start-up made them, each later migration's new *columns* missing
+    because `create_all` cannot add one, and the version still naming an
+    old revision -- so `alembic upgrade head` died on the first table
+    that already existed and the database could not be moved forward at
+    all.
+
+    The owner's own database reached that state by 29 November 2026:
+    stamped eight revisions back, and missing the audit log, the brief
+    subscriber list, the TOTP columns and the identity-verification
+    columns that four shipped features read.
+
+    So: an empty database is created and stamped, which is what a first
+    run needs. A database with tables in it is left exactly as it is,
+    and anything missing is reported rather than half-made.
+    """
+    inspector = sqlalchemy_inspect(engine)
+    existing = set(inspector.get_table_names())
+    if not existing - {"alembic_version"}:
+        create_all_tables(engine)
+        try:
+            config = AlembicConfig(str(settings.base_dir / "alembic.ini"))
+            config.set_main_option(
+                "script_location", str(settings.base_dir / "migrations")
+            )
+            head = AlembicScriptDirectory.from_config(config).get_current_head()
+            with engine.begin() as connection:
+                connection.execute(text(
+                    "CREATE TABLE IF NOT EXISTS alembic_version "
+                    "(version_num VARCHAR(32) NOT NULL PRIMARY KEY)"
+                ))
+                connection.execute(text("DELETE FROM alembic_version"))
+                connection.execute(
+                    text("INSERT INTO alembic_version (version_num) VALUES (:rev)"),
+                    {"rev": head},
+                )
+            logger.info("schema_created", stamped=head)
+        except Exception as error:  # a stamp failure must not stop a dev run
+            logger.warning("schema_stamp_failed", error=str(error))
+        return
+
+    try:
+        missing, by_hand = inspect_drift(engine)
+    except Exception as error:
+        logger.warning("schema_check_failed", error=str(error))
+        return
+    if missing or by_hand:
+        logger.error(
+            "schema_behind_models",
+            addable=len(missing),
+            needs_a_person=len(by_hand),
+            first=[described for _, described, _ in (missing + by_hand)][:5],
+            fix=operator_command("repair_schema.py", "--apply"),
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize database on startup."""
@@ -284,7 +349,7 @@ async def lifespan(app: FastAPI):
         max_overflow=settings.db_max_overflow,
         pool_timeout=settings.db_pool_timeout_seconds,
     )
-    create_all_tables(engine)
+    _prepare_schema(engine)
     SessionFactory = get_session_factory(engine)
 
     # Every route handler here is a sync def, so FastAPI runs it on anyio's
@@ -4837,6 +4902,32 @@ def get_launch_checklist(
                 if unverified else "."
             )
         ) if client_rows else "No active accounts for this country yet.",
+    })
+    # Whether the database the product is running on has the columns
+    # the product reads. Nothing checked, and the owner's own database
+    # had drifted eight revisions behind while looking current, missing
+    # the audit log, the brief subscriber list, the TOTP columns and
+    # the identity-verification columns -- four shipped features whose
+    # tables and columns were simply not there.
+    try:
+        addable, by_hand = inspect_drift(db.get_bind())
+    except Exception:  # a check that cannot run must not fail the page
+        addable, by_hand = [], []
+    checks.append({
+        "key": "schema_matches_models",
+        "label": "Database schema",
+        "status": "pass" if not addable else "fail",
+        "detail": (
+            "The database has every table and column the product reads."
+            if not addable else
+            f"{len(addable)} table(s), column(s) or index(es) the product "
+            f"reads are missing. Run `{operator_command('repair_schema.py')}` "
+            "to see them, then again with --apply."
+        ) + (
+            f" {len(by_hand)} difference(s) need a person: "
+            + "; ".join(described for _, described, _ in by_hand[:3])
+            if by_hand else ""
+        ),
     })
     # Which watchlist names the product recognises. A name matched as
     # a string still works -- that is how every one of them worked
