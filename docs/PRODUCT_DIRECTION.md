@@ -956,10 +956,7 @@ never recomputed. **766 of the corpus's 6,707 entity rows carry a
 unique key is (canonical_name, entity_type), so those rows cannot merge
 with the approved one and every alias lookup misses them.
 
-Recanonicalising the stored rows, and merging what then collides, is the
-next piece of entity work; it is bigger than this one and wants its own
-measurement. Nothing here depends on it, because the text keeps
-matching either way — which is the point of the union.
+Recanonicalising the stored rows is the next section.
 
 So resolving a name attaches the id and **keeps the text matching**. A
 client watching a name can only see more than they saw yesterday, never
@@ -994,6 +991,68 @@ Twelve mutations, twelve caught. One more was written and discarded
 rather than counted: removing the empty-value guard changes no
 behaviour, because the lookup below it already finds nothing, and a
 mutation that does not change behaviour is not evidence of anything.
+
+### The canonical name is written once and read forever — DONE 29 November 2026
+
+`canonical_name` is computed when an entity row is created, and every
+lookup in the product compares against the stored string: the curated
+lexicon merge, the watchlist resolver, and the unique key
+`(canonical_name, entity_type)` itself. So a change to `canonicalize()`
+reaches nothing already stored. It divides the table into rows
+canonicalised the old way and rows canonicalised the new way, and
+nothing reports it.
+
+**What the route that already existed did.**
+`POST /admin/entities/merge-lexicon-aliases` has been in the product all
+along and does exactly this job. Run on the corpus as it stood, it
+merged **26 rows and left Венко Филипче on 22 articles** — sixteen
+mentions of the health minister still sitting on rows the product treats
+as unknown names, because it compared the registry's alias `Filipche`
+(canonical `filipche`) against stored values written before the Albanian
+fold (`filipçe`). Two strings that should have been one.
+
+**After recanonicalising first:** 763 rows rewritten, 3 merged on the
+spot, and the lexicon merge then found **31**.
+
+| | articles before | after |
+|---|---|---|
+| Венко Филипче | 22 | **31** |
+| Панче Тошковски | 36 (needs_review) | **39, approved** |
+| Бесар Дурмиши | 17 | **23** |
+| Сашо Клековски | 13 | **14** |
+
+Панче Тошковски — the sitting interior minister — was scattered across
+**eight rows**, three of them typed as a location or an organisation,
+none approved.
+
+The union from the previous section is what made this safe to do at all:
+while the entity table was wrong, clients were still seeing those
+articles through the text. The merge lifts entity-only reach from 22 to
+31 and leaves the union at 32, which is the shape a repair should have.
+
+Three decisions:
+
+- **A report until `dry_run=false`.** Rewriting the column every lookup
+  depends on is not something to discover afterwards.
+- **Hidden duplicates keep their old canonical name.** Two rows cannot
+  hold one key, and nothing reads the canonical name of a row the
+  product no longer shows. Where one row of a colliding group already
+  holds the form the group is heading for, that row survives — otherwise
+  the rewrite is refused by the database.
+- **The merge now repoints everything.** Five tables carry an
+  `entities.id` and the merge moved one of them. A watchlist item left
+  pointing at the hidden duplicate refers to a row the product no longer
+  shows, so a client watching a name through a resolved id would, after
+  the merge meant to improve their coverage, have matched nothing at
+  all. Watchlist items, saved briefings and office records now follow.
+
+One guard was written and then deleted rather than kept: a branch that
+dropped an office record the target already held.
+`uq_entity_role_source_ref` is unique across the table rather than per
+entity, so that state cannot exist, and a guard against something the
+database forbids is not a guard.
+
+Ten mutations, ten caught.
 
 ## C. Security for a political product — DONE 28 November 2026
 
