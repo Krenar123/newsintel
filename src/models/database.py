@@ -1596,6 +1596,49 @@ class EntityRequest(Base):
 
 
 # ---------------------------------------------------------------------------
+# Making sure the metadata is the whole product
+# ---------------------------------------------------------------------------
+
+#: Every module outside this one that declares a table on ``Base``.
+#: A model is only in ``Base.metadata`` once its module has been
+#: imported, so anything that reasons about "the schema the product
+#: expects" has to import these first or it is reasoning about a
+#: subset and will not say so.
+MODEL_MODULES = ("src.processing.alerts",)
+
+
+def load_all_models() -> None:
+    """Import every module that declares a table, so the metadata is complete.
+
+    This exists because of what happened on 29 November 2026.
+    ``src.operations.schema_repair`` imported only this module, so
+    ``Base.metadata`` held 39 of the product's 41 tables -- ``alerts``
+    and ``alert_notifications`` live in ``src.processing.alerts`` and
+    were simply absent. The drift report therefore said
+
+        table alerts is not in the models
+        table alert_notifications is not in the models
+
+    about two tables the API reads on every ``GET /api/v1/alerts``,
+    and on the strength of that report they were dropped from the
+    owner's database. The endpoint then returned 500, "no such table:
+    alerts".
+
+    Nothing was wrong with the comparison. It answered exactly the
+    question it was asked -- what is in this database that is not in
+    the metadata I happen to be holding -- and the caller took that
+    for a different question. A tool whose whole job is to say what
+    the schema should be cannot be allowed to hold a partial idea of
+    it, so it asks for the whole thing here rather than trusting its
+    own imports.
+    """
+    import importlib
+
+    for name in MODEL_MODULES:
+        importlib.import_module(name)
+
+
+# ---------------------------------------------------------------------------
 # Database engine & session factory
 # ---------------------------------------------------------------------------
 
@@ -1633,7 +1676,14 @@ def get_session_factory(engine) -> sessionmaker:
 
 
 def create_all_tables(engine):
-    """Create all tables. For production, use Alembic migrations instead."""
+    """Create all tables. For production, use Alembic migrations instead.
+
+    `load_all_models` for the same reason `inspect_drift` does it: a
+    caller that has not imported `src.processing.alerts` would
+    otherwise create a database missing two of the product's tables
+    and report success.
+    """
+    load_all_models()
     Base.metadata.create_all(engine)
     ensure_runtime_schema(engine)
 

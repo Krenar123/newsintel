@@ -1133,6 +1133,52 @@ this one. It matches assignments to a set of names for "now"; the set
 held `"FIRST"` and the fixture wrote `first`. Names are now matched
 without regard to case.
 
+### The drift report was reading a partial copy of the models — 29 November 2026
+
+The repair described above worked. What it was told about the
+database did not.
+
+`inspect_drift` compares a database against `Base.metadata`, and a
+model is only in that metadata once its own module has been imported.
+`src/operations/schema_repair.py` imported `src/models/database.py`
+and nothing else, so the metadata held 39 of the product's 41 tables.
+The missing two, `alerts` and `alert_notifications`, are declared in
+`src/processing/alerts.py` and read by the API on every
+`GET /api/v1/alerts`.
+
+The report therefore said:
+
+    table alerts is not in the models
+    table alert_notifications is not in the models
+
+and on the strength of that line both were dropped from the owner's
+database. `GET /api/v1/alerts` returned
+`500 (sqlite3.OperationalError) no such table: alerts` afterwards.
+Both tables were empty, so nothing but the definitions was lost, and
+`data/dropped-alert-tables.sql` holds them.
+
+Nothing in the comparison was broken. It answered precisely the
+question it was asked — *what is in this database that is not in the
+metadata I am holding* — and that was read as *what is in this
+database that the product does not use*. The two questions have the
+same answer only when the metadata is complete, and nothing said
+whether it was. This is the instrument-before-the-measurement defect
+again, and the most expensive version of it so far, because the
+instrument was trusted enough to delete with.
+
+`load_all_models()` in `src/models/database.py` imports every module
+that declares a table; `inspect_drift` and `create_all_tables` both
+call it first. `MODEL_MODULES` lists them, and
+`tests/test_model_registry.py` walks `src/` for `__tablename__` and
+fails if a module is missing from that list — so the next module
+somebody adds cannot repeat it. Four mutations reverted, four caught;
+the one that matters runs the repair tool in a subprocess that has
+imported nothing else, because `load_all_models` is process-global
+and an in-process guard passed with the loading deleted.
+
+The report now reads `add table alerts` — a table the product needs
+and the database has not got — which is what it always was.
+
 ## C. Security for a political product — DONE 28 November 2026
 
 No two-factor authentication, no audit log of who read what, no session

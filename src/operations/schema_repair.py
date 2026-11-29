@@ -43,7 +43,7 @@ from alembic.migration import MigrationContext
 from sqlalchemy import Engine, inspect, text
 from sqlalchemy.schema import AddConstraint, CreateIndex, CreateTable
 
-from src.models.database import Base
+from src.models.database import Base, load_all_models
 
 #: Operations this will perform. Everything else is reported.
 ADDITIVE = {"add_table", "add_column", "add_index", "add_constraint"}
@@ -116,7 +116,25 @@ def _literal_default(column) -> Optional[str]:
 
 
 def inspect_drift(engine: Engine) -> tuple[list, list]:
-    """Split what the models want from what only a human should decide."""
+    """Split what the models want from what only a human should decide.
+
+    `load_all_models` first, and it is not a formality. A model is in
+    `Base.metadata` only once its module has been imported, and this
+    module imports `src.models.database` alone. On 29 November 2026
+    that left `alerts` and `alert_notifications` -- declared in
+    `src.processing.alerts`, read by the API on every
+    `GET /api/v1/alerts` -- out of the comparison entirely, so the
+    report named two live tables as "not in the models" and they were
+    dropped from the owner's database on the strength of it. The
+    endpoint returned 500 afterwards.
+
+    The comparison was never wrong. It was asked what is in this
+    database that is not in the metadata I am holding, and the answer
+    was read as what is in this database that the product does not
+    use. A tool that exists to say what the schema should be has to
+    hold the whole schema before it opens its mouth.
+    """
+    load_all_models()
     with engine.connect() as connection:
         diffs = compare_metadata(
             MigrationContext.configure(connection), Base.metadata
