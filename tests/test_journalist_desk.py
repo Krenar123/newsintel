@@ -27,6 +27,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from config import settings
+from src.clock import utc_now
 from src.api import main
 from src.api.main import _client_chat_mode, _recommended_action
 from src.search.normalization import search_blob
@@ -123,7 +124,14 @@ def desk(client):
             sources[name] = source
 
         counter = [0]
-        first = datetime.datetime(2026, 10, 30, 9, 0, 0)
+        # Relative to now, not a date written into the file. Pinned to
+        # 30 October 2026, these three clusters sat inside the
+        # dashboard's thirty-day window while the file was being
+        # written and fell out of it on the morning of 29 November,
+        # four hours after a release gate had reported the suite green.
+        # A test that passes until a date is a test that stops checking
+        # without anybody deciding it should.
+        first = utc_now() - datetime.timedelta(days=3)
 
         def cluster(title, placements, status):
             record_cluster = StoryCluster(

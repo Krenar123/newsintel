@@ -38,8 +38,16 @@ ABOUT_THE_DATE_ITSELF = {
     "test_review_backlog.py",
 }
 
-# Names a fixture gives to "now".
-NOW_NAMES = {"now", "NOW", "BASE", "TODAY", "START", "FIRST"}
+# Names a fixture gives to "now". Matched without regard to case: the
+# set held "FIRST" and the fixture that aged out on 29 November 2026
+# wrote `first = datetime.datetime(2026, 10, 30, 9, 0, 0)`, four hours
+# before the thirty-day window moved past it and three tests went red
+# on a branch whose release gate had been green that morning. A guard
+# that reads one spelling of a name is a guard against one spelling.
+NOW_NAMES = {
+    "now", "base", "today", "start", "first", "when", "published",
+    "anchor", "moment", "since",
+}
 
 
 def _literal_now_anchors(path: pathlib.Path) -> list[str]:
@@ -53,7 +61,8 @@ def _literal_now_anchors(path: pathlib.Path) -> list[str]:
         names = {
             target.id for target in targets if isinstance(target, ast.Name)
         }
-        if not names & NOW_NAMES:
+        matched = {name for name in names if name.lower() in NOW_NAMES}
+        if not matched:
             continue
         value = node.value
         if not isinstance(value, ast.Call):
@@ -62,7 +71,7 @@ def _literal_now_anchors(path: pathlib.Path) -> list[str]:
         if not call.endswith("datetime.datetime") and not call.endswith("datetime"):
             continue
         if value.args and isinstance(value.args[0], ast.Constant):
-            name = sorted(names & NOW_NAMES)[0]
+            name = sorted(matched)[0]
             found.append(f"line {node.lineno}: {name} = {ast.unparse(value)}")
     return found
 
@@ -120,5 +129,26 @@ def test_the_detector_passes_a_clock_anchored_fixture():
     )
     try:
         assert _literal_now_anchors(sample) == []
+    finally:
+        sample.unlink()
+
+
+def test_the_detector_does_not_care_about_the_case_of_the_name():
+    """The hole this guard actually had.
+
+    `NOW_NAMES` held "FIRST" and the fixture wrote `first`, so the
+    journalist desk pinned its coverage to 30 October 2026 and the
+    check walked past it. It aged out of a thirty-day window on the
+    morning of 29 November, four hours after a release gate had
+    reported the suite green.
+    """
+    sample = TESTS / "_cased_sample.py"
+    sample.write_text(
+        "import datetime\n"
+        "first = datetime.datetime(2026, 10, 30, 9, 0, 0)\n",
+        encoding="utf-8",
+    )
+    try:
+        assert _literal_now_anchors(sample)
     finally:
         sample.unlink()
