@@ -340,32 +340,64 @@ deliberate route; there is not one today.
 **One evening each, from somebody who speaks the language. Nothing is
 blocked on it; the interface works in all three today.**
 
-The dashboard is translated. `frontend/src/i18n.ts` holds 51 phrases in
-English, Macedonian and Albanian, and a reader picks the language in the
-sidebar. The translations are Claude's. They are complete and they are
-well-formed -- `pytest tests/test_translations.py` checks that every key
-exists in every language, that no placeholder was dropped in translation,
-and that no language is still English -- but no test can tell you whether
-a Macedonian political consultant would write the sentence that way, and a
-clumsy sentence in somebody's own language reads worse than English does.
+There are two sets of words now, and both want the same evening.
+
+The **interface**: `frontend/src/i18n.ts`, 51 phrases in English,
+Macedonian and Albanian, picked in the sidebar.
+
+The **brief itself**: `src/phrasebook.py`, 100 sentences in the same
+three. This is what the client actually reads -- the headline, the
+summary, the advice on each row, the next step, and the whole reader's
+digest. It was added on 29 November 2026, when a Macedonian account's
+dashboard was found to be opening "брифот е готов: Христијан
+Мицкоски: medium coverage to check before writing".
+
+Both sets are Claude's. They are complete and well-formed --
+`pytest tests/test_translations.py tests/test_phrasebook.py` checks
+that every key exists in every language, that no placeholder was
+dropped in translation, that no language is still English, and that
+the Macedonian is in Cyrillic -- but no test can tell you whether a
+Macedonian political consultant would write the sentence that way,
+and a clumsy sentence in somebody's own language reads worse than
+English does.
 
 What to hand a reviewer:
 
 1. Open the dashboard, switch the sidebar picker to Македонски, and read
    the top line and the four question buttons. That is almost everything
    a client sees.
-2. The full list is `frontend/src/i18n.ts` -- the `mk` and `sq` blocks,
-   side by side with `en` above them. A phrase like `"{count} спомнување"`
-   has `{count}` replaced by a number; leave the braces alone.
-3. Changing a phrase is changing one line. Re-run
-   `pytest tests/test_translations.py` afterwards.
+2. Then open a client account and read its brief in Македонски: the
+   first line, the paragraph under it, and the numbered next steps.
+   Those are the sentences in `src/phrasebook.py`, and they are the
+   ones a paying client reads every morning.
+3. The full lists are `frontend/src/i18n.ts` (the `mk` and `sq` blocks,
+   side by side with `en` above them) and `src/phrasebook.py`, where
+   each entry is `_add(key, english, macedonian, albanian)` in that
+   order. A phrase like `"{count} спомнување"` has `{count}` replaced
+   by a number; leave the braces alone.
+4. Changing a phrase is changing one line. Re-run
+   `pytest tests/test_translations.py tests/test_phrasebook.py`
+   afterwards.
 
-Two things are deliberately **not** translated, so do not report them as
-bugs: the client's own watchlist labels and entity names (they are data,
-and "Ана Петровска" is her name in any language), and the chat answers,
-which the server writes in English. Making the server answer in the
-reader's language is a prompt and a model rather than a dictionary; it is
-recorded as open work in `docs/PRODUCT_DIRECTION.md` §D.
+Worth knowing while reviewing: the advice sentences are written out
+once per severity rather than slotting a word like "medium" into a
+template, because the adjective has to agree with its noun. If
+`среден` and `средна` look inconsistent across two lines, check the
+noun before reporting it.
+
+Four things are deliberately **not** translated, so do not report them
+as bugs:
+
+* the client's own watchlist labels and entity names -- they are data,
+  and "Ана Петровска" is her name in any language;
+* a quoted allegation inside the summary. It is a sentence lifted
+  verbatim from an outlet, and translating it would be putting words
+  in their mouth;
+* the chat answers, which the server writes in English. Making the
+  server answer in the reader's language is a prompt and a model
+  rather than a dictionary; it is open work in
+  `docs/PRODUCT_DIRECTION.md` §D;
+* the operator screens in Admin, because staff work in English.
 
 ## 6g. Turn On The Newsletter
 

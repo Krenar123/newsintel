@@ -22,6 +22,8 @@ to tell a confirmed report from a single portal's claim.
 import datetime
 from typing import Iterable, Optional
 
+from src import phrasebook
+
 from sqlalchemy.orm import Session
 
 from src.models.database import (
@@ -103,7 +105,10 @@ def _followed_terms(watchlist: Iterable[ClientWatchlistItem]) -> list[str]:
     return watchlist_terms(*values)
 
 
-def _why_you_see_this(article: Article, names: list[str], followed: list[str]) -> str:
+def _why_you_see_this(
+    article: Article, names: list[str], followed: list[str],
+    language: Optional[str] = None,
+) -> str:
     """Name the thing the reader follows that put this story in front of them.
 
     A value listing several names for one subject was tested as a single
@@ -114,30 +119,29 @@ def _why_you_see_this(article: Article, names: list[str], followed: list[str]) -
     haystack = f"{article.title or ''} {' '.join(names)}"
     matched = matched_term(haystack, followed)
     if matched:
-        return f"You follow {matched}."
-    return "This matched one of the topics you follow."
+        return phrasebook.phrase("digest.why.followed", language, term=matched)
+    return phrasebook.phrase("digest.why.generic", language)
 
 
-def _how_widely_reported(reach: Optional[dict]) -> tuple[str, str]:
+def _how_widely_reported(
+    reach: Optional[dict], language: Optional[str] = None,
+) -> tuple[str, str]:
     """Plain wording for how confirmed a story is, and a machine-readable tag.
 
     Said in full sentences a reader can act on, because "single_source" means
     nothing to someone reading from Melbourne.
     """
     if not reach:
-        return (
-            "We have not yet checked whether other outlets carried this.",
-            "unknown",
-        )
+        return (phrasebook.phrase("digest.reach.unknown", language), "unknown")
     count = reach.get("source_count", 0)
     if count >= 3:
-        return (f"{count} outlets have reported this.", "widely_reported")
+        return (
+            phrasebook.phrase("digest.reach.many", language, count=count),
+            "widely_reported",
+        )
     if count == 2:
-        return ("Two outlets have reported this.", "reported_twice")
-    return (
-        "Only one outlet has reported this so far, so treat it as unconfirmed.",
-        "reported_once",
-    )
+        return (phrasebook.phrase("digest.reach.two", language), "reported_twice")
+    return (phrasebook.phrase("digest.reach.one", language), "reported_once")
 
 
 def build_reader_digest(
@@ -149,17 +153,22 @@ def build_reader_digest(
 ) -> dict:
     """What happened, who is in it, why you are seeing it, where to read it."""
     followed = _followed_terms(watchlist)
-    window = "today" if days <= 1 else f"in the last {days} days"
+    language = getattr(client, "language", None)
+    window = (
+        phrasebook.phrase("digest.window.today", language) if days <= 1
+        else phrasebook.phrase("digest.window.days", language, days=days)
+    )
 
     if not articles:
         return {
-            "headline": f"Nothing new {window} about what you follow.",
-            "summary": (
-                "No story from the outlets we collect mentioned your topics "
-                f"{window}. That does not always mean nothing happened."
+            "headline": phrasebook.phrase(
+                "digest.nothing.headline", language, window=window,
+            ),
+            "summary": phrasebook.phrase(
+                "digest.nothing.summary", language, window=window,
             ),
             "stories": [],
-            "note": _coverage_note(),
+            "note": _coverage_note(language),
         }
 
     # One entry per story, not per article. Four outlets carrying the
@@ -190,13 +199,15 @@ def build_reader_digest(
         article = group["lead"]
         names = _people_in(article)
         published = article.published_at or article.fetched_at or article.ingested_at
-        reported, confidence = _how_widely_reported(group["reach"])
+        reported, confidence = _how_widely_reported(group["reach"], language)
         lead_outlet = article.source.name if article.source else "Unknown"
         stories.append({
             "article_id": article.id,
             "what_happened": article.title,
             "who_is_involved": names,
-            "why_you_see_this": _why_you_see_this(article, names, followed),
+            "why_you_see_this": _why_you_see_this(
+                article, names, followed, language,
+            ),
             "how_widely_reported": reported,
             "confidence": confidence,
             "source_name": lead_outlet,
@@ -217,41 +228,38 @@ def build_reader_digest(
     confirmed = sum(1 for story in stories if story["confidence"] == "widely_reported")
     single = sum(1 for story in stories if story["confidence"] == "reported_once")
 
-    summary = [
-        f"{len(stories)} {'story' if len(stories) == 1 else 'stories'} "
-        f"{window} about what you follow, from {outlets} "
-        f"{'outlet' if outlets == 1 else 'outlets'}."
-    ]
+    summary = [phrasebook.counted(
+        "digest.count", len(stories), language,
+        window=window,
+        outlets=phrasebook.counted("digest.outlets", outlets, language),
+    )]
     if confirmed:
-        summary.append(
-            f"{confirmed} of them "
-            f"{'was' if confirmed == 1 else 'were'} carried by several outlets."
-        )
+        summary.append(phrasebook.counted("digest.confirmed", confirmed, language))
     if single:
-        summary.append(
-            f"{single} {'has' if single == 1 else 'have'} been reported by only one "
-            "outlet so far."
-        )
+        summary.append(phrasebook.counted("digest.single", single, language))
 
     return {
-        "headline": _headline(stories, window),
+        "headline": _headline(stories, window, language),
         "summary": " ".join(summary),
         "stories": stories,
-        "note": _coverage_note(),
+        "note": _coverage_note(language),
     }
 
 
-def _headline(stories: list[dict], window: str) -> str:
+def _headline(
+    stories: list[dict], window: str, language: Optional[str] = None,
+) -> str:
     """Lead with the name the reader follows, not with a count."""
     for story in stories:
         if story["who_is_involved"]:
-            return f"{story['who_is_involved'][0]} is in the news {window}."
-    count = len(stories)
-    return f"{count} {'story' if count == 1 else 'stories'} {window} about what you follow."
-
-
-def _coverage_note() -> str:
-    return (
-        "This covers the Macedonian outlets NewsIntel collects, not everything "
-        "published. Open the original article for the full story."
+            return phrasebook.phrase(
+                "digest.headline.named", language,
+                name=story["who_is_involved"][0], window=window,
+            )
+    return phrasebook.counted(
+        "digest.headline.counted", len(stories), language, window=window,
     )
+
+
+def _coverage_note(language: Optional[str] = None) -> str:
+    return phrasebook.phrase("digest.note", language)

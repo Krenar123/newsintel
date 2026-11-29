@@ -225,7 +225,11 @@ def test_quiet_subjects_are_counted_not_listed():
         watchlist_size=10,
     )
 
-    assert "9 tracked subject(s) had no coverage in this window." in result["text"]
+    # "subject(s)" was a bracketed plural standing in for both
+    # forms. Neither Macedonian nor Albanian has one to copy, so
+    # the phrasebook writes each form out -- which reads better in
+    # English too.
+    assert "9 tracked subjects had no coverage in this window." in result["text"]
 
 
 def test_the_quiet_count_uses_the_watchlist_not_the_risk_items():
@@ -240,7 +244,7 @@ def test_nothing_at_all_says_so_without_counts_of_nothing():
     result = brief([], watchlist_size=4, article_count=0)
 
     assert "Nothing matched this watchlist in the last 1 days" in result["text"]
-    assert "4 tracked subject(s), no coverage." in result["text"]
+    assert "4 tracked subjects, no coverage." in result["text"]
 
 
 def test_coverage_with_no_confident_attacker_is_not_dressed_up():

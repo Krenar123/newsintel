@@ -347,21 +347,30 @@ class TestThroughTheEndpoint:
 
 def test_every_client_type_gets_its_own_recommended_action():
     """A journalist used to fall through to the generic advice, because
-    the dispatch named media_analyst and forgot the role beside it."""
-    import inspect
+    the dispatch named media_analyst and forgot the role beside it.
 
+    This read the function's own source with a regex looking for
+    `client.client_type == ClientType.X`, which stopped matching the
+    day the if/elif chain became a lookup table -- a guard that failed
+    because the code it guards was tidied. The table is at module
+    scope now and this asserts against the table.
+    """
     from src.api import main
+    from src.models.database import ClientType
+    from src.phrasebook import PHRASES
 
-    import re
+    expected = {
+        ClientType.POLITICAL_PARTY, ClientType.POLITICAL_FIGURE,
+        ClientType.PR_AGENCY, ClientType.JOURNALIST,
+        ClientType.MEDIA_ANALYST, ClientType.BUSINESS_RISK,
+        ClientType.DIASPORA,
+    }
 
-    source = inspect.getsource(main._client_brief_actions)
-    # Only the dispatch. Reading every "ClientType." in the function
-    # picked up the sets it also consults and reported them as roles.
-    named = set(re.findall(
-        r"client\.client_type == ClientType\.([A-Z_]+)", source,
-    ))
-
-    assert named == {
-        "POLITICAL_PARTY", "POLITICAL_FIGURE", "PR_AGENCY",
-        "JOURNALIST", "MEDIA_ANALYST", "BUSINESS_RISK", "DIASPORA",
-    }, f"roles without their own next step: {named}"
+    assert set(main.BRIEF_NEXT_STEP) == expected, (
+        "roles without their own next step: "
+        f"{expected - set(main.BRIEF_NEXT_STEP)}"
+    )
+    # Distinct advice, not seven names pointing at one sentence.
+    assert len(set(main.BRIEF_NEXT_STEP.values())) == len(expected)
+    for key in main.BRIEF_NEXT_STEP.values():
+        assert key in PHRASES, key

@@ -23,6 +23,8 @@ briefings where most of the evidence was single-source.
 import datetime
 
 import pytest
+
+from src import phrasebook
 from fastapi.testclient import TestClient
 
 from config import settings
@@ -214,7 +216,13 @@ def test_an_opponents_bad_press_is_not_the_partys_crisis(dashboard):
     assert opponent["item_type"] == "opponent"
     assert opponent["severity"] != "critical"
     assert "legal review" not in opponent["recommended_action"]
-    assert "Opponent activity" in opponent["recommended_action"]
+    # By key, not by English words: this client reads Macedonian, and
+    # the sentence is now served in it.
+    assert opponent["recommended_action"] == phrasebook.phrase(
+        "action.opponent.loud", "mk",
+    ) or opponent["recommended_action"] == phrasebook.phrase(
+        "action.opponent.medium", "mk",
+    ), opponent["recommended_action"]
 
 
 def test_the_partys_own_item_still_escalates(dashboard):
