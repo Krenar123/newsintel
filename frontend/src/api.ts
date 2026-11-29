@@ -2198,9 +2198,133 @@ export type IngestionRunProgress = {
  *  bulk action it sits next to cannot drift apart again. */
 const ARTICLE_AUDIT_SCOPE = "method=scrape&limit=12";
 
+/** Onboarding -- docs/PRODUCT_DIRECTION.md section E. The invitation is
+ *  issued by an operator; everything after the link is the client's own. */
+export type ClientTypeChoice = {
+  value: string;
+  blurb: string;
+  /** Features this answer turns off whatever the plan includes. */
+  withholds: string[];
+};
+
+export type InvitationPreview = {
+  email: string;
+  organisation_name?: string | null;
+  country_code: string;
+  language: string;
+  expires_at: string;
+  choices: ClientTypeChoice[];
+};
+
+export type Invitation = {
+  id: number;
+  email: string;
+  organisation_name?: string | null;
+  plan?: string | null;
+  country_code: string;
+  language: string;
+  status: string;
+  invited_by?: string | null;
+  note?: string | null;
+  created_at: string;
+  expires_at: string;
+  accepted_at?: string | null;
+  client_id?: number | null;
+};
+
+/** The only response that carries the token. Shown once; the server
+ *  keeps a hash, so a lost link is re-issued and never looked up. */
+export type IssuedInvitation = Invitation & { accept_path: string };
+
+export type OnboardingResult = {
+  client: Client;
+  access_token: string;
+  token_type: string;
+  expires_at: string;
+  user: User;
+  applied_defaults: string[];
+  identity_verification_needed: boolean;
+  second_factor_setup_required: boolean;
+};
+
+export type EntityRequest = {
+  id: number;
+  client_id: number;
+  client_name?: string | null;
+  name: string;
+  entity_type: string;
+  note?: string | null;
+  status: string;
+  watchlist_item_id?: number | null;
+  entity_id?: number | null;
+  entity_name?: string | null;
+  decided_by?: string | null;
+  decision_note?: string | null;
+  decided_at?: string | null;
+  created_at: string;
+};
+
+export type WatchlistInput = {
+  item_type: string;
+  label: string;
+  value: string;
+  entity_id?: number | null;
+  priority?: number;
+};
+
 export const api = {
   login: (email: string, password: string) =>
     post<LoginResponse>("/api/v1/auth/login", { email, password }),
+  // Onboarding. The two public ones are deliberately called without a
+  // token: the person walking through has no account yet, which is
+  // the thing they are here to get.
+  invitationPreview: (token: string) =>
+    request<InvitationPreview>(`/api/v1/onboarding/${encodeURIComponent(token)}`),
+  acceptInvitation: (
+    token: string,
+    input: {
+      name: string;
+      contact_name?: string;
+      client_type: string;
+      password: string;
+      language?: string;
+    },
+  ) => post<OnboardingResult>(`/api/v1/onboarding/${encodeURIComponent(token)}`, input),
+  invitations: () =>
+    request<Invitation[]>("/api/v1/admin/onboarding/invitations"),
+  createInvitation: (input: {
+    email: string;
+    organisation_name?: string;
+    plan?: string | null;
+    country_code?: string;
+    language?: string;
+    note?: string;
+    expires_in_days?: number;
+  }) => post<IssuedInvitation>("/api/v1/admin/onboarding/invitations", input),
+  revokeInvitation: (invitationId: number) =>
+    post<Invitation>(
+      `/api/v1/admin/onboarding/invitations/${invitationId}/revoke`, {},
+    ),
+  createWatchlistItem: (clientId: number, input: WatchlistInput) =>
+    post<WatchlistItem>(`/api/v1/clients/${clientId}/watchlist`, input),
+  deleteWatchlistItem: (clientId: number, itemId: number) =>
+    request<{ status: string }>(
+      `/api/v1/clients/${clientId}/watchlist/${itemId}`, { method: "DELETE" },
+    ),
+  requestEntity: (
+    clientId: number,
+    input: { name: string; entity_type?: string; note?: string; watch_now?: boolean },
+  ) => post<EntityRequest>(`/api/v1/clients/${clientId}/entity-requests`, input),
+  entityRequests: (status = "pending") =>
+    request<EntityRequest[]>(
+      `/api/v1/admin/entity-requests?status=${encodeURIComponent(status)}`,
+    ),
+  decideEntityRequest: (
+    requestId: number,
+    input: { decision: "approved" | "declined"; entity_id?: number; note?: string },
+  ) => post<EntityRequest>(
+    `/api/v1/admin/entity-requests/${requestId}/decision`, input,
+  ),
   me: () => request<User>("/api/v1/auth/me"),
   logout: () => post<{ status: string }>("/api/v1/auth/logout", {}),
   users: () => request<User[]>("/api/v1/users"),
@@ -2316,8 +2440,12 @@ export const api = {
     request<ClientDashboard>(`/api/v1/clients/${clientId}/dashboard?days=${days}`),
   clientSavedTopics: (clientId: number) =>
     request<SavedTopicWatch[]>(`/api/v1/clients/${clientId}/saved-topics?days=30`),
+  // No window asked for: the server widens it on an account's first
+  // day and uses a day after that. Pinned to days=1 here, the screen
+  // told a minutes-old account "no new watchlist movement" beside a
+  // dashboard showing twelve matched articles.
   clientDailyBrief: (clientId: number) =>
-    request<ClientDailyBrief>(`/api/v1/clients/${clientId}/briefs/daily?days=1`),
+    request<ClientDailyBrief>(`/api/v1/clients/${clientId}/briefs/daily`),
   agencyTriage: (clientId: number, days = 7) =>
     request<AgencyTriage>(`/api/v1/clients/${clientId}/triage?days=${days}`),
   attackChanges: (clientId: number, days = 7) =>
@@ -2329,7 +2457,8 @@ export const api = {
   clientChat: (clientId: number, input: ClientChatInput) =>
     post<ClientChatResponse>(`/api/v1/clients/${clientId}/chat`, input),
   generateClientDailyBriefReport: (clientId: number) =>
-    post<ReportResponse>(`/api/v1/clients/${clientId}/briefs/daily/report?days=1`, {}),
+    // Same window as the brief above, for the same reason.
+    post<ReportResponse>(`/api/v1/clients/${clientId}/briefs/daily/report`, {}),
   clientUsage: (clientId: number) =>
     request<ClientUsage>(`/api/v1/clients/${clientId}/usage`),
   partyBriefing: (clientId: number, input: PartyBriefingInput) =>

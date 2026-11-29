@@ -42,6 +42,7 @@ from sqlalchemy.orm import Session
 
 from config import settings
 from src.clock import utc_now
+from src.onboarding import first_brief
 from src.delivery.brief_email import (
     CollectingTransport,
     MONTHS,
@@ -333,7 +334,12 @@ def send_daily_briefs(
     try:
         for client in wanted:
             try:
-                brief = compose(db, client, days=1)
+                # The same window the screen would use, so an
+                # account on its first morning is not mailed
+                # "nothing changed" about a yesterday it did not
+                # have. See src.onboarding.first_brief.
+                window = first_brief.window_days(db, client, now=now)
+                brief = compose(db, client, days=window)
                 transport.send(message_for(brief, client, now=now))
                 report.sent += 1
             except Exception as error:  # one bad account must not stop the round

@@ -1112,3 +1112,125 @@ class LegalReviewAssignmentResponse(BaseModel):
     notes: Optional[str] = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
+
+
+# Onboarding schemas -- see src/onboarding/invitations.py
+
+class InvitationCreate(BaseModel):
+    """An operator opening the door for one address."""
+    email: str
+    organisation_name: Optional[str] = None
+    #: What was sold. Omitted, the client type decides, conservatively.
+    plan: Optional[str] = None
+    country_code: str = "mk"
+    language: str = "mk"
+    note: Optional[str] = Field(default=None, max_length=2000)
+    expires_in_days: int = Field(default=14, ge=1, le=90)
+
+
+class InvitationResponse(BaseModel):
+    """An invitation as staff see it. Never carries the token."""
+    id: int
+    email: str
+    organisation_name: Optional[str] = None
+    plan: Optional[str] = None
+    country_code: str
+    language: str
+    status: str
+    invited_by: Optional[str] = None
+    note: Optional[str] = None
+    created_at: datetime.datetime
+    expires_at: datetime.datetime
+    accepted_at: Optional[datetime.datetime] = None
+    client_id: Optional[int] = None
+
+
+class InvitationIssued(InvitationResponse):
+    """The one response that carries the token, at the moment it exists."""
+    #: Shown once. Only its hash is stored, so this cannot be re-read
+    #: from the row later -- a lost link is re-issued, not recovered.
+    accept_path: str
+
+
+class ClientTypeChoice(BaseModel):
+    """One answer to "what are you", and what choosing it does."""
+    value: str
+    blurb: str
+    #: Features this choice turns off whatever the plan includes.
+    withholds: list[str] = Field(default_factory=list)
+
+
+class InvitationPreview(BaseModel):
+    """What the holder of a link is shown before they commit to anything."""
+    email: str
+    organisation_name: Optional[str] = None
+    country_code: str
+    language: str
+    expires_at: datetime.datetime
+    choices: list[ClientTypeChoice]
+
+
+class OnboardingAccept(BaseModel):
+    """Everything the person signing up decides for themselves."""
+    #: The account name: the office, party, newsroom or person.
+    name: str = Field(min_length=2, max_length=255)
+    #: Their own name, for the user record. Defaults to the account name.
+    contact_name: Optional[str] = Field(default=None, max_length=255)
+    client_type: str
+    password: str
+    language: Optional[str] = None
+
+
+class OnboardingResult(BaseModel):
+    """Signed up, signed in, and told what the answer granted."""
+    client: ClientResponse
+    access_token: str
+    token_type: str = "bearer"
+    expires_at: datetime.datetime
+    user: UserResponse
+    #: Features the client type decided, either way round, so the
+    #: screen can say what this account does and does not include
+    #: instead of leaving it to be found as an absence later.
+    applied_defaults: list[str] = Field(default_factory=list)
+    #: True when this type\'s features need an operator to establish
+    #: who the account belongs to before they can be used.
+    identity_verification_needed: bool = False
+    second_factor_setup_required: bool = False
+
+
+class EntityRequestCreate(BaseModel):
+    """A client asking for a name the registry does not hold."""
+    name: str = Field(min_length=2, max_length=500)
+    entity_type: str = "person"
+    note: Optional[str] = Field(default=None, max_length=2000)
+    #: Also start matching the text straight away, so the client is not
+    #: waiting on a decision to see coverage.
+    watch_now: bool = True
+
+
+class EntityRequestResponse(BaseModel):
+    """A request, and where it got to."""
+    id: int
+    client_id: int
+    client_name: Optional[str] = None
+    name: str
+    entity_type: str
+    note: Optional[str] = None
+    status: str
+    watchlist_item_id: Optional[int] = None
+    entity_id: Optional[int] = None
+    entity_name: Optional[str] = None
+    decided_by: Optional[str] = None
+    decision_note: Optional[str] = None
+    decided_at: Optional[datetime.datetime] = None
+    created_at: datetime.datetime
+
+
+class EntityRequestDecision(BaseModel):
+    """An operator answering one."""
+    decision: str = Field(description="approved or declined")
+    #: Required to approve. Approving does not mint a registry row:
+    #: who belongs in the registry is a curation decision, and this
+    #: points at the row the operator created or found.
+    entity_id: Optional[int] = None
+    note: Optional[str] = Field(default=None, max_length=2000)

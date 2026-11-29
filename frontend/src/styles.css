@@ -4885,3 +4885,58 @@ strong {
   background: var(--sidebar-2);
   font-weight: 600;
 }
+
+/* Onboarding (docs/PRODUCT_DIRECTION.md section E). Deliberately the
+   login screen's own furniture: somebody arriving on an invitation is
+   two minutes from the product, and a second visual language for those
+   two minutes would be two things to keep in step for no gain. */
+.onboarding-card {
+  align-self: center;
+  align-content: start;
+}
+
+.onboarding-card form {
+  display: grid;
+  gap: 12px;
+}
+
+.onboarding-results {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.onboarding-results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.onboarding-results li:last-child {
+  border-bottom: 0;
+}
+
+.onboarding-results span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.onboarding-results strong {
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.onboarding-results em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  text-transform: lowercase;
+}

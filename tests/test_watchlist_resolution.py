@@ -240,7 +240,7 @@ class TestThroughTheCreateRoute:
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["entity_id"] == world["pending_id"]
-        assert body["resolution"]["reason"] == "chosen_by_operator"
+        assert body["resolution"]["reason"] == "chosen_from_registry"
 
     def test_a_topic_is_not_resolved_to_a_person(self, api, world):
         response = self._create(

@@ -40,7 +40,28 @@ from src.models.database import (
 )
 from src.operations.schema_repair import inspect_drift, repair
 
-HEAD = "b4c1e7a90d32"
+def _head() -> str:
+    """The migration head, read from the migrations rather than typed.
+
+    This was `HEAD = "b4c1e7a90d32"`, written on the day that was the
+    head. The next migration to land made the assertion below fail for
+    a reason that had nothing to do with what it tests -- the start-up
+    stamps whatever the head is, correctly, and the test said it was
+    wrong because the string in the file had aged. A constant that has
+    to be edited whenever the thing it describes changes is a test that
+    expires, which this suite has already been bitten by once
+    (tests/test_fixtures_travel.py).
+    """
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from config import settings
+
+    config = Config(str(settings.base_dir / "alembic.ini"))
+    config.set_main_option("script_location", str(settings.base_dir / "migrations"))
+    return ScriptDirectory.from_config(config).get_current_head()
+
+
+HEAD = _head()
 
 
 def _drifted(tmp_path, name="drifted.db"):

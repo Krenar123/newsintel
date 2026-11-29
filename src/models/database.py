@@ -1483,6 +1483,118 @@ class BriefSubscriber(Base):
     )
 
 
+class InvitationStatus(str, enum.Enum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    REVOKED = "revoked"
+
+
+class ClientInvitation(Base):
+    """One door, opened by an operator, walked through by the client.
+
+    Sign-up here is not a public form. This product holds, for a
+    political figure, the list of everybody attacking them; an account
+    anybody can open is an account anybody can open *in somebody
+    else's name*. So an operator issues an invitation to an address
+    they have dealt with, and the person who holds it completes the
+    rest themselves -- their password, what kind of client they are,
+    and what they want watched.
+
+    Only the hash of the token is stored, for the same reason only the
+    hash of a password is: a leaked table should not hand over live
+    invitations. The token exists once, in the mail that carried it.
+
+    ``client_id`` is null until acceptance. The account is created by
+    the person accepting, because what they say they are decides the
+    entitlements it starts with, and an operator filling that in
+    beforehand turns "say what you are" into a field somebody else
+    already answered.
+    """
+    __tablename__ = "client_invitations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    organisation_name: Mapped[Optional[str]] = mapped_column(String(255))
+    #: What was sold. Null means the client type decides, which is the
+    #: conservative default and never the expensive one.
+    plan: Mapped[Optional[SubscriptionPlan]] = mapped_column(
+        Enum(SubscriptionPlan), nullable=True
+    )
+    country_code: Mapped[str] = mapped_column(String(10), default="mk")
+    language: Mapped[str] = mapped_column(String(10), default="mk")
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    status: Mapped[InvitationStatus] = mapped_column(
+        Enum(InvitationStatus, values_callable=lambda e: [i.value for i in e]),
+        default=InvitationStatus.PENDING, index=True,
+    )
+    invited_by: Mapped[Optional[str]] = mapped_column(String(255))
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, default=func.now()
+    )
+    expires_at: Mapped[datetime.datetime] = mapped_column(DateTime, index=True)
+    accepted_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    client_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("clients.id"), index=True
+    )
+
+    client: Mapped[Optional["Client"]] = relationship()
+
+
+class EntityRequestStatus(str, enum.Enum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    DECLINED = "declined"
+
+
+class EntityRequest(Base):
+    """A client asking for a name the registry does not hold.
+
+    Deliberately not a row in the extraction review queue. That queue
+    is sorted by how many outlets carried a name, because it is full of
+    things spaCy saw once; a name a paying client typed has no
+    mentions behind it at all and would sit at the bottom of 1,271
+    candidates forever. A person asked, so it goes somewhere a person
+    is looking.
+
+    Approving one does not create an approved entity. Who belongs in
+    the registry is a curation decision with its own rules, and a
+    client's typing is a request for one, not the making of one: the
+    operator points this at the row they created or found.
+    """
+    __tablename__ = "entity_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    requested_by_user_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(500))
+    entity_type: Mapped[EntityType] = mapped_column(Enum(EntityType))
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    status: Mapped[EntityRequestStatus] = mapped_column(
+        Enum(EntityRequestStatus, values_callable=lambda e: [i.value for i in e]),
+        default=EntityRequestStatus.PENDING, index=True,
+    )
+    #: The watchlist item created alongside, matching on the text while
+    #: the request waits. The client is not kept waiting for coverage.
+    watchlist_item_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("client_watchlist_items.id"), index=True
+    )
+    #: Set on approval: the registry row the operator decided this means.
+    entity_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("entities.id"), index=True
+    )
+    decided_by: Mapped[Optional[str]] = mapped_column(String(255))
+    decision_note: Mapped[Optional[str]] = mapped_column(Text)
+    decided_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, default=func.now(), index=True
+    )
+
+    client: Mapped["Client"] = relationship()
+
+
 # ---------------------------------------------------------------------------
 # Database engine & session factory
 # ---------------------------------------------------------------------------

@@ -323,7 +323,11 @@ def test_a_value_listing_more_names_than_can_be_matched_is_refused(db, account):
     staff = db.query(User).filter(User.email == "staff@example.com").one()
 
     main.app.dependency_overrides[main.get_db] = lambda: db
-    main.app.dependency_overrides[main.require_staff] = lambda: staff
+    # The route takes any authenticated caller now and checks
+    # ownership itself -- a client picks their own names
+    # (docs/PRODUCT_DIRECTION.md section E) -- so staff reach it
+    # through get_current_user like everybody else.
+    main.app.dependency_overrides[main.get_current_user] = lambda: staff
     try:
         with TestClient(main.app, raise_server_exceptions=False) as api:
             too_long = ", ".join(f"Име{i}" for i in range(1, MAX_ALTERNATIVES + 5))
