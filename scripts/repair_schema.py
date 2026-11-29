@@ -29,7 +29,7 @@ from alembic.script import ScriptDirectory
 
 from config import settings
 from src.models.database import get_engine
-from src.operations.schema_repair import repair
+from src.operations.schema_repair import NoBackupPossible, repair
 
 
 def head_revision() -> str:
@@ -45,6 +45,9 @@ def main() -> int:
                         help="write the additive changes (default: report only)")
     parser.add_argument("--no-backup", action="store_true",
                         help="skip the file copy taken before writing (SQLite only)")
+    parser.add_argument("--snapshot-taken", action="store_true",
+                        help=("confirm a provider snapshot exists, for a "
+                              "database this cannot copy to a file"))
     parser.add_argument("--no-stamp", action="store_true",
                         help="do not record the migration head afterwards")
     args = parser.parse_args()
@@ -53,12 +56,20 @@ def main() -> int:
     engine = get_engine(url)
     head = head_revision()
 
-    plan = repair(
-        engine,
-        apply=args.apply,
-        stamp_revision=None if args.no_stamp else head,
-        backup=not args.no_backup,
-    )
+    try:
+        plan = repair(
+            engine,
+            apply=args.apply,
+            stamp_revision=None if args.no_stamp else head,
+            backup=not args.no_backup,
+            snapshot_confirmed=args.snapshot_taken,
+        )
+    except NoBackupPossible as refusal:
+        print(f"database: {url}\nmigration head: {head}\n")
+        print(f"Refused: {refusal}")
+        print("Re-run with --snapshot-taken once the snapshot exists, "
+              "or --no-backup to proceed without one.")
+        return 2
 
     print(f"database: {url}")
     print(f"migration head: {head}\n")

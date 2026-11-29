@@ -1102,12 +1102,22 @@ Three changes:
 - **The launch checklist gained `schema_matches_models`**, which fails
   rather than warns. A missing audit log is not a warning.
 
+**On a database it cannot copy, `--apply` refuses.** `backup_sqlite`
+copies a local file and returns `None` for anything else, which is
+right — a managed PostgreSQL has provider snapshots and copying one
+from here would pretend to a guarantee this cannot give. Carrying on
+quietly from that `None` was wrong: this product is heading for a cloud
+database, and the one step that makes the rest safe would have been
+skipped in exactly the place it matters most, silently. The operator
+takes the provider's snapshot and passes `--snapshot-taken`, or
+`--no-backup` as a deliberate choice.
+
 A column the models declare NOT NULL is added with the model's own
 default, which is what every row written since it shipped already
 holds. Added nullable it would land wrong and the next comparison would
 still report the table as not matching — a repair that does not finish.
 
-Thirteen mutations, thirteen caught.
+Seventeen mutations, seventeen caught.
 
 #### And the suite went red while this was being written
 
