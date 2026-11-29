@@ -145,12 +145,17 @@ def backup_sqlite(engine: Engine, label: str = "schema-repair") -> Optional[str]
     return str(target)
 
 
+class NoBackupPossible(RuntimeError):
+    """Asked to write to a database this cannot take a copy of first."""
+
+
 def repair(
     engine: Engine,
     *,
     apply: bool = False,
     stamp_revision: Optional[str] = None,
     backup: bool = True,
+    snapshot_confirmed: bool = False,
 ) -> Plan:
     """Report the drift, and close it when asked to."""
     additive, refused = inspect_drift(engine)
@@ -163,6 +168,19 @@ def repair(
 
     if backup:
         plan.backup_path = backup_sqlite(engine)
+        # `backup_sqlite` returns None on anything that is not a local
+        # file, which is the right thing for it to do and the wrong
+        # thing to carry on from quietly. On the managed database this
+        # product is heading for, `--apply` would otherwise have run
+        # with no copy taken and said nothing about it -- the one step
+        # that makes the rest safe, skipped in exactly the place it
+        # matters most. The operator takes the provider's snapshot and
+        # says so.
+        if plan.backup_path is None and not snapshot_confirmed:
+            raise NoBackupPossible(
+                f"No file to copy on a {engine.dialect.name} database. "
+                "Take a snapshot with your provider, then re-run saying so."
+            )
 
     dialect = engine.dialect
     with engine.begin() as connection:
@@ -219,4 +237,4 @@ def repair(
     return plan
 
 
-__all__ = ["Plan", "backup_sqlite", "inspect_drift", "repair"]
+__all__ = ["NoBackupPossible", "Plan", "backup_sqlite", "inspect_drift", "repair"]

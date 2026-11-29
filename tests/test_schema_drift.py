@@ -217,3 +217,69 @@ class TestTheStartupPath:
         after = set(inspect(engine).get_table_names())
         assert before == after
         assert "brief_subscribers" not in after
+
+
+class TestItWillNotWriteUnbacked:
+    """The step that makes the rest safe, in the place it matters most.
+
+    `backup_sqlite` copies a local file and returns None for anything
+    else, which is right: a managed PostgreSQL has provider snapshots
+    and copying one from here would pretend to a guarantee this cannot
+    give. Carrying on quietly from that None is what was wrong. The
+    product is heading for a cloud database, and `--apply` there would
+    have run with no copy taken and said nothing about it.
+    """
+
+    @pytest.fixture
+    def nothing_to_copy(self, monkeypatch):
+        """What a PostgreSQL engine produces: no file, so no copy.
+
+        Patched rather than pointed at a real server, because the
+        branch under test is "the copy step returned nothing", and
+        that is what it returns for every database that is not a
+        local file.
+        """
+        from src.operations import schema_repair
+
+        monkeypatch.setattr(schema_repair, "backup_sqlite", lambda *a, **k: None)
+
+    def test_it_refuses_when_it_cannot_take_a_copy(self, tmp_path, nothing_to_copy):
+        from src.operations.schema_repair import NoBackupPossible
+
+        engine = _drifted(tmp_path, name="unbackable.db")
+        with pytest.raises(NoBackupPossible):
+            repair(engine, apply=True, stamp_revision=HEAD, backup=True)
+
+    def test_the_refusal_happens_before_anything_is_written(
+        self, tmp_path, nothing_to_copy,
+    ):
+        from src.operations.schema_repair import NoBackupPossible
+
+        engine = _drifted(tmp_path, name="untouched.db")
+        before = {
+            column["name"] for column in inspect(engine).get_columns("clients")
+        }
+        with pytest.raises(NoBackupPossible):
+            repair(engine, apply=True, stamp_revision=HEAD, backup=True)
+        after = {
+            column["name"] for column in inspect(engine).get_columns("clients")
+        }
+        assert before == after
+
+    def test_an_operator_who_took_a_snapshot_may_proceed(
+        self, tmp_path, nothing_to_copy,
+    ):
+        engine = _drifted(tmp_path, name="snapshotted.db")
+        plan = repair(
+            engine, apply=True, stamp_revision=HEAD,
+            backup=True, snapshot_confirmed=True,
+        )
+        assert plan.applied
+        assert plan.backup_path is None
+
+    def test_asking_for_no_backup_is_still_honoured(self, tmp_path):
+        """An explicit --no-backup is a decision, not an oversight."""
+        engine = _drifted(tmp_path, name="nobackup.db")
+        plan = repair(engine, apply=True, stamp_revision=HEAD, backup=False)
+        assert plan.applied
+        assert plan.backup_path is None
