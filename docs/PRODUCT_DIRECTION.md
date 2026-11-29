@@ -1054,6 +1054,75 @@ database forbids is not a guard.
 
 Ten mutations, ten caught.
 
+### The database the product is actually running on — 29 November 2026
+
+Asked to run the recanonicalisation pass against the owner's own
+database, I copied it to a scratch directory first and the copy would
+not take the script at all: `table users has no column named
+totp_secret`.
+
+The database is stamped `3ed592c0780e`, **eight revisions behind**, and
+`alembic upgrade head` fails on it with `table legal_articles already
+exists`. Compared against the models it is missing **22 things the
+product reads**:
+
+- the whole `client_data_access` table — the append-only audit log of
+  who read client data, shipped 28 November;
+- the whole `brief_subscribers` table — the weekly brief's consent list,
+  with its confirm and unsubscribe tokens;
+- `users.totp_secret`, `users.totp_confirmed_at` and
+  `auth_tokens.second_factor_verified` — the second factor;
+- the three identity-verification columns on `clients`, shipped
+  yesterday.
+
+**Four features that shipped are absent from the data they run on**, and
+nothing anywhere said so.
+
+The cause is the start-up path. `create_all_tables(engine)` ran on every
+boot; `create_all` creates tables that are absent, cannot add a column
+to a table that exists, and writes nothing to `alembic_version`. So each
+later migration's new *tables* appeared, each later migration's new
+*columns* did not, and the version stayed where it was — which is why
+`upgrade head` now dies on the first table that is already there.
+
+Three changes:
+
+- **Start-up no longer alters a database it finds in use.** An empty one
+  is created and stamped, which is what a first run needs. One with
+  tables in it is left exactly as it is, and what is missing is logged
+  as an error naming the repair command.
+- **`scripts/repair_schema.py`** reports the gap and, with `--apply`,
+  closes it: missing tables, columns and indexes, a file backup taken
+  before the first write, the head stamped afterwards, and the result
+  verified against the models. It is **additive only** — the owner's
+  database also carries `alerts` and `alert_notifications` from an older
+  design, and a script does not decide to drop a politician's alert
+  history on the strength of a comparison. On the copy: 22 applied, 4
+  differences left for a person, and the comparison clean afterwards.
+- **The launch checklist gained `schema_matches_models`**, which fails
+  rather than warns. A missing audit log is not a warning.
+
+A column the models declare NOT NULL is added with the model's own
+default, which is what every row written since it shipped already
+holds. Added nullable it would land wrong and the next comparison would
+still report the table as not matching — a repair that does not finish.
+
+Thirteen mutations, thirteen caught.
+
+#### And the suite went red while this was being written
+
+Three journalist-desk tests failed on `main` with nothing in the
+application changed. The fixture pinned its three story clusters to
+**30 October 2026 09:00** and the dashboard asks for the last thirty
+days, so at about 12:40 that day the window moved past them. A release
+gate had reported the suite green four hours earlier.
+
+`tests/test_fixtures_travel.py` exists to catch precisely this — it was
+written after five tests aged out in the same way — and it walked past
+this one. It matches assignments to a set of names for "now"; the set
+held `"FIRST"` and the fixture wrote `first`. Names are now matched
+without regard to case.
+
 ## C. Security for a political product — DONE 28 November 2026
 
 No two-factor authentication, no audit log of who read what, no session
