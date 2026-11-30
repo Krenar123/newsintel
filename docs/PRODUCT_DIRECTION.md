@@ -1446,13 +1446,13 @@ guard was a journalist on Basic and survived its mutation, because
 Basic grants none of those features to anybody — it was checking the
 plan bundle and calling itself a guard. It now runs on Defence.
 
-Two things deliberately not done. The in-app brief headline is still
-English in a Macedonian interface (the email chrome translates, the
-headline composer does not) — a section D gap, not this one. And a
-client can pick names during onboarding but has no screen to change
-them afterwards; adding a watchlist panel to a dashboard section 1
-exists to empty would be undoing that work, so it waits for a
-decision about where it belongs.
+Two things deliberately not done. The in-app brief headline was still
+English in a Macedonian interface — ~~a section D gap, not this one~~
+**closed later the same day; see "The brief was still in English"
+above.** And a client can pick names during onboarding but has no
+screen to change them afterwards; adding a watchlist panel to a
+dashboard section 1 exists to empty would be undoing that work, so it
+waits for a decision about where it belongs.
 
 ## F. Measurement — DONE 28 November 2026
 
@@ -1685,6 +1685,45 @@ The count is now kept apart from the sample. `AlertEvaluation.matched_count`
 is how many there are, the notification records that rather than what
 fitted, and the email and webhook end with "showing 5 of 55" whenever
 the two differ.
+
+## I. Built on the server, with no way to reach it — 30 November 2026
+
+Found by crossing the 139 API routes against what `frontend/src/api.ts`
+actually calls. Four capabilities exist, are tested, and have no screen.
+None of them is half-built; each is a server feature waiting for a page.
+
+**Second-factor enrolment.** `REQUIRE_SECOND_FACTOR_FOR_STAFF` defaults
+to **true** and the Defence and Campaign plans are in
+`REQUIRE_SECOND_FACTOR_FOR_PLANS`. Those accounts log in, get
+`second_factor_setup_required: true`, and can reach nothing but
+`/api/v1/auth/2fa/setup` until they enrol — and there is no page that
+calls it. `docs/OWNER_ACTIONS.md` 6e honestly documents the `curl`,
+which is fine for the owner and not fine for a €399-a-month client
+whose press officer is the one locked out. This is the largest of the
+four and the only one that touches a client.
+
+**The billing system.** Section 2 settled it: "an operator toggling an
+entitlement after a transfer arrives is the correct billing system for
+the first year." `POST /api/v1/admin/clients/{id}/entitlements` is that
+toggle, and it has no screen either, so every grant is a `curl`.
+`GET /api/v1/clients/{id}/usage` exists, `clientUsage` is declared in
+`api.ts`, and nothing calls it — a client cannot see what they have
+spent of what they bought.
+
+**The access record.** Section C: every read of a client's data is
+written to `client_data_access` and the client may read their own at
+`GET /api/v1/clients/{id}/access-log`. No page asks for it, so the
+transparency the record exists to provide is not reachable by the
+person it is for.
+
+**Two admin conveniences**, both minor and both with a script or a
+scheduler behind them: `POST /admin/briefs/daily/send` and
+`POST /admin/watchlist/resolve`.
+
+What this is not: a list of unfinished features. The server side of
+each is built and guarded. It is a list of places where the measure
+"does it work?" was answered against the API and never against the
+screen, which is the same gap section 1 was written about.
 
 ## G. Small things that are already there
 
