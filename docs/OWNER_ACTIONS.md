@@ -533,6 +533,36 @@ Two things still land on your desk afterwards:
   then paste its id. Their watchlist matches the text meanwhile, so
   nobody is waiting on you to see coverage.
 
+## 6i. Record What A Transfer Bought
+
+**A minute per payment, in Admin -> Platform -> "What this client has
+bought".** This is the billing system: there is no card checkout, by
+decision (section 2 of `docs/PRODUCT_DIRECTION.md`), and the first
+clients pay by bank transfer against an invoice.
+
+1. Pick the client. You see all fourteen allowances, whether each one
+   comes from their plan or from something they bought, and how much
+   is left.
+2. Click one of the five the price list sells -- an extra watched
+   entity, fifty chat questions, a response draft, a press brief, a
+   Facebook Page -- or choose any feature from the full list.
+3. **Read the line above the button before pressing it.** It says
+   what the number is now and what it will become. A grant *replaces*
+   the plan's allowance rather than adding to it, so granting one
+   watched entity to a client whose plan includes ten leaves them
+   with one. The line turns into a warning when that happens.
+4. Put the invoice number in the note. It is kept with your email
+   address and the date, and that list is the record of what was
+   sold.
+
+There is no delete. Rows are additive and never edited: a wrong grant
+is corrected by granting again, and both rows stay. If you want to
+end something, grant it with quantity `0`; to give unlimited, use
+`-1`.
+
+A client who runs out is told so in the product, with the date their
+allowance comes back. You do not need to do anything for that.
+
 ## 7. Apply Database Migrations
 
 Run this once per deployment, before starting the API, and never from two

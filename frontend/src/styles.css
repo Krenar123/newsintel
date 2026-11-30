@@ -4970,3 +4970,24 @@ strong {
   letter-spacing: 0.08em;
   word-break: break-all;
 }
+
+/* Recording a sale. The warning is the point of the panel: a grant
+   replaces the plan's allowance rather than adding to it, so a
+   smaller number here takes something away from the client. */
+.sale-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.grant-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(183, 76, 56, 0.4);
+  border-left: 3px solid var(--coral, #b74c38);
+  border-radius: 6px;
+  background: rgba(183, 76, 56, 0.06);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}

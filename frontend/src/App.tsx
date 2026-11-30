@@ -2,6 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminLegalLibrary } from "./adminLegal";
 import { AdminUsers } from "./adminUsers";
+import { AdminEntitlements } from "./adminEntitlements";
 import { AdminEntityRequests, AdminOnboarding } from "./adminOnboarding";
 import { OnboardingScreen } from "./onboarding";
 import { SecondFactorSetup } from "./secondFactor";
@@ -157,6 +158,7 @@ import {
   SECOND_FACTOR_REQUIRED_EVENT,
   SESSION_EXPIRED_EVENT,
   ApiError,
+  allowanceRefusal,
   api,
 } from "./api";
 import { ClientDashboard } from "./clientDashboard";
@@ -1608,7 +1610,16 @@ export function App() {
       queryClient.invalidateQueries({ queryKey: ["saved-briefings", activeClientId] });
     } catch (error) {
       setClientChatQuestion(question);
-      setClientChatStatus(error instanceof Error ? error.message : "Could not answer from client data");
+      /* An allowance refusal is not a failure, and saying "You have
+         used all 30 of your chat questions" without saying when they
+         come back leaves the reader with nothing to do. The server
+         sends `resets_at` beside the message for exactly this
+         sentence (docs/PRODUCT_DIRECTION.md section 2); it was being
+         dropped on the way in. */
+      setClientChatStatus(
+        allowanceRefusal(error)
+        ?? (error instanceof Error ? error.message : "Could not answer from client data"),
+      );
     } finally {
       setClientChatPending(false);
     }
@@ -1630,7 +1641,12 @@ export function App() {
       setResponseDraftLanguage("en");
       setResponsePackStatus("");
     } catch (error) {
-      setResponsePackStatus(error instanceof Error ? error.message : "Could not prepare response pack");
+      // The paid feature most likely to run out, so the same
+      // sentence applies: what is left, and when it returns.
+      setResponsePackStatus(
+        allowanceRefusal(error)
+        ?? (error instanceof Error ? error.message : "Could not prepare response pack"),
+      );
     }
   }
 
@@ -2905,6 +2921,9 @@ export function App() {
 
 
               <AdminBriefReadiness clientBriefReadinessData={clientBriefReadinessData} />
+
+
+              <AdminEntitlements />
 
 
               <AdminOnboarding />

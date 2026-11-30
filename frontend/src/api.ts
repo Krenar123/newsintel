@@ -2108,6 +2108,22 @@ export class ApiError extends Error {
   /** The machine-readable half, where there is one, so a screen can
    *  branch on the reason rather than on the wording. */
   readonly reason?: string;
+  /** What an allowance refusal (402) carries besides its sentence.
+   *
+   *  `entitlements.check` sends `used`, `limit`, `remaining` and
+   *  `resets_at` as a dict precisely so a screen can say "two of your
+   *  three are left, and they come back on the 28th" without parsing
+   *  prose (docs/PRODUCT_DIRECTION.md section 2). This class kept the
+   *  message and dropped the numbers, so the promise could not be
+   *  kept. */
+  readonly allowance?: {
+    feature?: string;
+    kind?: string;
+    used?: number | null;
+    limit?: number | null;
+    remaining?: number | null;
+    resets_at?: string | null;
+  };
 
   constructor(
     status: number,
@@ -2130,7 +2146,29 @@ export class ApiError extends Error {
       raw && typeof raw === "object" && typeof (raw as { reason?: unknown }).reason === "string"
         ? ((raw as { reason: string }).reason)
         : undefined;
+    this.allowance =
+      status === 402 && raw && typeof raw === "object"
+        ? (raw as ApiError["allowance"])
+        : undefined;
   }
+}
+
+/** A refusal, with the numbers the server sent, as one sentence.
+ *
+ *  The server's own message says what ran out. This adds when it
+ *  comes back, which is the half a client actually acts on: "used all
+ *  3 of your response drafts" is a dead end, and "they come back on
+ *  28 December" is a plan for the morning. */
+export function allowanceRefusal(error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || error.status !== 402) return undefined;
+  const sentence = error.detail ?? "That is not included in your plan.";
+  const resets = error.allowance?.resets_at;
+  if (!resets) return sentence;
+  const when = new Date(resets);
+  if (Number.isNaN(when.getTime())) return sentence;
+  return `${sentence} They come back on ${when.toLocaleDateString(undefined, {
+    day: "numeric", month: "long",
+  })}.`;
 }
 
 export class UnauthorizedError extends ApiError {
@@ -2301,6 +2339,50 @@ export type WatchlistInput = {
   priority?: number;
 };
 
+/** Billing, as section 2 settled it: an operator records what a bank
+ *  transfer bought, and rows are additive so the history stays
+ *  readable. */
+export type SellableFeature = {
+  name: string;
+  kind: "stock" | "flow" | "ceiling" | "switch";
+  label: string;
+  meaning: string;
+};
+
+export type FeatureAllowance = {
+  kind: string;
+  label: string;
+  source: "plan" | "grant";
+  unlimited: boolean;
+  limit: number | null;
+  used: number | null;
+  remaining: number | null;
+  period?: string;
+  period_start?: string;
+  resets_at?: string | null;
+  enabled?: boolean;
+};
+
+export type EntitlementGrant = {
+  id: number;
+  client_id: number;
+  feature: string;
+  quantity: number;
+  period: string;
+  starts_at: string;
+  ends_at?: string | null;
+  granted_by?: string | null;
+  note?: string | null;
+  created_at: string;
+};
+
+export type ClientEntitlements = {
+  client: Client;
+  plan: string;
+  features: Record<string, FeatureAllowance>;
+  grants: EntitlementGrant[];
+};
+
 export const api = {
   login: (email: string, password: string, totpCode?: string) =>
     post<LoginResponse>("/api/v1/auth/login", {
@@ -2308,6 +2390,22 @@ export const api = {
       ...(totpCode ? { totp_code: totpCode } : {}),
     }),
   startSecondFactor: () => post<TotpSetup>("/api/v1/auth/2fa/setup", {}),
+  sellableFeatures: () =>
+    request<{ features: SellableFeature[] }>("/api/v1/admin/features"),
+  clientEntitlements: (clientId: number) =>
+    request<ClientEntitlements>(`/api/v1/clients/${clientId}/entitlements`),
+  grantEntitlement: (
+    clientId: number,
+    input: {
+      feature: string;
+      quantity: number;
+      period: string;
+      ends_at?: string | null;
+      note?: string;
+    },
+  ) => post<EntitlementGrant>(
+    `/api/v1/admin/clients/${clientId}/entitlements`, input,
+  ),
   confirmSecondFactor: (code: string) =>
     post<User>("/api/v1/auth/2fa/confirm", { code }),
   disableSecondFactor: (code: string) =>
