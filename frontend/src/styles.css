@@ -4940,3 +4940,33 @@ strong {
   font-style: normal;
   text-transform: lowercase;
 }
+
+/* Second-factor enrolment. The square is rendered by the server
+   (src/api/qrcode_svg.py) and inlined, so it has no intrinsic size:
+   the box below is what decides how big it is. */
+.totp-qr {
+  width: min(240px, 100%);
+  justify-self: center;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.totp-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.totp-secret {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  word-break: break-all;
+}

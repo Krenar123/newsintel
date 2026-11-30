@@ -296,20 +296,30 @@ attacking them and drafts of what they intend to say. A password was
 the only thing in front of it.
 
 **It is on by default** for staff and for clients on the Defence and
-Campaign plans. On the deploy that carries this, those accounts log in
-as usual, get `second_factor_setup_required: true`, and **can reach
-nothing but the enrolment route** until they scan a code. That is the
-control working, not a fault; it takes a minute:
+Campaign plans. Those accounts sign in as usual and are taken to an
+enrolment screen before anything else: a QR code to scan, a box for
+the six digits, and a "type the key instead" link for a phone that
+will not scan. Confirming it unlocks the same session, so nobody
+signs in twice. From then on, signing in asks for a code as well as
+a password, and the box for it appears only once the server says it
+is needed.
+
+Until 30 November 2026 there was no such screen. Those accounts
+signed in, were refused every page, and the instruction here was to
+run this by hand:
 
 ```bash
 curl -X POST "https://your-host/api/v1/auth/2fa/setup" -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
-Scan the `provisioning_uri` in any authenticator app, then confirm
-with the six digits it shows. **The secret is returned once and never
-again** -- losing it means an administrator clears `users.totp_secret`
-by hand. Turning it off needs a current code, not just a session, so a
-stolen session cannot disable it.
+That still works, and it is still how you would enrol from a
+terminal. It is no longer what a client's press officer has to do on
+their first morning.
+
+**The secret is shown once and never again** -- losing it means an
+administrator clears `users.totp_secret` by hand. Turning it off
+needs a current code, not just a session, so a stolen session cannot
+disable it.
 
 Who must carry one is configurable:
 

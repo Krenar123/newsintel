@@ -1692,15 +1692,44 @@ Found by crossing the 139 API routes against what `frontend/src/api.ts`
 actually calls. Four capabilities exist, are tested, and have no screen.
 None of them is half-built; each is a server feature waiting for a page.
 
-**Second-factor enrolment.** `REQUIRE_SECOND_FACTOR_FOR_STAFF` defaults
-to **true** and the Defence and Campaign plans are in
-`REQUIRE_SECOND_FACTOR_FOR_PLANS`. Those accounts log in, get
-`second_factor_setup_required: true`, and can reach nothing but
-`/api/v1/auth/2fa/setup` until they enrol — and there is no page that
-calls it. `docs/OWNER_ACTIONS.md` 6e honestly documents the `curl`,
-which is fine for the owner and not fine for a €399-a-month client
-whose press officer is the one locked out. This is the largest of the
-four and the only one that touches a client.
+**Second-factor enrolment — DONE 30 November 2026.**
+`REQUIRE_SECOND_FACTOR_FOR_STAFF` defaults to **true** and the Defence
+and Campaign plans are in `REQUIRE_SECOND_FACTOR_FOR_PLANS`. Those
+accounts logged in, got `second_factor_setup_required: true`, and
+could reach nothing but `/api/v1/auth/2fa/setup` until they enrolled —
+and no page called it. `docs/OWNER_ACTIONS.md` 6e honestly documented
+the `curl`, which is fine for the owner and not fine for a
+€399-a-month client whose press officer is the one locked out.
+
+There is a screen now: `frontend/src/secondFactor.tsx`, reached from
+`App` before the login screen and before the product, because a
+session that owes a factor answers three routes and refuses the rest,
+so neither of the others can do anything for it. Confirming unlocks
+the same session. Signing in afterwards shows a code box, and only
+once the server has asked for one — most accounts carry no factor and
+should not be shown a field they cannot fill. A reload part-way
+through comes back to the enrolment screen rather than into a product
+that 403s every panel; `request` in `api.ts` raises a distinct event
+for that 403, because the session is good and signing the person out
+would be wrong.
+
+The QR is rendered server-side (`src/api/qrcode_svg.py`) and adds no
+dependency: reportlab is already in `requirements.txt` for the PDFs
+and carries a QR encoder. Only the matrix is taken from it — its own
+SVG renderer emits one `<rect>` per module, 60 KB for a string this
+long, against about 5 KB for a single path of row runs. Nothing new
+crosses the wire; the provisioning URI was already in the response.
+
+Guarded in `tests/test_enrolment_screen.py` (ten) and
+`frontend/tests/e2e/second-factor.spec.ts` (four, skipped unless a
+code source is configured, because a six-digit code cannot come from
+a fixture). Eight mutations reverted, eight caught — three only after
+the guard that let them through was rewritten. The quiet-zone test
+compared the margin against the constant that sets it, so setting the
+constant to zero made the assertion `>= 0` and it agreed; and the
+wiring test matched strings anywhere under `frontend/src`, so deleting
+the screen's import and the branch that shows it left the words in a
+type declaration and in the JSX of a component nothing rendered.
 
 **The billing system.** Section 2 settled it: "an operator toggling an
 entitlement after a transfer arrives is the correct billing system for

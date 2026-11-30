@@ -4,6 +4,7 @@ import { AdminLegalLibrary } from "./adminLegal";
 import { AdminUsers } from "./adminUsers";
 import { AdminEntityRequests, AdminOnboarding } from "./adminOnboarding";
 import { OnboardingScreen } from "./onboarding";
+import { SecondFactorSetup } from "./secondFactor";
 import { AdminFacebookPages } from "./adminFacebook";
 import * as clientRisk from "./clientRiskActions";
 import * as ops from "./opsActions";
@@ -153,7 +154,9 @@ import {
   Trend,
   User,
   WatchlistItemInput,
+  SECOND_FACTOR_REQUIRED_EVENT,
   SESSION_EXPIRED_EVENT,
+  ApiError,
   api,
 } from "./api";
 import { ClientDashboard } from "./clientDashboard";
@@ -636,22 +639,55 @@ const dashboardProfiles = [
   },
 ];
 
-function LoginScreen({ onLogin }: { onLogin: (user: User) => void }) {
+function LoginScreen({
+  onLogin,
+  onNeedsSecondFactor,
+}: {
+  onLogin: (user: User) => void;
+  onNeedsSecondFactor: (user: User) => void;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [selectedProfile, setSelectedProfile] = useState(dashboardProfiles[2]);
   const [status, setStatus] = useState("");
+  /* Asked for only once the server says so. Showing a code box to
+     everybody would be asking most people for something they do not
+     have; the server knows who is enrolled and says "Two-factor code
+     required." */
+  const [codeWanted, setCodeWanted] = useState(false);
+  const [code, setCode] = useState("");
 
   async function signIn(loginEmail = email, loginPassword = password) {
     setStatus("Signing in...");
     try {
-      const result = await api.login(loginEmail, loginPassword);
+      const result = await api.login(
+        loginEmail, loginPassword, codeWanted ? code.trim() : undefined,
+      );
       localStorage.setItem("newsintel_token", result.access_token);
       localStorage.setItem("newsintel_user", JSON.stringify(result.user));
       setStatus("");
+      setCode("");
+      /* Enrolled accounts come straight in. An account that must
+         carry a factor and has not goes to the enrolment screen
+         rather than into a product that will refuse every page. */
+      if (result.second_factor_setup_required) {
+        onNeedsSecondFactor(result.user);
+        return;
+      }
       onLogin(result.user);
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Login failed");
+      const detail = error instanceof ApiError && error.detail
+        ? String(error.detail)
+        : error instanceof Error ? error.message : "Login failed";
+      if (detail.toLowerCase().includes("two-factor code required")) {
+        setCodeWanted(true);
+        setStatus("Enter the six digits from your authenticator app.");
+        return;
+      }
+      if (detail.toLowerCase().includes("two-factor code")) {
+        setCodeWanted(true);
+      }
+      setStatus(detail);
     }
   }
 
@@ -707,6 +743,19 @@ function LoginScreen({ onLogin }: { onLogin: (user: User) => void }) {
           Password
           <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
         </label>
+        {codeWanted ? (
+          <label>
+            Authenticator code
+            <input
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="000000"
+            />
+          </label>
+        ) : null}
         <button className="primary-button" type="submit">Sign In</button>
         {status ? <p className="muted">{status}</p> : null}
       </form>
@@ -889,6 +938,12 @@ export function App() {
   const [sourcePicker, setSourcePicker] = useState("");
   const [facebookPicker, setFacebookPicker] = useState("");
 
+  /* The account that signed in but must enrol a second factor before
+     it can reach anything. Held apart from `currentUser`, because it
+     is not a signed-in user yet in any sense the product means: its
+     session answers three routes and 403s the rest. */
+  const [enrolling, setEnrolling] = useState<User | null>(null);
+
   /* Read once at mount. Reading it on every render would re-open a
      link the sign-up has already spent. */
   const [invitationToken, setInvitationToken] = useState(() => {
@@ -898,6 +953,7 @@ export function App() {
 
   function handleLogin(user: User) {
     setInvitationToken("");
+    setEnrolling(null);
     setCurrentUser(user);
     setView(user.role === "client" ? "clients" : "overview");
     if (user.client_id) setSelectedClientId(user.client_id);
@@ -930,7 +986,23 @@ export function App() {
       queryClient.clear();
     }
     window.addEventListener(SESSION_EXPIRED_EVENT, endRejectedSession);
-    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, endRejectedSession);
+    // Not the same thing: the session is good, the account owes a
+    // code. Reloading mid-enrolment used to land inside the product
+    // with every panel showing a 403.
+    function resumeEnrolment() {
+      const saved = localStorage.getItem("newsintel_user");
+      if (!saved) return;
+      try {
+        setEnrolling(JSON.parse(saved) as User);
+      } catch {
+        /* a corrupt entry is not worth a crash on this path */
+      }
+    }
+    window.addEventListener(SECOND_FACTOR_REQUIRED_EVENT, resumeEnrolment);
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, endRejectedSession);
+      window.removeEventListener(SECOND_FACTOR_REQUIRED_EVENT, resumeEnrolment);
+    };
   }, [queryClient]);
 
   useEffect(() => {
@@ -2118,8 +2190,28 @@ export function App() {
     );
   }
 
+  /* Before the login screen and before the product: an account that
+     owes a second factor has a session that answers three routes and
+     refuses everything else, so neither of the other two screens can
+     do anything for it. */
+  if (enrolling) {
+    return (
+      <SecondFactorSetup
+        user={enrolling}
+        onEnrolled={handleLogin}
+        onSignOut={() => {
+          localStorage.removeItem("newsintel_token");
+          localStorage.removeItem("newsintel_user");
+          setEnrolling(null);
+        }}
+      />
+    );
+  }
+
   if (!currentUser) {
-    return <LoginScreen onLogin={handleLogin} />;
+    return (
+      <LoginScreen onLogin={handleLogin} onNeedsSecondFactor={setEnrolling} />
+    );
   }
 
   /* The client's own screen, where the chrome goes quiet. Everything
