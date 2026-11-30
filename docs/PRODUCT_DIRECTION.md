@@ -1731,13 +1731,48 @@ wiring test matched strings anywhere under `frontend/src`, so deleting
 the screen's import and the branch that shows it left the words in a
 type declaration and in the JSX of a component nothing rendered.
 
-**The billing system.** Section 2 settled it: "an operator toggling an
-entitlement after a transfer arrives is the correct billing system for
-the first year." `POST /api/v1/admin/clients/{id}/entitlements` is that
-toggle, and it has no screen either, so every grant is a `curl`.
-`GET /api/v1/clients/{id}/usage` exists, `clientUsage` is declared in
-`api.ts`, and nothing calls it — a client cannot see what they have
-spent of what they bought.
+**The billing system — DONE 30 November 2026.** Section 2 settled it:
+"an operator toggling an entitlement after a transfer arrives is the
+correct billing system for the first year."
+`POST /api/v1/admin/clients/{id}/entitlements` was that toggle and had
+no screen, so every payment received was a `curl`.
+
+`frontend/src/adminEntitlements.tsx` is the screen: pick a client, see
+all fourteen allowances with where each came from and what is left,
+record a sale from the five the ladder actually sells or from the full
+catalogue, and read the grant history with the operator's name and the
+invoice note on each row. There is no delete, deliberately — rows are
+additive and never edited, so a mistake is corrected by granting again
+and both rows stay on the record. That is the billing history.
+
+One hazard drove the design, and it is not obvious from the API.
+**A grant replaces the plan's bundle rather than adding to it**:
+`allowance` ignores the bundle entirely once any active row exists.
+Measured against a Basic account on 30 November, granting
+`watchlist_items = 1` took the client from ten to one, with nothing
+anywhere saying so. Every grant now shows the number before and after
+and says plainly when it is a reduction. `test_a_grant_replaces_the_plan`
+asserts the premise, so if `allowance` ever becomes additive the
+warning cannot quietly become a lie in the other direction.
+
+The client half is smaller than it looks. `entitlements.check` already
+refuses with a dict carrying `used`, `limit`, `remaining` and
+`resets_at` — section 2 asked for a refusal that can say "two of your
+three drafts are left, and they come back on the 28th" — and
+`ApiError` kept the sentence and dropped the numbers, so the promise
+could not be kept. `allowanceRefusal` in `api.ts` puts the date back
+on, and the two paths a client meets a limit on use it. A billing page
+on a chat-first dashboard would be undoing section 1; the right place
+for this is the refusal itself.
+
+Ten mutations reverted, ten caught. One needed three attempts: the
+reset-date guard matched `resets_at` anywhere in `api.ts`, where it
+also appears on two unrelated types, and the TypeScript build did not
+object either because the value is cast on the way in. It now reads
+the field out of the one type that matters. A query-gate guard also
+fired honestly in passing — the panel declared the shared `clients`
+key beside a gated query, which is how one reader ends up served a
+result another reader's gate excluded.
 
 **The access record.** Section C: every read of a client's data is
 written to `client_data_access` and the client may read their own at
