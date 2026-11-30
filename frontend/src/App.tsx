@@ -603,44 +603,6 @@ function DataFreshnessStrip({ status }: { status?: import("./api").SchedulerStat
   );
 }
 
-const dashboardProfiles = [
-  {
-    label: "Admin",
-    title: "Platform Control Room",
-    description: "Sources, scheduler, clients, quality, backups, and launch readiness.",
-  },
-  {
-    label: "Party",
-    title: "Party War Room",
-    description: "Prepare press conferences, talking points, evidence, and Q&A.",
-  },
-  {
-    label: "Political Figure",
-    title: "Defense Desk",
-    description: "Personalized mentions, attacks, response packs, cases, and evidence trails.",
-  },
-  {
-    label: "PR Agency",
-    title: "Client Desk",
-    description: "Monitor client reputation, escalations, source spread, and response work.",
-  },
-  {
-    label: "Journalist",
-    title: "Research Desk",
-    description: "Search topics, source spread, timelines, and connected entities.",
-  },
-  {
-    label: "Media Analyst",
-    title: "Analyst Console",
-    description: "Trends, narratives, source intelligence, and daily summaries.",
-  },
-  {
-    label: "Diaspora",
-    title: "Daily Digest",
-    description: "Simple view of top stories, sources, and saved topics.",
-  },
-];
-
 function LoginScreen({
   onLogin,
   onNeedsSecondFactor,
@@ -650,7 +612,6 @@ function LoginScreen({
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [selectedProfile, setSelectedProfile] = useState(dashboardProfiles[2]);
   const [status, setStatus] = useState("");
   /* Asked for only once the server says so. Showing a code box to
      everybody would be asking most people for something they do not
@@ -699,8 +660,17 @@ function LoginScreen({
   }
 
   return (
-    <main className="login-screen">
-      <section className="login-hero">
+    <main className="login-screen is-plain">
+      {/* One column, one form. The seven "choose dashboard type"
+          cards that used to fill this page asked a question the
+          login cannot act on -- what the account is was already
+          decided when it was created, and the server sends the
+          right workspace back with the token. Somebody signing up
+          is asked the same question on the second screen of
+          onboarding, where the answer does something: it sets what
+          the account starts with (src/onboarding/invitations.py).
+          Here it was decoration with a radio button attached. */}
+      <form className="login-card" onSubmit={submit}>
         <div className="brand">
           <div className="brand-mark login-mark">NI</div>
           <div>
@@ -709,41 +679,28 @@ function LoginScreen({
           </div>
         </div>
         <div>
-          <p className="eyebrow">Choose dashboard type</p>
-          <h2>Pick the workspace, then sign in with your own account.</h2>
-          <p>
-            The dashboard type only explains what the user will see. Access is controlled by
-            the email and password assigned to that person or organization.
+          <h3>Sign in</h3>
+          <p className="muted">
+            With the address this account was opened for.
           </p>
-        </div>
-        <div className="demo-login-grid">
-          {dashboardProfiles.map((account) => (
-            <button
-              className={`demo-login-card ${selectedProfile.label === account.label ? "is-active" : ""}`}
-              type="button"
-              key={account.label}
-              onClick={() => setSelectedProfile(account)}
-            >
-              <span>{account.label}</span>
-              <strong>{account.title}</strong>
-              <p>{account.description}</p>
-            </button>
-          ))}
-        </div>
-      </section>
-      <form className="login-card" onSubmit={submit}>
-        <div>
-          <p className="eyebrow">Manual sign in</p>
-          <h3>{selectedProfile.title}</h3>
-          <p className="muted">Enter the credentials assigned to this user. Selecting a dashboard type does not grant access.</p>
         </div>
         <label>
           Email
-          <input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@organization.com" />
+          <input
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="name@organization.com"
+            autoComplete="username"
+          />
         </label>
         <label>
           Password
-          <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+          <input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="current-password"
+          />
         </label>
         {codeWanted ? (
           <label>
@@ -760,6 +717,10 @@ function LoginScreen({
         ) : null}
         <button className="primary-button" type="submit">Sign In</button>
         {status ? <p className="muted">{status}</p> : null}
+        <p className="muted login-foot">
+          No account? They are opened by invitation — ask whoever you
+          deal with here and a link will reach this address.
+        </p>
       </form>
     </main>
   );

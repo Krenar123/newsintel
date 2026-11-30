@@ -1686,6 +1686,66 @@ is how many there are, the notification records that rather than what
 fitted, and the email and webhook end with "showing 5 of 55" whenever
 the two differ.
 
+## J. Lighter, and one question fewer — 30 November 2026
+
+Two things the owner asked for.
+
+**The palette was too heavy.** Surfaces moved and the ink did not:
+what makes a page sit heavy is the fills, the borders and the shadows
+under them, and lightening the paper *raises* the contrast of text on
+it. Canvas `#faf9f5` to `#fdfcf9`, sidebar `#f2f0e9` to `#f8f6f1`,
+lines and shadows softened, and the two quiet accent washes behind a
+selected card lightened most of all, because a tint that is nearly
+the accent reads as a filled block. Five cool blue-greys left from
+the old template (`#f6f8fa`, `#e4e9ef`, `#fbfcfd`, `#e5eaf0`,
+`#f4faf9`) were pointed at the warm tokens: a second neutral family
+nobody chose, and the thing making the page look muddy next to a warm
+accent.
+
+Lightening a palette pushes pale text toward its background, and
+three things turned out to be under the line -- two of them from
+before today. `--subtle` was 3.91:1 and had been since it was
+written; the lighter paper paid for darkening it to 4.8:1. The
+sidebar's section labels were `#8b918a`, a cool grey at eleven
+pixels, measuring **2.98:1**. The warning pill was a hair under 4.5.
+And the disabled "Ask" button was white on a pale fill at 1.41:1 --
+formally exempt, since disabled controls are, which is not the same
+as readable when the word is the label telling you what the box is
+for.
+
+All of that was found by measuring the rendered page in a browser,
+which the suite cannot do, so `tests/test_palette.py` does the next
+best thing: it reads the tokens out of the stylesheet and checks the
+twenty pairs the eye lands on, plus one test that looks for text
+colours hard-coded outside `:root`, because that is how `#8b918a`
+survived. Deliberately not asserted: `--line-strong` against the
+paper. It is a hairline and the edge of an input, and 1.4.11 asks
+3:1 only of a boundary *required* to identify a control -- these are
+identified by a white fill and a label, and forcing 3:1 would put a
+hard grey rule round every field, which is the weight being removed.
+
+**The login asked a question it could not act on.** Seven "choose
+dashboard type" cards filled the page under "Pick the workspace,
+then sign in with your own account", and the page admitted in its
+own copy that "selecting a dashboard type does not grant access".
+What an account is was decided when it was created; the server sends
+the right workspace back with the token. The cards are gone and the
+page is one form, with a line saying accounts are opened by
+invitation so that removing them does not leave somebody stuck.
+
+The question itself is good and is now asked once, in the place the
+answer does something: the second screen of onboarding, where it
+sets what the account starts with (section E). Guarded in
+`tests/test_login_screen.py` and in the e2e spec, whose `signIn`
+helper no longer clicks a workspace first.
+
+Eight mutations reverted, eight caught -- one after the guard was
+rewritten. The test for "the page says how to get an account"
+searched the component for the word *invitation* and passed with the
+sentence deleted, because a code comment above the form cites
+`src/onboarding/invitations.py`. The helper strips comments now:
+a comment is not something a person signing in can read.
+
 ## I. Built on the server, with no way to reach it — 30 November 2026
 
 Found by crossing the 139 API routes against what `frontend/src/api.ts`

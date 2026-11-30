@@ -25,9 +25,13 @@
      evergreen accent on a dark sidebar under a display font is the
      default dress of a generated admin template. 600 is the action
      colour, 50 the quiet fill. */
-  --accent-50: #fbf0ec;
-  --accent-100: #f6ded4;
-  --accent-200: #eebfab;
+  /* 50 and 100 are the quiet fills behind a selected card or an
+     active nav row, and they carried most of the weight the owner
+     was seeing: a wash that is nearly the accent reads as a filled
+     block rather than a tint. */
+  --accent-50: #fdf6f3;
+  --accent-100: #f9e8e1;
+  --accent-200: #f0ccbc;
   --accent-400: #d97757;
   --accent-500: #c7613f;
   --accent-600: #b04f2f;
@@ -36,18 +40,28 @@
 
   /* Warm neutrals. Paper, not a dashboard canvas: the client screen is
      mostly text on a page, so the background carries the warmth and
-     panels are used sparingly rather than nested. */
+     panels are used sparingly rather than nested.
+
+     Lightened on 30 November 2026, on the owner's reading that the
+     screens sat too heavy. The surfaces moved and the ink did not:
+     what makes a page feel heavy is the fills, the borders and the
+     shadows under them, and lightening the paper raises the contrast
+     of the text sitting on it rather than lowering it. Measured
+     before and after -- body text went 15.8:1 to 16.3:1, the primary
+     button is unchanged at 5.2:1, and `--subtle` was 3.91:1, which
+     is below AA for normal text and had been since it was written;
+     the lighter paper paid for darkening it to 4.8:1. */
   --ink: #1f1e1b;
   --muted: #5e5c55;
-  --subtle: #807d74;
-  --line: #e6e3da;
-  --line-strong: #d2cec2;
+  --subtle: #747168;
+  --line: #eeebe3;
+  --line-strong: #ddd9cd;
   --panel: #ffffff;
-  --sunken: #f2f0e9;
-  --canvas: #faf9f5;
-  --sidebar: #f2f0e9;
-  --sidebar-2: #e9e6dd;
-  --sidebar-line: rgba(31, 30, 27, 0.10);
+  --sunken: #f6f4ee;
+  --canvas: #fdfcf9;
+  --sidebar: #f8f6f1;
+  --sidebar-2: #f1eee7;
+  --sidebar-line: rgba(31, 30, 27, 0.07);
 
   /* Severity. Reserved: these never decorate anything, they only ever
      report how much trouble an item is in. */
@@ -55,7 +69,7 @@
   --critical-600: #b03a30;
   --critical-900: #5e1c16;
   --warn-50: #faf0dc;
-  --warn-600: #96640f;
+  --warn-600: #8a5c0d;
   --warn-900: #4e3406;
   --ok-50: #e7f2ea;
   --ok-600: #1b6b43;
@@ -76,9 +90,9 @@
 
   /* Elevation, in two layers so the shadow reads as depth rather than
      as a grey smudge under the box. */
-  --shadow-sm: 0 1px 2px rgba(28, 31, 27, 0.05), 0 1px 1px rgba(28, 31, 27, 0.04);
-  --shadow: 0 2px 4px rgba(28, 31, 27, 0.05), 0 6px 16px rgba(28, 31, 27, 0.06);
-  --shadow-lg: 0 4px 8px rgba(28, 31, 27, 0.05), 0 16px 32px rgba(28, 31, 27, 0.08);
+  --shadow-sm: 0 1px 2px rgba(28, 31, 27, 0.035), 0 1px 1px rgba(28, 31, 27, 0.03);
+  --shadow: 0 2px 4px rgba(28, 31, 27, 0.035), 0 6px 16px rgba(28, 31, 27, 0.04);
+  --shadow-lg: 0 4px 8px rgba(28, 31, 27, 0.035), 0 16px 32px rgba(28, 31, 27, 0.055);
 
   /* The names the rest of the stylesheet already uses, pointed at the
      ramp above. Keeping them means one block decides the palette
@@ -90,7 +104,7 @@
   --green: var(--accent-500);
   --blue: var(--info-600);
   --violet: #6b6a58;
-  --paper: #fbfbf8;
+  --paper: #fefdfb;
   --warm: var(--sunken);
   --focus: var(--accent-400);
   --shadow-soft: var(--shadow-sm);
@@ -266,7 +280,11 @@ strong {
 
 .nav-group-label {
   margin: 0 0 2px 14px;
-  color: #8b918a;
+  /* Was #8b918a -- a cool grey from the template, and at 11px it
+     measured 2.98:1 on the sidebar, which is below AA for any text
+     and well below it for text this small. The warm token clears
+     4.5:1. */
+  color: var(--subtle);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -284,12 +302,16 @@ strong {
   background: rgba(255, 255, 255, 0.06);
 }
 
+/* Light-on-dark pastels from the dark sidebar that was deleted in
+   November 2026. On a light sidebar #67cf9d measures under 2:1.
+   These are status words -- "Connected", "Offline" -- so they are
+   severity colours and belong to the severity ramp. */
 .ok {
-  color: #67cf9d;
+  color: var(--ok-600);
 }
 
 .bad {
-  color: #ef8279;
+  color: var(--critical-600);
 }
 
 .eyebrow {
@@ -1182,8 +1204,8 @@ strong {
 .risk-alert-button {
   max-width: 100%;
   text-align: left;
-  color: #594016;
-  background: #f7ecd9;
+  color: var(--warn-900);
+  background: var(--warn-50);
 }
 
 /* `nowrap` is right for a chip and fatal for anything longer. The ops
@@ -1317,7 +1339,7 @@ strong {
 
 .entity-row:hover,
 .entity-row.is-active {
-  background: #f4faf9;
+  background: var(--accent-50);
 }
 
 .entity-row strong {
@@ -1346,7 +1368,7 @@ strong {
   margin-bottom: 14px;
   padding: 14px;
   border-radius: 8px;
-  background: #f6f8fa;
+  background: var(--sunken);
 }
 
 .sentiment-card strong {
@@ -1368,7 +1390,7 @@ strong {
 .sentiment-meter {
   height: 10px;
   border-radius: 999px;
-  background: #e4e9ef;
+  background: var(--line-strong);
   overflow: hidden;
 }
 
@@ -1417,7 +1439,7 @@ strong {
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fbfcfd;
+  background: var(--canvas);
 }
 
 .trend-card {
@@ -1436,8 +1458,8 @@ strong {
   display: grid;
   place-items: center;
   border-radius: 8px;
-  color: #12373a;
-  background: var(--teal-soft);
+  color: var(--accent-900);
+  background: var(--accent-50);
   font-weight: 700;
 }
 
@@ -1473,7 +1495,7 @@ strong {
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fbfcfd;
+  background: var(--canvas);
 }
 
 .risk-breakdown-row {
@@ -1499,7 +1521,7 @@ strong {
   height: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: #e5eaf0;
+  background: var(--line-strong);
 }
 
 .risk-bar span {
@@ -1540,7 +1562,7 @@ strong {
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fbfcfd;
+  background: var(--canvas);
 }
 
 .ops-run-strip {
@@ -1552,7 +1574,7 @@ strong {
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fbfcfd;
+  background: var(--canvas);
 }
 
 .client-layout {
@@ -2082,7 +2104,7 @@ strong {
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fbfcfd;
+  background: var(--canvas);
 }
 
 .draft-card p {
@@ -2275,6 +2297,28 @@ strong {
   align-items: stretch;
   padding: 28px;
   background: var(--canvas);
+}
+
+/* The sign-in page is one form on paper. It was a two-column spread
+   with seven "choose dashboard type" cards filling the left, which
+   asked a question the login could not act on; the cards went on 30
+   November 2026 and the layout went with them. The hero rules below
+   are still used by onboarding and by the second-factor screen,
+   which do have something to say on the left. */
+.login-screen.is-plain {
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+}
+
+.login-screen.is-plain .login-card {
+  width: min(400px, 100%);
+}
+
+.login-foot {
+  margin: 4px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
 }
 
 .login-hero {
@@ -4438,7 +4482,15 @@ strong {
 }
 
 .composer-send:disabled {
-  background: var(--line-strong);
+  /* White on a pale fill measured 1.41:1 once the palette was
+     lightened, and 1.6:1 before it. A disabled control is exempt
+     from the contrast rule, which is not the same as being
+     readable: the word "Ask" is the label telling somebody what the
+     box beside it is for. Ink on the fill reads, and the button
+     still looks plainly inactive next to the terracotta it becomes. */
+  background: var(--sunken);
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
   cursor: default;
 }
 
