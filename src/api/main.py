@@ -75,6 +75,7 @@ from src.intelligence.digest import (
 from src.intelligence.response_pack import build_response_pack
 from src.operations.schema_repair import inspect_drift
 from src import phrasebook
+from src.api import qrcode_svg
 from src.onboarding import first_brief
 from src.onboarding import invitations as onboarding
 from src.search import watchlist_resolution
@@ -7324,9 +7325,11 @@ def start_second_factor_setup(
     user.totp_confirmed_at = None
     db.commit()
     logger.info("second_factor_setup_started", user_id=user.id, role=user.role.value)
+    uri = totp.provisioning_uri(secret, account=user.email)
     return TotpSetupResponse(
         secret=secret,
-        provisioning_uri=totp.provisioning_uri(secret, account=user.email),
+        provisioning_uri=uri,
+        qr_svg=qrcode_svg.svg(uri),
     )
 
 

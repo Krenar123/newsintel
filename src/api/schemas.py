@@ -910,6 +910,11 @@ class TotpSetupResponse(BaseModel):
     """The one and only time a secret is returned."""
     secret: str
     provisioning_uri: str
+    #: The same URI as a square a phone camera can read. Rendered
+    #: server-side (src/api/qrcode_svg.py) so the frontend needs no QR
+    #: library, and carrying nothing the provisioning URI above does
+    #: not already carry.
+    qr_svg: str = ""
     note: str = (
         "Scan this in an authenticator app now. The secret is never shown "
         "again; losing it means an administrator has to reset it."

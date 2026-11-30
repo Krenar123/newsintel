@@ -680,6 +680,22 @@ export type LoginResponse = {
   token_type: string;
   expires_at: string;
   user: User;
+  /** True when this account must carry a second factor and has not
+   *  enrolled one. The session can reach the enrolment routes and
+   *  nothing else until it does. The server has always sent this; the
+   *  type did not declare it, so no screen could act on it and the
+   *  account simply met 403 on every page. */
+  second_factor_setup_required: boolean;
+};
+
+/** Returned once, at enrolment, and never again. */
+export type TotpSetup = {
+  secret: string;
+  provisioning_uri: string;
+  /** The URI as a square, rendered by the server so the app needs no
+   *  QR library. */
+  qr_svg: string;
+  note: string;
 };
 
 export type WatchlistItem = {
@@ -2069,6 +2085,13 @@ export type IntelligenceQA = {
 /** Fired when the stored session is rejected, so the app can re-prompt for login. */
 export const SESSION_EXPIRED_EVENT = "newsintel:session-expired";
 
+/** A session that is valid but owes a second factor. Distinct from an
+ *  expired one: signing out would be wrong, because the account is
+ *  one code away from working. Raised from `request` so a reload
+ *  half-way through enrolment lands back on the enrolment screen
+ *  rather than inside a product that 403s every page. */
+export const SECOND_FACTOR_REQUIRED_EVENT = "newsintel:second-factor-required";
+
 /** A response the server refused, carrying the status so callers can tell
  *  "try again" apart from "this will never work". */
 export class ApiError extends Error {
@@ -2136,6 +2159,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       body = await response.json();
     } catch {
       body = undefined;
+    }
+    if (
+      response.status === 403
+      && String(body?.detail ?? "").includes("needs a second factor")
+    ) {
+      window.dispatchEvent(new Event(SECOND_FACTOR_REQUIRED_EVENT));
     }
     throw new ApiError(response.status, response.statusText, path, body);
   }
@@ -2273,8 +2302,16 @@ export type WatchlistInput = {
 };
 
 export const api = {
-  login: (email: string, password: string) =>
-    post<LoginResponse>("/api/v1/auth/login", { email, password }),
+  login: (email: string, password: string, totpCode?: string) =>
+    post<LoginResponse>("/api/v1/auth/login", {
+      email, password,
+      ...(totpCode ? { totp_code: totpCode } : {}),
+    }),
+  startSecondFactor: () => post<TotpSetup>("/api/v1/auth/2fa/setup", {}),
+  confirmSecondFactor: (code: string) =>
+    post<User>("/api/v1/auth/2fa/confirm", { code }),
+  disableSecondFactor: (code: string) =>
+    post<User>("/api/v1/auth/2fa/disable", { code }),
   // Onboarding. The two public ones are deliberately called without a
   // token: the person walking through has no account yet, which is
   // the thing they are here to get.
