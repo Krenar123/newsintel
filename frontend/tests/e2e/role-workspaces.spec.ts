@@ -2,21 +2,36 @@ import { expect, test, type Page } from "@playwright/test";
 
 const API_URL = process.env.E2E_API_URL || "http://127.0.0.1:8000";
 
-async function signIn(page: Page, email: string, password: string, workspace: string) {
+/* No workspace to pick any more. The seven "choose dashboard type"
+   cards went on 30 November 2026: the login cannot act on the
+   answer -- what an account is was decided when it was created --
+   and the same question is asked during onboarding, where it sets
+   what the account starts with. The `workspace` argument stays in
+   the cases below as the name of what each account should land on. */
+async function signIn(page: Page, email: string, password: string) {
   await page.goto("/");
-  await page.getByRole("button", { name: new RegExp(workspace, "i") }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
 
-test("login explains workspace types without exposing client identities", async ({ page }) => {
+test("the login asks for credentials and nothing else", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByText("Pick the workspace, then sign in with your own account.")).toBeVisible();
-  await expect(page.getByText("Христијан Мицкоски")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  // No client is named on a page anybody can reach.
+  await expect(page.getByText("Христијан Мицкоски")).toHaveCount(0);
+  // And no "what are you" question. It is asked during onboarding,
+  // after the account exists, where the answer decides what the
+  // account starts with.
+  for (const workspace of [
+    "Defense Desk", "Party War Room", "Research Desk", "Analyst Console",
+    "Daily Digest", "Client Desk", "Platform Control Room",
+  ]) {
+    await expect(page.getByText(workspace, { exact: true })).toHaveCount(0);
+  }
 });
 
 /* Every client account lands on the same screen. That is the whole
@@ -35,7 +50,7 @@ const clientAccounts = [
 
 for (const account of clientAccounts) {
   test(`${account.workspace} lands on the one client screen`, async ({ page }) => {
-    await signIn(page, account.email, "Demo123!", account.workspace);
+    await signIn(page, account.email, "Demo123!");
 
     // The conversation is the page.
     await expect(
@@ -53,7 +68,7 @@ for (const account of clientAccounts) {
 }
 
 test("the status line reports today rather than a strip of tiles", async ({ page }) => {
-  await signIn(page, "figure@newsintel.local", "Demo123!", "Defense Desk");
+  await signIn(page, "figure@newsintel.local", "Demo123!");
 
   const status = page.locator(".status-facts");
   await expect(status).toBeVisible({ timeout: 90_000 });
@@ -71,7 +86,7 @@ test("the status line reports today rather than a strip of tiles", async ({ page
 });
 
 test("an answer arrives in the thread with its sources beside it", async ({ page }) => {
-  await signIn(page, "figure@newsintel.local", "Demo123!", "Defense Desk");
+  await signIn(page, "figure@newsintel.local", "Demo123!");
 
   const starter = page.locator(".starter").first();
   await expect(starter).toBeVisible({ timeout: 90_000 });
@@ -89,7 +104,7 @@ test("an answer arrives in the thread with its sources beside it", async ({ page
 
 test("the client screen fits a phone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page, "figure@newsintel.local", "Demo123!", "Defense Desk");
+  await signIn(page, "figure@newsintel.local", "Demo123!");
 
   await expect(page.locator(".status-facts")).toBeVisible({ timeout: 90_000 });
   const horizontalOverflow = await page.evaluate(
@@ -99,7 +114,7 @@ test("the client screen fits a phone", async ({ page }) => {
 });
 
 test("a client can still reach their risks, cases and saved briefs", async ({ page }) => {
-  await signIn(page, "figure@newsintel.local", "Demo123!", "Defense Desk");
+  await signIn(page, "figure@newsintel.local", "Demo123!");
 
   await page.getByRole("button", { name: "Alerts", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible({
@@ -112,7 +127,7 @@ test("a client can still reach their risks, cases and saved briefs", async ({ pa
 });
 
 test("admin sees audited legal review controls", async ({ page }) => {
-  await signIn(page, "admin@newsintel.local", "ChangeMe123!", "Platform Control Room");
+  await signIn(page, "admin@newsintel.local", "ChangeMe123!");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   await page.getByRole("button", { name: "Admin", exact: true }).click();
 
@@ -124,7 +139,7 @@ test("admin sees audited legal review controls", async ({ page }) => {
 });
 
 test("admin can save and reopen a filtered bilingual search", async ({ page }) => {
-  await signIn(page, "admin@newsintel.local", "ChangeMe123!", "Platform Control Room");
+  await signIn(page, "admin@newsintel.local", "ChangeMe123!");
   await page.getByRole("button", { name: "Articles", exact: true }).click();
 
   await page.getByLabel("Search people, topics, and articles").fill("makedonija");
