@@ -7,6 +7,7 @@ import { AdminEntityRequests, AdminOnboarding } from "./adminOnboarding";
 import { OnboardingScreen } from "./onboarding";
 import { SecondFactorSetup } from "./secondFactor";
 import { AlertHistory, UnreadNotifications } from "./notifications";
+import { AccessRecord } from "./accessRecord";
 import { AdminFacebookPages } from "./adminFacebook";
 import * as clientRisk from "./clientRiskActions";
 import * as ops from "./opsActions";
@@ -184,6 +185,7 @@ const views: Array<{ id: View; label: string; icon: React.ComponentType<{ size?:
   { id: "trends", label: "Trends", icon: ChartNoAxesCombined },
   { id: "alerts", label: "Alerts", icon: Bell },
   { id: "cases", label: "Cases", icon: BookOpenText },
+  { id: "access", label: "Access record", icon: ShieldCheck },
 ];
 
 /** The sidebar in named sections rather than one flat run.
@@ -206,6 +208,11 @@ const CLIENT_SECTIONS: Array<{ label: string; views: View[] }> = [
   { label: "", views: ["clients"] },
   { label: "Explore", views: ["articles", "entities", "stories", "trends"] },
   { label: "", views: ["alerts", "cases"] },
+  /* Its own group at the foot of the list. A record of who read your
+     file is not "Explore" and it is not a feature of the workspace;
+     it is the account's own, and burying it in another group is the
+     same as not having built it. */
+  { label: "", views: ["access"] },
 ];
 
 function navSections(user?: User) {
@@ -226,7 +233,7 @@ function visibleViews(user?: User) {
   if (!user) return views;
   if (user.role === "admin") return views;
   if (user.role === "analyst") return views.filter((item) => item.id !== "admin");
-  return views.filter((item) => ["clients", "articles", "entities", "stories", "trends", "alerts", "cases"].includes(item.id));
+  return views.filter((item) => ["clients", "articles", "entities", "stories", "trends", "alerts", "cases", "access"].includes(item.id));
 }
 
 //: A client sees their own words for these pages; staff see the
@@ -240,6 +247,7 @@ const CLIENT_NAV_KEYS: Partial<Record<View, string>> = {
   trends: "nav.trends",
   alerts: "nav.alerts",
   cases: "nav.cases",
+  access: "nav.access",
 };
 
 
@@ -3562,6 +3570,22 @@ export function App() {
           </section>
         ) : null}
 
+        {view === "access" ? (
+          <section className="view">
+            {/* Gated on the same list the nav is built from, so the
+                query cannot run for somebody whose nav does not offer
+                the page -- which is the drift
+                test_client_nav_access.py exists to catch, and it
+                caught this page on the way in. */}
+            {canSeeView("access") && activeClientId ? (
+              <AccessRecord clientId={activeClientId} />
+            ) : (
+              <div className="empty-state">
+                Pick a client to see who has opened their file.
+              </div>
+            )}
+          </section>
+        ) : null}
         {view === "alerts" ? (
           <section className="view">
             {/* What needs attention, which is what the status line on the

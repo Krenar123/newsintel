@@ -5142,3 +5142,74 @@ strong {
   gap: 16px;
   align-items: center;
 }
+
+/* Who opened your file. A list of people and moments, not a table of
+   routes: the record is for the client, and the client did not write
+   the route templates. */
+.access-intro {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+  max-width: 62ch;
+}
+
+.access-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.access-row {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.access-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 15px;
+}
+
+.access-what {
+  margin: 0;
+  color: var(--subtle);
+  font-size: 13px;
+}
+
+/* The client's own reads, as one line rather than six hundred rows. */
+.access-own {
+  margin: 14px 0 0;
+  color: var(--subtle);
+  font-size: 13px;
+}
+
+.access-note {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--subtle);
+  font-size: 12.5px;
+  line-height: 1.5;
+  max-width: 62ch;
+}
+
+/* The record is the page, so it needs no box of its own. */
+.access-record {
+  max-width: 760px;
+}
+
+.access-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}

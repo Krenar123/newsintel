@@ -68,10 +68,12 @@ estimated). The suite ran for the first time and found that a client
 could not click their widest coverage window — the refresh button sat
 on top of it. 40 passed, 8 skipped. See `PRODUCT_DIRECTION.md` §M.
 
-**3. The client's own access record.** *One session, small.* Section C
-promises that a client can read every staff access to their data at
-`GET /clients/{id}/access-log`. No page asks for it, so the transparency
-the record exists to provide is not reachable by the person it is for.
+**3. ~~The client's own access record.~~ DONE 1 December 2026.** Its
+own page at the foot of the client's navigation. Measured first: all
+676 recorded reads on the demo were the client's own, so the page
+asks for `scope=others` and reports the rest as one line. A NULL
+comparison in the new filter was dropping refused attempts — the one
+row the record exists for. See `PRODUCT_DIRECTION.md` §O.
 
 **4. Chat history.** *One session.* `chat_conversations` and
 `chat_messages` are written and `GET /clients/{id}/chat/conversations`
@@ -104,7 +106,7 @@ It was written for Windows; you are on macOS. Worth rewriting while
 executing it against a local copy, so the document is one you have
 actually followed rather than one you will debug at 2am.
 
-**Phase 1 remaining: three to four sessions.**
+**Phase 1 remaining: two to three sessions.**
 
 ---
 

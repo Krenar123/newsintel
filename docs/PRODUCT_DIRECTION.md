@@ -2140,6 +2140,70 @@ drift.
 Five mutations reverted, five caught. The suite is 37 tests now,
 none of them skipped when the variable is set.
 
+## O. The access record has a page — 1 December 2026
+
+Section C keeps `client_data_access` so that "a political account
+asking who at your company opened my file should not have to ask a
+person". `GET /clients/{id}/access-log` has served it ever since and
+no page called it, so the answer stayed in the database. This is the
+third of the four capabilities §I found built and unreachable.
+
+### Showing the record as it comes would have been useless
+
+Measured on the demo account before writing anything: **676 recorded
+reads, every single one the client's own** — four per page load
+across five routes. A staff read would be one row in several
+hundred, and past the 500-row cap not returned at all.
+
+So the endpoint takes `scope=others`, and reports `own_total` and
+`others_total` separately. The page asks for `others` and renders
+the client's own activity as one line: *"You opened your own account
+232 times. Those are recorded too."*
+
+`actor_role` was already indexed with a comment saying it exists "so
+a client can tell staff reads from their own" — the column was
+right, the endpoint just never offered the filter.
+
+### And the filter was wrong in the way SQL is wrong
+
+`user_id != me` is not the complement of `user_id == me`. A row with
+no user — exactly what a refused attempt by somebody who never
+authenticated looks like — compares NULL and is dropped by both.
+Measured: of the two reads worth showing, the first version returned
+the staff read and silently lost the refused one, which this
+endpoint's own docstring calls "the whole value of keeping the
+record".
+
+### Routes are not words
+
+The record stores `/api/v1/clients/{client_id}/briefs/daily`, which
+is right for an audit trail and wrong to show a client: it is how we
+fetched the thing, not what somebody opened. The page says *your
+daily brief*, in all three languages, and anything it has no words
+for still appears as a read of *your account* rather than vanishing.
+
+### Where it lives
+
+Its own entry at the foot of the client's navigation, not folded
+into another page. A record of who read your file that is only
+reachable by knowing where to look is not transparency. Adding it
+there made `tests/test_client_nav_access.py` fail on the way in —
+a page in the nav with no query enabled for it is precisely the
+drift that test exists to catch, and it caught this one.
+
+Guarded in `tests/test_access_record.py` (twenty-four) and
+`frontend/tests/e2e/access-record.spec.ts` (four). Eleven mutations
+reverted, eleven caught; the browser test separately catches the
+unreachable-render case that no source-reading test can see.
+
+`tests/test_fixtures_travel.py` caught the new fixture pinning its
+timestamps to a literal 1 December, which is the "tests that expire"
+defect this suite already has a guard for — written because five
+tests once passed on the day they were written and failed nine days
+later. It builds them from `utc_now()` now.
+`scripts/seed_demo_access.py` writes a staff read and a refused
+attempt into the demo, because nothing else ever does.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

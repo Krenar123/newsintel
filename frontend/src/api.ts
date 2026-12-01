@@ -417,6 +417,28 @@ export type AlertNotification = {
   } | null;
 };
 
+export type ClientAccessEntry = {
+  at: string;
+  actor_role: string;
+  /** The person, not their address: a client is entitled to know who
+   *  read their file and not to a staff directory. */
+  actor_name?: string | null;
+  route: string;
+  method: string;
+  status_code: number;
+};
+
+export type ClientAccessLog = {
+  client_id: number;
+  entries: ClientAccessEntry[];
+  total: number;
+  /** Split because one drowns the other: on the demo account all 676
+   *  recorded reads were the client's own. */
+  others_total: number;
+  own_total: number;
+  note?: string;
+};
+
 export type SavedSearch = {
   id: number;
   title: string;
@@ -2585,6 +2607,10 @@ export const api = {
   timeline: (dateBasis = "published") =>
     request<TimelinePoint[]>(`/api/v1/timeline/daily?days=90&date_basis=${dateBasis}`),
   alerts: () => request<Alert[]>("/api/v1/alerts"),
+  clientAccessLog: (clientId: number) =>
+    request<ClientAccessLog>(
+      `/api/v1/clients/${clientId}/access-log?scope=others&limit=100`,
+    ),
   unreadNotifications: (userEmail: string) =>
     request<AlertNotification[]>(
       `/api/v1/notifications/unread?user_email=${encodeURIComponent(userEmail)}`,
