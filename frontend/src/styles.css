@@ -5213,3 +5213,48 @@ strong {
   justify-content: space-between;
   gap: 16px;
 }
+
+/* Earlier threads, folded away. The conversation is the page; a list
+   of old ones belongs under it, not beside it. */
+.earlier > summary {
+  cursor: pointer;
+  color: var(--subtle);
+  font-size: 13px;
+  list-style: none;
+}
+
+.earlier > summary::-webkit-details-marker {
+  display: none;
+}
+
+.earlier > summary::before {
+  content: "› ";
+  display: inline-block;
+  transition: transform 0.12s ease;
+}
+
+.earlier[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.earlier-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.earlier-list li {
+  display: grid;
+  gap: 1px;
+}
+
+.earlier-list .link-button {
+  text-align: left;
+}
+
+.earlier-meta {
+  color: var(--subtle);
+  font-size: 12px;
+}

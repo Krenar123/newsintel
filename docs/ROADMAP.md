@@ -75,10 +75,10 @@ asks for `scope=others` and reports the rest as one line. A NULL
 comparison in the new filter was dropping refused attempts — the one
 row the record exists for. See `PRODUCT_DIRECTION.md` §O.
 
-**4. Chat history.** *One session.* `chat_conversations` and
-`chat_messages` are written and `GET /clients/{id}/chat/conversations`
-serves them. The dashboard holds one conversation id in React state, so a
-reload loses the thread and nothing lists yesterday's questions.
+**4. ~~Chat history.~~ DONE 1 December 2026.** A reload comes back to
+the conversation, with its sources, and a follow-up continues the
+same thread instead of starting a new one. Earlier threads are
+listed under the composer. See `PRODUCT_DIRECTION.md` §P.
 
 **5. A client changing their own watchlist.** *One session.* The
 watchlist form lives only in the staff console (`App.tsx` line 3019). After
@@ -106,7 +106,7 @@ It was written for Windows; you are on macOS. Worth rewriting while
 executing it against a local copy, so the document is one you have
 actually followed rather than one you will debug at 2am.
 
-**Phase 1 remaining: two to three sessions.**
+**Phase 1 remaining: one to two sessions.**
 
 ---
 
