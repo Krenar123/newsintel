@@ -106,13 +106,7 @@ def matching_watchlist_articles(
     date_column = func.coalesce(
         Article.published_at, Article.fetched_at, Article.ingested_at
     )
-    if db.get_bind().dialect.name == "postgresql":
-        recent_condition = (
-            and_(date_column >= since, date_column < until)
-            if until is not None else date_column >= since
-        )
-    else:
-        recent_condition = _recent_article_filter(since, until)
+    recent_condition = recent_article_window(db, since, until)
     query = (
         db.query(Article)
         .join(Source, Source.id == Article.source_id)
@@ -249,7 +243,7 @@ def articles_for_watchlist_item(
             .join(EntityMention, EntityMention.article_id == Article.id)
             .filter(EntityMention.entity_id == item.entity_id)
             .filter(active_article_filter())
-            .filter(_recent_article_filter(since, until))
+            .filter(recent_article_window(db, since, until))
             .order_by(date_column.desc())
             .limit(limit)
             .all()
@@ -266,7 +260,7 @@ def articles_for_watchlist_item(
             extra = (
                 db.query(Article)
                 .filter(active_article_filter())
-                .filter(_recent_article_filter(since, until))
+                .filter(recent_article_window(db, since, until))
                 .filter(condition)
                 .order_by(date_column.desc())
                 .limit(limit)
@@ -289,7 +283,7 @@ def articles_for_watchlist_item(
             db.query(Article)
             .filter(Article.source_id == item.source_id)
             .filter(active_article_filter())
-            .filter(_recent_article_filter(since, until))
+            .filter(recent_article_window(db, since, until))
             .order_by(date_column.desc())
             .limit(limit)
             .all()
@@ -302,13 +296,38 @@ def articles_for_watchlist_item(
     rows = (
         db.query(Article)
         .filter(active_article_filter())
-        .filter(_recent_article_filter(since, until))
+        .filter(recent_article_window(db, since, until))
         .filter(condition)
         .order_by(date_column.desc())
         .limit(limit)
         .all()
     )
     return [(article, None, 1) for article in rows if is_client_usable_article(article)][:kept]
+
+
+def recent_article_window(db, since, until=None):
+    """The coverage window, on whichever database this is.
+
+    PostgreSQL gets a COALESCE over the three date columns; SQLite
+    gets the same thing expanded so the indexes are used. They are
+    meant to select exactly the same rows.
+
+    This used to be written inline at the one call site that needed
+    the PostgreSQL form, which meant the two dialects' definitions
+    of "the last thirty days" lived in different places and nothing
+    compared them. `tests/test_dialect_parity.py` compares them now,
+    and it can only do that because they are both reached through
+    here -- a test that restates the query instead of calling it
+    passes whatever the query does.
+    """
+    if db.get_bind().dialect.name == "postgresql":
+        date_column = func.coalesce(
+            Article.published_at, Article.fetched_at, Article.ingested_at
+        )
+        if until is None:
+            return date_column >= since
+        return and_(date_column >= since, date_column < until)
+    return _recent_article_filter(since, until)
 
 
 def _recent_article_filter(

@@ -16,6 +16,14 @@ Running PostgreSQL needs a server, so the live comparison skips
 without one. ``NEWSINTEL_TEST_POSTGRES`` points at it, e.g.
 ``postgresql+psycopg2://user@127.0.0.1:5432/newsintel_test``. The
 query-shape tests below need no server and always run.
+
+Run for the first time on 1 December 2026, against PostgreSQL 16 that
+turned out to be installed on the machine all along. The article half
+passed -- the fix above, reasoned out without a server, was right.
+Covering one branch was not the same as covering the dialect: there
+are three places the code asks which database it is on, and only this
+one had a test. ``entity_text_match`` had the same shape of defect
+and nobody had looked, because on SQLite it does not show.
 """
 
 import datetime
@@ -26,7 +34,9 @@ from sqlalchemy.orm import Session
 
 from src.clock import utc_now
 from src.search.normalization import search_blob
-from src.search.predicates import _prefix_tsquery, article_text_match
+from src.search.predicates import (
+    _prefix_tsquery, article_text_match, entity_text_match,
+)
 from src.models.database import (
     Article,
     Entity,
@@ -175,3 +185,188 @@ class TestSQLiteStoppedRequiringAnAdjacentString:
         found = _matches(sqlite_session, "јавна времето")
 
         assert found == [], found
+
+
+# ---------------------------------------------------------------------------
+# The other two branches
+# ---------------------------------------------------------------------------
+
+#: Entities chosen so that each column has to be read on its own.
+#:
+#: The first is written properly. The second's derived blob was never
+#: filled -- what a row written before `canonicalize()` changed looks
+#: like until `backfill_search_text.py` is run. The third is a
+#: registry row whose canonical form is a short name rather than a
+#: transliteration of the display name, which the registry really
+#: does hold: "Собрание" is in `canonical_name` and "Северна"
+#: is in `name`, and neither is reachable from the other.
+#:
+#: A first attempt used a Cyrillic display name against a Latin
+#: canonical one and proved nothing: `search_variants` transliterates,
+#: so "Димитров" also searches for "dimitrov" and the canonical
+#: column answered for the name column. The mutation survived. Pick
+#: words the expander cannot carry across.
+ENTITIES = [
+    ("Христијан Мицкоски", "христијан мицкоски", True),
+    ("Ана Петровска", "ана петровска", False),
+    ("Собрание на Република Северна Македонија", "собрание", False),
+]
+
+
+def _seed_entities(session: Session) -> None:
+    session.query(Entity).delete()
+    for name, canonical, indexed in ENTITIES:
+        session.add(Entity(
+            name=name, canonical_name=canonical,
+            entity_type=EntityType.PERSON, status=EntityStatus.APPROVED,
+            search_text=search_blob(name, "") if indexed else "",
+        ))
+    session.commit()
+
+
+def _entities_found(session: Session, term: str) -> list[str]:
+    condition = entity_text_match(session, [term])
+    if condition is None:
+        return []
+    return sorted(
+        row.name for row in session.query(Entity).filter(condition).all()
+    )
+
+
+class TestAnEntityIsFoundOnBothDatabases:
+    """`search_text` is derived, and derived columns go stale.
+
+    `backfill_search_text.py --force` exists because "rows written by
+    an older normalizer look indexed and simply stop matching", and
+    the deployment runbook has a step for it. The SQLite branch read
+    `name` and `canonical_name` beside the blob and so kept working;
+    the PostgreSQL branch read only the blob. Measured 1 December
+    2026: "Петровска" returned the row on SQLite and nothing on
+    PostgreSQL -- an entity findable all through development and
+    invisible the day it is deployed.
+
+    **Why this asserts a subset and not equality.** Chasing the above
+    turned up a second difference, pointing the other way: SQLite's
+    `lower()` is ASCII-only -- it has no ICU -- so `ILIKE` on a raw
+    Cyrillic column is effectively case-sensitive there and is not on
+    PostgreSQL. Measured on the same two servers, `lower()` of
+    "Собрание на Република Северна Македонија" comes back unchanged on
+    SQLite and lowercased on PostgreSQL, so `name ILIKE '%северна%'`
+    finds nothing and one row respectively.
+
+    That cannot be fixed in SQLite from here, and it does not need to
+    be: the direction that matters is that **production must never
+    find less than development**. A developer seeing a hit that a
+    client will not is the bug. The reverse is a dev environment
+    being pessimistic about a row whose blob was never built, which
+    `backfill_search_text.py` is the answer to.
+    """
+
+    #: The row whose canonical form is a short name rather than a
+    #: transliteration, so one word is in `name` only and another in
+    #: `canonical_name` only.
+    ASSEMBLY = "Собрание на Република Северна Македонија"
+
+    @pytest.mark.parametrize("term", [
+        "Мицкоски", "Петровска", "ана", "нема",
+        "Северна", "собрание",
+        "ана петровска", "ана северна",
+    ])
+    def test_production_never_finds_less_than_development(
+        self, term, sqlite_session, postgres_session
+    ):
+        _seed_entities(sqlite_session)
+        _seed_entities(postgres_session)
+        on_sqlite = set(_entities_found(sqlite_session, term))
+        on_postgres = set(_entities_found(postgres_session, term))
+        missing = on_sqlite - on_postgres
+        assert not missing, (
+            f"{sorted(missing)} is findable in development and not in "
+            "production"
+        )
+
+    @pytest.mark.parametrize("term", ["Мицкоски", "нема"])
+    def test_an_indexed_entity_matches_identically(
+        self, term, sqlite_session, postgres_session
+    ):
+        """Where the blob is current, the two agree exactly. The
+        subset above must not become a licence for the two to drift."""
+        _seed_entities(sqlite_session)
+        _seed_entities(postgres_session)
+        assert _entities_found(sqlite_session, term) == _entities_found(
+            postgres_session, term
+        )
+
+    def test_a_stale_search_blob_does_not_hide_the_entity(self, postgres_session):
+        _seed_entities(postgres_session)
+        assert _entities_found(postgres_session, "Петровска") == ["Ана Петровска"]
+
+    @pytest.mark.parametrize("term", ["Северна", "собрание"])
+    def test_each_name_column_is_read_on_its_own(self, term, postgres_session):
+        """"Северна" is in `name` only and "собрание" in
+        `canonical_name` only, with no transliteration joining them,
+        so dropping either column loses one of these."""
+        _seed_entities(postgres_session)
+        assert _entities_found(postgres_session, term) == [self.ASSEMBLY]
+
+    def test_a_term_in_no_entity_still_matches_nothing(self, postgres_session):
+        _seed_entities(postgres_session)
+        assert _entities_found(postgres_session, "нема") == []
+
+    def test_every_word_is_still_required(self, postgres_session):
+        """Matching per word rather than per string must not become
+        matching any word: "ана северна" is nobody."""
+        _seed_entities(postgres_session)
+        assert _entities_found(postgres_session, "ана северна") == []
+
+
+class TestTheCoverageWindowIsTheSameWindow:
+    """`client_articles` picks the date predicate by dialect too.
+
+    PostgreSQL gets `coalesce(published, fetched, ingested)` and
+    SQLite gets that COALESCE expanded into indexed columns. They are
+    meant to select the same rows; nothing checked that they do, and
+    a client's question would quietly search a different fortnight on
+    production than in development.
+    """
+
+    @staticmethod
+    def _window(session, since, until=None):
+        """Calls the product's own predicate.
+
+        An earlier draft restated the two branches here instead of
+        importing them, so mutating the real one changed nothing and
+        the test passed. That is the same mistake as asserting a
+        restatement of a sentence rather than the sentence.
+        """
+        from src.search.client_articles import recent_article_window
+
+        condition = recent_article_window(session, since, until)
+        return sorted(
+            row.title for row in session.query(Article).filter(condition).all()
+        )
+
+    def test_an_open_window_selects_the_same_rows(
+        self, sqlite_session, postgres_session
+    ):
+        since = utc_now() - datetime.timedelta(days=1)
+        assert self._window(sqlite_session, since) == self._window(
+            postgres_session, since
+        )
+
+    def test_a_closed_window_selects_the_same_rows(
+        self, sqlite_session, postgres_session
+    ):
+        since = utc_now() - datetime.timedelta(days=1)
+        until = utc_now() - datetime.timedelta(hours=1)
+        assert self._window(sqlite_session, since, until) == self._window(
+            postgres_session, since, until
+        )
+
+    def test_a_window_that_ends_before_the_corpus_is_empty(
+        self, sqlite_session, postgres_session
+    ):
+        since = utc_now() - datetime.timedelta(days=9)
+        until = utc_now() - datetime.timedelta(days=8)
+        assert self._window(sqlite_session, since, until) == []
+        assert self._window(postgres_session, since, until) == []

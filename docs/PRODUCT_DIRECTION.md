@@ -2076,6 +2076,70 @@ consumed.
 a live code source) across desktop and mobile, in about 30 seconds.
 Reverting the layout fix fails three of them.
 
+## N. The PostgreSQL branch, run at last — 1 December 2026
+
+Nine tests had been skipped since they were written, waiting on
+`NEWSINTEL_TEST_POSTGRES`. **PostgreSQL 16 was installed on this Mac
+the whole time**, listening on 5432. The skip was never a missing
+server; it was a missing environment variable nobody had set.
+
+They pass. The fix recorded in `tests/test_dialect_parity.py` --
+prefix-matched `to_tsquery` instead of whole-lexeme matching on an
+unstemmed configuration -- was reasoned out without a server and was
+correct. That is worth saying plainly, because the rest of this
+section is about what the same file did not cover.
+
+### Covering one branch is not covering the dialect
+
+There are three places the code asks which database it is on:
+
+| | before |
+|---|---|
+| `article_text_match` | tested |
+| `entity_text_match` | **never tested** |
+| the coverage window in `client_articles` | **never tested** |
+
+`entity_text_match` had the same shape of defect the file was written
+about. The SQLite branch matches on `search_text`, `canonical_name`
+**and** `name`; the PostgreSQL branch matched on `search_text` alone.
+`search_text` is a derived column — `backfill_search_text.py --force`
+exists because "rows written by an older normalizer look indexed and
+simply stop matching", and the deployment runbook has a step for it.
+So an entity whose blob was stale or never built was **findable all
+through development and invisible the day it is deployed**. Measured:
+"Петровска" returned the row on SQLite and nothing on PostgreSQL. The
+PostgreSQL branch reads the name columns too now.
+
+The coverage window was written inline at the one call site that
+needed the PostgreSQL form, so the two dialects' definitions of "the
+last thirty days" lived in different places and nothing compared
+them. One `recent_article_window` now, reached by both — which is
+also what let a test compare them at all.
+
+### Two things the measurement corrected about itself
+
+The first fixture proved nothing. It paired a Cyrillic display name
+with a transliterated canonical one to isolate the two columns, and
+`search_variants` transliterates — so "Димитров" also searches for
+"dimitrov" and the canonical column answered for the name column.
+The mutation survived. The fixture now uses a registry row whose
+canonical form is a short name, where no transliteration bridges the
+two columns.
+
+And the suite asserts a **subset**, not equality, for entities.
+Chasing the above turned up a second difference pointing the other
+way: SQLite's `lower()` is ASCII-only, so `ILIKE` on a raw Cyrillic
+column is case-sensitive there and is not on PostgreSQL. `lower()`
+of "Собрание на Република Северна Македонија" comes back unchanged on
+SQLite and lowercased on PostgreSQL. That cannot be fixed from here
+and does not need to be: the direction that matters is that
+**production must never find less than development**. Equality is
+still asserted where the blob is current, so the two cannot quietly
+drift.
+
+Five mutations reverted, five caught. The suite is 37 tests now,
+none of them skipped when the variable is set.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

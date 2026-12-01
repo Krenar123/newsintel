@@ -92,19 +92,19 @@ watchlist resolve, entity review summary, legal review queue,
 recanonicalize, weekly-brief compose/send and its subscriber list,
 Facebook page edit and delete. Each is a button over a tested route.
 
-**8. PostgreSQL parity.** *One session.* Nine tests are skipped because
-`NEWSINTEL_TEST_POSTGRES` is unset and Docker is not installed on this
-machine. Production is PostgreSQL. Dialect differences in search
-normalisation, JSON columns and case-insensitive matching surface first in
-production if they are not run here. This is the highest-risk item in
-Phase 1 and the least visible.
+**8. ~~PostgreSQL parity.~~ DONE 1 December 2026.** PostgreSQL 16 was
+already installed here; the nine tests were skipped for want of an
+environment variable, not a server. They pass. Two of the three
+dialect branches had never been covered, and one of them hid an
+entity from production that development could find. See
+`PRODUCT_DIRECTION.md` §N.
 
 **9. The deployment runbook is written in PowerShell.** *Half a session.*
 It was written for Windows; you are on macOS. Worth rewriting while
 executing it against a local copy, so the document is one you have
 actually followed rather than one you will debug at 2am.
 
-**Phase 1 remaining: four to five sessions.**
+**Phase 1 remaining: three to four sessions.**
 
 ---
 
@@ -163,7 +163,7 @@ Tier 1, and the personal-account bot.
 
 ## If it were mine, in this order
 
-~~Live cycle~~ → ~~notifications~~ → PostgreSQL parity → push and deploy a pilot →
+~~Live cycle~~ → ~~notifications~~ → ~~PostgreSQL parity~~ → push and deploy a pilot →
 Wikidata roles → the AI key and the Haiku arm → the rest of Phase 1
 against a real client's complaints rather than against this list.
 
