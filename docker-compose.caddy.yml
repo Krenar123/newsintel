@@ -1,0 +1,35 @@
+# TLS in front of the stack, as an overlay.
+#
+#   docker compose --env-file .env.production \
+#     -f docker-compose.production.yml -f docker-compose.caddy.yml up -d
+#
+# Needs nothing overridden. The base file publishes the API and the
+# dashboard on the loopback only, so ports 80 and 443 are free for
+# Caddy, and Caddy reaches both over the compose network by service
+# name. An earlier draft of this file used the `!override` tag to
+# withdraw published ports instead; that tag needs Compose 2.20+,
+# cannot be parsed by anything else, and could not be tested on a
+# machine without Docker. Not publishing them in the first place is
+# the same outcome with nothing to get wrong.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_HOST: ${APP_HOST}
+      API_HOST: ${API_HOST}
+      TLS_EMAIL: ${TLS_EMAIL}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - frontend
+
+volumes:
+  caddy_data:
+  caddy_config:
