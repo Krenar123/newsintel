@@ -2204,6 +2204,57 @@ later. It builds them from `utc_now()` now.
 `scripts/seed_demo_access.py` writes a staff read and a refused
 attempt into the demo, because nothing else ever does.
 
+## P. The conversation survives a reload — 1 December 2026
+
+`chat_conversations` and `chat_messages` have been written since the
+chat shipped, and two routes serve them. Neither had a caller. The
+conversation id lived in React state, so a reload lost it and the
+next question opened a **new** conversation. Last of the four
+capabilities §I found built and unreachable.
+
+The signature was in the demo database: **twelve stored
+conversations, eleven of them the same question with exactly two
+messages** — one per page load, none of them reachable again. A
+client asking three questions over a week had three orphaned threads
+and an empty page every morning.
+
+The fix is smaller than it sounds, because the server already
+returns the whole conversation with every answer: within one visit
+the thread was complete. What was missing was the first read. On
+arrival the page now lists the client's conversations, fetches the
+most recent, and renders it through the same path a live answer
+takes — one `history`, not two renderers that drift.
+
+### Three things that only showed up by doing it
+
+**The page went blank.** The conversation query was declared above
+`activeClientId`, which TypeScript did not catch because the use is
+inside a closure, and the whole dashboard failed with a temporal
+dead zone error. A typecheck and a passing suite both said it was
+fine; opening the browser said otherwise.
+
+**The restored answer cited a source it could not show.** The
+assistant turn says "S1" because that is what was written at the
+time, and citations were read only from this session's answer — so
+after a reload the marker pointed at nothing and clicking it did
+nothing. The stored turn carries its own `citations`; the last
+assistant turn supplies them when there is no live answer.
+
+**The starters stopped appearing, which broke three browser tests.**
+They render only on an empty thread, and the whole point of this
+change is that the thread is rarely empty. A test that clicks one
+passes against a fresh database and times out ever after. They type
+the question now.
+
+Guarded in `tests/test_chat_history.py` (seventeen) and
+`frontend/tests/e2e/chat-history.spec.ts` (four). Eleven mutations
+reverted, eleven caught — three of the guards had to be rewritten
+first: two matched a *name* (`setRestoredThread`, `resumedFor`)
+where the behaviour was a specific call, and one sliced the wrong
+block and read the other restore path's call instead of the one it
+meant to check. Deleting the arrival restore leaves all seventeen
+pytest guards green and fails three of the four browser tests.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

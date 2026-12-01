@@ -439,6 +439,21 @@ export type ClientAccessLog = {
   note?: string;
 };
 
+/** A conversation, as the list of past threads shows it. */
+export type ClientChatConversation = {
+  id: number;
+  client_id: number;
+  title: string;
+  mode: string;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+  /** Only on the single-conversation fetch. The same turn type the
+   *  answer's own `history` carries, so a restored thread renders
+   *  through exactly the same path as a live one. */
+  messages?: ClientChatTurn[];
+};
+
 export type SavedSearch = {
   id: number;
   title: string;
@@ -2607,6 +2622,14 @@ export const api = {
   timeline: (dateBasis = "published") =>
     request<TimelinePoint[]>(`/api/v1/timeline/daily?days=90&date_basis=${dateBasis}`),
   alerts: () => request<Alert[]>("/api/v1/alerts"),
+  clientConversations: (clientId: number) =>
+    request<ClientChatConversation[]>(
+      `/api/v1/clients/${clientId}/chat/conversations?limit=20`,
+    ),
+  clientConversation: (clientId: number, conversationId: number) =>
+    request<ClientChatConversation>(
+      `/api/v1/clients/${clientId}/chat/conversations/${conversationId}`,
+    ),
   clientAccessLog: (clientId: number) =>
     request<ClientAccessLog>(
       `/api/v1/clients/${clientId}/access-log?scope=others&limit=100`,

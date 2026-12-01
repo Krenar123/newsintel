@@ -30,6 +30,8 @@ import type {
   ClientDailyBrief,
   ClientDashboard as ClientDashboardData,
   RiskItem,
+  ClientChatTurn,
+  ClientChatConversation,
 } from "./api";
 
 export const COVERAGE_WINDOWS = [7, 30, 90] as const;
@@ -45,6 +47,14 @@ type Props = {
   onWindowChange: (days: CoverageWindow) => void;
   chatQuestion: string;
   chatAnswer?: ClientChatResponse;
+  /** The thread as the server last stored it, for a client arriving
+   *  back at a page they reloaded. */
+  restoredThread?: ClientChatTurn[];
+  /** Earlier threads, newest first. */
+  conversations?: ClientChatConversation[];
+  /** The thread on screen, so it is not also offered as "earlier". */
+  openConversationId?: number;
+  onOpenConversation: (conversationId: number) => void;
   chatStatus: string;
   pending: boolean;
   onChatQuestionChange: (value: string) => void;
@@ -281,6 +291,10 @@ export function ClientDashboard({
   onWindowChange,
   chatQuestion,
   chatAnswer,
+  restoredThread,
+  conversations,
+  openConversationId,
+  onOpenConversation,
   chatStatus,
   pending,
   onChatQuestionChange,
@@ -291,7 +305,11 @@ export function ClientDashboard({
   onOpenMentions,
 }: Props) {
   const { t, time } = useLanguage();
-  const history = chatAnswer?.history ?? [];
+  /* This session's answer carries the whole conversation, so it
+     wins. Before anything has been asked, the thread restored from
+     the server stands in -- which is the difference between coming
+     back to your own conversation and finding an empty page. */
+  const history = chatAnswer?.history ?? restoredThread ?? [];
   const endRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
 
@@ -299,7 +317,22 @@ export function ClientDashboard({
     endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [history.length, pending]);
 
-  const citations = chatAnswer?.citations ?? [];
+  /* The sources beside the answer, live or restored.
+   *
+   *  A restored thread's assistant turn still says "S1", because
+   *  that is what was written at the time. Reading citations only
+   *  from `chatAnswer` left those markers pointing at nothing after
+   *  a reload: the answer cites a source the page cannot show and
+   *  clicking it does nothing. The stored turn carries its own
+   *  `citations`, so the last assistant turn supplies them when
+   *  this session has no live answer. */
+  const citations =
+    chatAnswer?.citations
+    ?? [...(restoredThread ?? [])]
+      .reverse()
+      .find((turn) => turn.role === "assistant" && turn.citations?.length)
+      ?.citations
+    ?? [];
   const byLabel = useMemo(() => {
     const index = new Map<string, (typeof citations)[number]>();
     for (const citation of citations) index.set(String(citation.label), citation);
@@ -329,6 +362,12 @@ export function ClientDashboard({
 
   const starters = starterQuestions(dash, t);
   const empty = history.length === 0;
+  /* Every thread except the one on screen. Listing the open one
+     among "earlier questions" invites a click that appears to do
+     nothing. */
+  const earlier = (conversations ?? []).filter(
+    (conversation) => conversation.id !== openConversationId,
+  );
 
   return (
     <div className="desk">
@@ -419,6 +458,32 @@ export function ClientDashboard({
                 <button type="button" className="link-button" onClick={onNewChat}>
                   {t("desk.newConversation")}
                 </button>
+              ) : null}
+              {/* Earlier threads. A plain <details> rather than a
+                  drawer or a second column: on a chat-first screen
+                  the conversation is the page, and a sidebar of old
+                  ones would be the furniture section 1 removed. */}
+              {earlier.length ? (
+                <details className="earlier">
+                  <summary>{t("desk.earlier")}</summary>
+                  <ul className="earlier-list">
+                    {earlier.map((conversation) => (
+                      <li key={conversation.id}>
+                        <button
+                          type="button"
+                          className="link-button"
+                          onClick={() => onOpenConversation(conversation.id)}
+                        >
+                          {conversation.title}
+                        </button>
+                        <span className="earlier-meta">
+                          {time(new Date(conversation.updated_at))} &middot;{" "}
+                          {t("desk.turns", { count: conversation.message_count })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               ) : null}
               {chatStatus && !pending ? <span className="composer-status">{chatStatus}</span> : null}
             </div>

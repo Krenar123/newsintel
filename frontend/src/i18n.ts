@@ -153,6 +153,11 @@ const en: Dictionary = {
   "access.route.watchlist": "your watchlist",
   "access.route.accessLog": "this page",
   "access.route.other": "your account",
+
+  "desk.earlier": "Earlier questions",
+  "desk.earlierNone": "Nothing earlier. This is your first conversation.",
+  "desk.resumed": "Carried on from where you left off.",
+  "desk.turns": { "one": "{count} message", "other": "{count} messages" },
 };
 
 const mk: Dictionary = {
@@ -257,6 +262,11 @@ const mk: Dictionary = {
   "access.route.watchlist": "вашата листа за набљудување",
   "access.route.accessLog": "оваа страница",
   "access.route.other": "вашата сметка",
+
+  "desk.earlier": "Претходни прашања",
+  "desk.earlierNone": "Нема поранешни. Ова е вашиот прв разговор.",
+  "desk.resumed": "Продолжено од таму каде што застанавте.",
+  "desk.turns": { "one": "{count} порака", "other": "{count} пораки" },
 };
 
 const sq: Dictionary = {
@@ -361,6 +371,11 @@ const sq: Dictionary = {
   "access.route.watchlist": "listën tuaj të vrojtimit",
   "access.route.accessLog": "këtë faqe",
   "access.route.other": "llogarinë tuaj",
+
+  "desk.earlier": "Pyetje të mëparshme",
+  "desk.earlierNone": "Asgjë më parë. Kjo është biseda juaj e parë.",
+  "desk.resumed": "Vazhduar nga aty ku e latë.",
+  "desk.turns": { "one": "{count} mesazh", "other": "{count} mesazhe" },
 };
 
 const DICTIONARIES: Record<Language, Dictionary> = { en, mk, sq };

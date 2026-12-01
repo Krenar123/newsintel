@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminLegalLibrary } from "./adminLegal";
 import { AdminUsers } from "./adminUsers";
@@ -162,6 +162,7 @@ import {
   ApiError,
   allowanceRefusal,
   api,
+  type ClientChatTurn,
 } from "./api";
 import { ClientDashboard } from "./clientDashboard";
 import { LANGUAGES, LANGUAGE_NAMES } from "./i18n";
@@ -829,6 +830,16 @@ export function App() {
   const [clientChatQuestion, setClientChatQuestion] = useState("");
   const [clientChatAnswer, setClientChatAnswer] = useState<ClientChatResponse | undefined>();
   const [clientChatConversationId, setClientChatConversationId] = useState<number | undefined>();
+  /* The thread as it was before the page was reloaded.
+   *
+   *  `chatAnswer` is this session's last answer and carries the whole
+   *  conversation, so within one visit the thread is complete. Across
+   *  a reload it was gone: the id lived in React state and nothing
+   *  asked the server for it, so the next question opened a *new*
+   *  conversation. Measured on the demo on 1 December 2026 -- twelve
+   *  stored conversations, eleven of them the same question with two
+   *  messages, one per page load, none of them reachable again. */
+  const [restoredThread, setRestoredThread] = useState<ClientChatTurn[] | undefined>();
   const [clientChatStatus, setClientChatStatus] = useState("");
   // The conversation shows a waiting turn, so "is it working" is a
   // state of the thread rather than a sentence under the input.
@@ -1138,6 +1149,11 @@ export function App() {
   const clientDashboard = useQuery({
     queryKey: ["client-dashboard", activeClientId, clientWindowDays],
     queryFn: () => api.clientDashboard(activeClientId!, clientWindowDays),
+    enabled: Boolean(activeClientId && clientPageDataEnabled),
+  });
+  const clientConversations = useQuery({
+    queryKey: ["chat-conversations", activeClientId],
+    queryFn: () => api.clientConversations(activeClientId as number),
     enabled: Boolean(activeClientId && clientPageDataEnabled),
   });
   const clientDailyBrief = useQuery({
@@ -1578,6 +1594,7 @@ export function App() {
       setClientChatConversationId(answer.conversation_id);
       setClientChatStatus(answer.saved_briefing_id ? `Saved to chat history #${answer.saved_briefing_id}.` : "Answer ready.");
       queryClient.invalidateQueries({ queryKey: ["saved-briefings", activeClientId] });
+      queryClient.invalidateQueries({ queryKey: ["chat-conversations", activeClientId] });
     } catch (error) {
       setClientChatQuestion(question);
       /* An allowance refusal is not a failure, and saying "You have
@@ -1595,9 +1612,59 @@ export function App() {
     }
   }
 
+  /* Resume where the client left off.
+   *
+   *  Once per account, and only while this session has not asked
+   *  anything yet: re-running it after a question would pull the
+   *  thread back to whatever the server last stored and fight with
+   *  the live answer. "New conversation" clears the restored thread
+   *  as well as the id, or the old turns would sit above a thread
+   *  the client just asked to start fresh. */
+  const resumedFor = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const latest = clientConversations.data?.[0];
+    if (!activeClientId || !latest) return;
+    if (resumedFor.current === activeClientId) return;
+    if (clientChatConversationId || clientChatAnswer) return;
+    resumedFor.current = activeClientId;
+    let cancelled = false;
+    api.clientConversation(activeClientId, latest.id)
+      .then((conversation) => {
+        if (cancelled || !conversation.messages?.length) return;
+        setRestoredThread(conversation.messages);
+        setClientChatConversationId(conversation.id);
+      })
+      .catch(() => {
+        /* A thread that cannot be re-read is not an error worth
+           interrupting anybody with: the client can still ask. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeClientId, clientConversations.data, clientChatConversationId, clientChatAnswer]);
+
+  /* Open an earlier thread. The same restore path as the one on
+     arrival, so an older conversation renders exactly as the newest
+     one does. */
+  async function openClientConversation(conversationId: number) {
+    if (!activeClientId) return;
+    try {
+      const conversation = await api.clientConversation(activeClientId, conversationId);
+      setRestoredThread(conversation.messages ?? []);
+      setClientChatConversationId(conversation.id);
+      setClientChatAnswer(undefined);
+      setClientChatStatus("");
+    } catch (error) {
+      setClientChatStatus(
+        error instanceof Error ? error.message : "Could not open that conversation",
+      );
+    }
+  }
+
   function startNewClientChat() {
     setClientChatConversationId(undefined);
     setClientChatAnswer(undefined);
+    setRestoredThread(undefined);
     setClientChatQuestion("");
     setClientChatStatus("New conversation ready.");
   }
@@ -3211,6 +3278,10 @@ export function App() {
                   onWindowChange={setClientWindowDays}
                   chatQuestion={clientChatQuestion}
                   chatAnswer={clientChatAnswer}
+                  restoredThread={restoredThread}
+                  conversations={clientConversations.data}
+                  openConversationId={clientChatConversationId}
+                  onOpenConversation={openClientConversation}
                   chatStatus={clientChatStatus}
                   pending={clientChatPending}
                   onChatQuestionChange={setClientChatQuestion}
