@@ -225,6 +225,55 @@ class ProcessingPipeline:
 
         return stats
 
+    def pending_unprocessed(self) -> int:
+        """How many stored articles the pipeline has never read.
+
+        The same filter `process_unprocessed` selects on, so the two
+        can never disagree about what is waiting.
+        """
+        return (
+            self.session.query(Article)
+            .filter(Article.is_processed == False)  # noqa: E712
+            .filter(or_(
+                Article.quality_status == None,  # noqa: E711
+                Article.quality_status != "excluded",
+            ))
+            .count()
+        )
+
+    def drain_unprocessed(
+        self,
+        batch_size: int = 200,
+        max_batches: int = 5,
+        translate_to: Optional[str] = None,
+    ) -> dict:
+        """Process the backlog in batches, and say what is still waiting.
+
+        `process_unprocessed` reads one batch. A caller that runs it
+        once and prints its count has reported a success for the batch
+        while leaving the rest of the corpus unread -- which is how the
+        corpus the three eval sets were scored against came to be 100
+        articles processed out of 1,578, with every operator signal
+        green. The ordering makes it worse: the batch is the *newest*
+        articles, so a standing backlog is the oldest ones, and they
+        are never reached at all.
+
+        `remaining` is counted after the last batch, so a caller can
+        refuse to say "done" over a backlog.
+        """
+        totals = {"processed": 0, "errors": 0, "batches": 0, "remaining": 0}
+        for _ in range(max(1, max_batches)):
+            stats = self.process_unprocessed(
+                batch_size=batch_size, translate_to=translate_to
+            )
+            totals["processed"] += stats.get("processed", 0)
+            totals["errors"] += stats.get("errors", 0)
+            totals["batches"] += 1
+            if stats.get("processed", 0) + stats.get("errors", 0) < batch_size:
+                break
+        totals["remaining"] = self.pending_unprocessed()
+        return totals
+
     def wants_ai_summary(self, article: Article) -> bool:
         """Whether this article is new enough to be worth summarising.
 
