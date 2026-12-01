@@ -35,7 +35,14 @@ production branch needs a server to be exercised at all. Point the
 suite at one and the dialect comparison runs instead of skipping:
 
 ```bash
-NEWSINTEL_TEST_POSTGRES="postgresql+psycopg2://user@127.0.0.1:5432/newsintel_test" \
+# PostgreSQL 16 is already installed on the development Mac
+# (Homebrew, listening on 5432). Create a database of its own --
+# the fixture runs DROP SCHEMA public CASCADE, so never point this
+# at a database with anything in it:
+#
+#   createdb newsintel_parity
+#
+NEWSINTEL_TEST_POSTGRES="postgresql+psycopg2://$(whoami)@127.0.0.1:5432/newsintel_parity" \
   venv/bin/python -m pytest tests/test_dialect_parity.py -q
 ```
 

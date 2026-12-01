@@ -55,6 +55,37 @@ def _fts_conditions(column, values: list[str]):
     return conditions
 
 
+def _name_column_conditions(values: list[str]):
+    """Per-token matching on an entity's own name columns.
+
+    `search_text` is a derived column: it is rebuilt by
+    `scripts/backfill_search_text.py` and goes stale whenever
+    `canonicalize()` changes, which the deployment runbook has a step
+    for. A row written by an older normaliser, or never backfilled at
+    all, carries an empty or wrong blob -- and the entity is still
+    perfectly findable by the name on it.
+
+    The SQLite branch always read `name` and `canonical_name` beside
+    the blob; the PostgreSQL branch read only the blob. So an entity
+    with an empty `search_text` was found in development and invisible
+    in production. Measured 1 December 2026 against a live server:
+    "Петровска" returned the row on SQLite and nothing on PostgreSQL.
+    """
+    conditions = []
+    for value in values:
+        tokens = _WORD_RE.findall(value)
+        if not tokens:
+            continue
+        conditions.append(and_(*[
+            or_(
+                Entity.canonical_name.ilike(f"%{token}%"),
+                Entity.name.ilike(f"%{token}%"),
+            )
+            for token in tokens
+        ]))
+    return conditions
+
+
 def client_publishable_entity_filter():
     """SQL predicate for entities approved for client-facing surfaces."""
     return Entity.status == EntityStatus.APPROVED
@@ -100,7 +131,11 @@ def entity_text_match(session, terms: Iterable[str], *, exact: bool = False):
         return None
 
     if _dialect_name(session) == "postgresql":
-        conditions = _fts_conditions(Entity.search_text, values)
+        # The blob where it is good, the name columns where it is not.
+        conditions = (
+            _fts_conditions(Entity.search_text, values)
+            + _name_column_conditions(values)
+        )
         return or_(*conditions) if conditions else None
 
     conditions = []
