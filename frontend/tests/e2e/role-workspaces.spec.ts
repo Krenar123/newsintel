@@ -1,3 +1,21 @@
+/*  The one client screen, driven as each kind of account.
+ *
+ *  What this needs of its environment, learned the hard way on
+ *  1 December 2026 when Playwright's browsers were installed and
+ *  this spec ran for the first time since it was written:
+ *
+ *  - An admin account. `scripts/setup_db.py --seed` creates it;
+ *    `seed_demo_users.py` alone does not, so `--seed` matters.
+ *  - The second factor off. It defaults **on** for staff and for the
+ *    Defence and Campaign plans, and a browser test has no
+ *    authenticator, so four of these accounts land on the enrolment
+ *    screen and never reach a dashboard. The `api-demo` entry in
+ *    `.claude/launch.json` sets REQUIRE_SECOND_FACTOR_FOR_STAFF=false
+ *    and an empty REQUIRE_SECOND_FACTOR_FOR_PLANS. That the defaults
+ *    divert those accounts correctly is `second-factor.spec.ts`'s
+ *    job and `tests/test_enrolment_screen.py`'s, not this file's.
+ */
+
 import { expect, test, type Page } from "@playwright/test";
 
 const API_URL = process.env.E2E_API_URL || "http://127.0.0.1:8000";
@@ -14,6 +32,13 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  /* Every assertion below is written in English, and a client
+     account opens the dashboard in its own language -- Macedonian
+     for a Macedonian client, which is the point of gap D. This file
+     was written before that shipped and had never been run, so
+     nothing said the two had stopped agreeing. Ask for English
+     rather than assume it. */
+  await page.getByRole("button", { name: "English" }).click();
 }
 
 test("the login asks for credentials and nothing else", async ({ page }) => {
@@ -83,6 +108,46 @@ test("the status line reports today rather than a strip of tiles", async ({ page
     "true",
   );
   await expect(status).toContainText("in 7 days");
+});
+
+test("every control on the status row can actually be clicked", async ({ page }) => {
+  /* The test above clicks 7d and passed while 90d was dead.
+     The refresh button is pulled down onto the status line's row and
+     both are flush right, so at 1280px refresh spanned x 1210-1254
+     and 90d spanned x 1216-1254 -- the same pixels. A client could
+     not select their widest window, and the button looked fine.
+
+     Clicking each one would also catch it, but this says why it
+     failed rather than only that it did, and it covers the whole
+     row rather than whichever control someone remembered. */
+  await signIn(page, "pr@newsintel.local", "Demo123!");
+  await expect(page.locator(".status-facts")).toBeVisible({ timeout: 90_000 });
+
+  const blocked = await page.evaluate(() => {
+    const row = document.querySelector(".status-line");
+    const bar = document.querySelector(".topbar-quiet");
+    const controls = [
+      ...Array.from(row?.querySelectorAll("button") ?? []),
+      ...Array.from(bar?.querySelectorAll("button") ?? []),
+    ];
+    return controls
+      .map((control) => {
+        const box = control.getBoundingClientRect();
+        if (!box.width || !box.height) return null;
+        const over = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        if (over === control || control.contains(over)) return null;
+        return {
+          label: (control.textContent || control.getAttribute("aria-label") || "?").trim(),
+          covered: over ? `${over.tagName}.${(over as HTMLElement).className}` : "nothing",
+        };
+      })
+      .filter(Boolean);
+  });
+
+  expect(blocked).toEqual([]);
 });
 
 test("an answer arrives in the thread with its sources beside it", async ({ page }) => {

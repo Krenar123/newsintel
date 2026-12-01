@@ -2002,6 +2002,80 @@ never run here. The flows in it were walked by hand in a browser
 against the demo database instead. An e2e suite nobody has executed is
 the same shape of problem as a server route nobody calls.
 
+## M. The e2e suite ran for the first time — 1 December 2026
+
+Playwright's browsers had never been installed on this machine, so
+all three specs under `frontend/tests/e2e/` had never executed. The
+owner approved the install: **539 MB**, not the ~170 MB estimated
+beforehand.
+
+The first run found four things. One is a defect a client would hit
+on their own dashboard.
+
+### A client could not select their widest coverage window
+
+The refresh button is pulled 44px down so it shares the status
+line's row instead of reserving an empty band above it. Both it and
+the 7d / 30d / 90d picker are flush right, so they did not merely
+share a row — at 1280px the refresh button spanned x 1210–1254 and
+**90d spanned x 1216–1254**. The same pixels. `elementFromPoint` on
+90d's centre returned the refresh icon.
+
+The buttons rendered correctly, were enabled, and did nothing. No
+Python test can see this and no amount of reading the CSS makes it
+obvious; the e2e run reported `<header class="topbar topbar-quiet">
+intercepts pointer events` on the first attempt to click.
+
+The first fix was wrong and worth recording: making the empty bar
+`pointer-events: none` with its children `auto` freed 7d and 30d and
+left **90d still dead**, because the collision with the refresh
+button is a layout fact, not a stacking one. The row reserves the
+bar's space now. The guard that existed clicked only 7d and passed
+throughout; `every control on the status row can actually be
+clicked` walks the whole row and names what covers anything that
+isn't reachable.
+
+### The suite had gone stale without anyone knowing
+
+A test that is never run cannot fail, so it rots quietly. Of fifteen
+tests, two features shipped after it was written had invalidated
+most of it:
+
+- **The second factor.** On by default for staff and for the Defence
+  and Campaign plans since 28 November. Four of the six demo accounts
+  land on the enrolment screen, and a browser test has no
+  authenticator. The `api-demo` entry in `.claude/launch.json` turns
+  it off for the demo; that the defaults divert those accounts is
+  `second-factor.spec.ts`'s job, not this file's.
+- **The interface language.** Since 28 November a client's dashboard
+  opens in the client's own language. Every assertion in the spec is
+  in English. `signIn` asks for English now instead of assuming it.
+- **No admin account.** `seed_demo_users.py` does not create one;
+  `setup_db.py --seed` does, and the `--seed` was missing.
+- **Nothing in the legal review queue**, so the audited-review
+  control the test clicks did not exist. `seed_legal_references.py`
+  fills it.
+
+### A demo with no alert had ever fired
+
+`scripts/seed_demo_alerts.py` is new. Nothing created an `Alert` or
+an `AlertNotification`, so the demo's Alerts page showed rules and no
+record of any rule matching — the exact state §L was about. It seeds
+the awkward case on purpose: an alert under an *operator's* address
+with the client's id in its criteria, and one finding whose matched
+count exceeds the sample it carries.
+
+It writes four unread findings because marking one read is a thing
+the suite checks, and the suite runs under two projects against one
+database. An assertion pinned to a particular unread row passes on
+desktop and fails on mobile — which it did, once, and the sample-
+clause assertion moved to the rule's history, where rows are not
+consumed.
+
+**Result: 40 passed, 8 skipped** (the second-factor spec, which needs
+a live code source) across desktop and mobile, in about 30 seconds.
+Reverting the layout fix fails three of them.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

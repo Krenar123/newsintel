@@ -30,6 +30,20 @@ import pytest
 FRONTEND = pathlib.Path(__file__).resolve().parents[1] / "frontend/src"
 
 
+def _i18n(language: str) -> str:
+    """One language's block of `frontend/src/i18n.ts`.
+
+    The screen's words live here rather than in the component, so
+    `tests/test_translations.py` polices them in all three languages
+    at once. A guard looking for English in the .tsx would pass while
+    a Macedonian client read an English panel -- which is how this
+    screen shipped its first draft.
+    """
+    body = (FRONTEND / "i18n.ts").read_text(encoding="utf-8")
+    start = body.index(f"const {language}: Dictionary = {{")
+    return body[start:body.index("\n};", start)]
+
+
 def _rendered(path: str, *, start: str | None = None) -> str:
     """A component's source with its comments stripped.
 
@@ -217,7 +231,17 @@ class TestTheScreenExistsAndIsReached:
         )
 
     def test_the_client_is_told_what_the_panel_is(self):
-        assert "What your alerts found" in _rendered("notifications.tsx")
+        assert '"found.title"' in _i18n("en")
+        assert 't("found.title")' in _rendered("notifications.tsx")
+
+    @pytest.mark.parametrize("language", ["mk", "sq"])
+    def test_the_panel_speaks_the_client_language(self, language):
+        """A Macedonian client opened a Macedonian dashboard with one
+        English panel on it. Found by the browser test, not by this
+        file -- the first draft hard-coded the strings."""
+        block = _i18n(language)
+        assert '"found.title"' in block
+        assert "What your alerts found" not in block
 
     def test_all_three_routes_are_called(self):
         api_client = _rendered("api.ts")
@@ -249,16 +273,21 @@ class TestTheCountIsTheMatchNotTheSample:
 
     def test_the_sample_is_named_as_a_sample(self):
         body = self._sentence_body()
-        assert "are a sample" in body, (
+        assert 't("found.matchedSample"' in body, (
             "a partial list is printed without saying it is partial"
         )
-        # It must be the *shown* count inside that clause, not the
-        # matched one -- "12 articles matched; the 12 below are a
-        # sample" is the same lie wearing the right words.
-        clause = body[body.index("are a sample") - 120:body.index("are a sample")]
-        assert "${shown}" in clause, (
-            "the sample clause does not quote the number actually shown"
-        )
+        # It must pass the *shown* count, not the matched one --
+        # "12 articles matched; the 12 below are a sample" is the same
+        # lie wearing the right words.
+        call = body[body.index('t("found.matchedSample"'):]
+        call = call[:call.index(")")]
+        assert "count: matched" in call and "shown" in call
+        for language in ("en", "mk", "sq"):
+            phrase = _i18n(language)
+            assert '"found.matchedSample"' in phrase
+            assert "{shown}" in phrase[phrase.index('"found.matchedSample"'):][:400], (
+                f"the {language} sample clause does not quote the shown count"
+            )
 
     def test_the_sample_clause_is_conditional(self):
         body = self._sentence_body()
@@ -267,13 +296,27 @@ class TestTheCountIsTheMatchNotTheSample:
         )
 
     def test_a_single_article_is_not_called_articles(self):
+        """Through Intl.PluralRules, not `n === 1`.
+
+        Macedonian puts 21 in the same category as 1, so an English
+        rule would print the wrong noun on a perfectly ordinary
+        number. `translate` already does this; the guard is that the
+        sentence goes through it with a count.
+        """
         body = self._sentence_body()
-        assert 'matched === 1 ? "article" : "articles"' in body
+        assert "count: matched" in body
+        for language in ("en", "mk", "sq"):
+            block = _i18n(language)
+            entry = block[block.index('"found.matched"'):][:300]
+            assert '"one"' in entry and '"other"' in entry, (
+                f"{language} has no plural forms for the match sentence"
+            )
 
     def test_nothing_matched_says_so_rather_than_printing_zero(self):
         body = self._sentence_body()
         assert "if (!matched)" in body
-        assert "No articles recorded" in body
+        assert 't("found.nothingRecorded")' in body
+        assert '"found.nothingRecorded"' in _i18n("en")
 
 
 class TestARuleIsLegibleToThePersonItWatchesFor:
@@ -282,7 +325,7 @@ class TestARuleIsLegibleToThePersonItWatchesFor:
         assert "JSON.stringify(alert.criteria)" not in cards, (
             "the client's own Alerts page shows the rule as raw JSON"
         )
-        assert "criteriaSentence(alert.criteria)" in cards
+        assert "criteriaSentence(alert.criteria, t)" in cards
 
     def test_the_internal_client_id_is_not_shown(self):
         from_cards = _rendered("cards.tsx", start="export function criteriaSentence")
@@ -296,8 +339,11 @@ class TestARuleIsLegibleToThePersonItWatchesFor:
 class TestThreeStatesNotTwo:
     def test_a_failed_check_does_not_read_as_nothing_found(self):
         body = _rendered("notifications.tsx")
-        assert "Could not check for new findings" in body, (
+        assert 't("found.failed")' in body, (
             "an error renders the empty state, which tells a client "
             "nothing has fired when the truth is nobody asked"
         )
-        assert "Nothing new since you last looked" in body
+        assert 't("found.none")' in body
+        for language in ("en", "mk", "sq"):
+            block = _i18n(language)
+            assert '"found.failed"' in block and '"found.none"' in block
