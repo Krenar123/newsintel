@@ -124,18 +124,38 @@ Each of these is built or scripted and waiting. None is speculative work.
 
 ---
 
-## Phase 3 — deployment, in order
+## Phase 3 — deployment
 
-1. **Push.** 40+ branches and `main` exist only on this Mac. There are no
-   git credentials here; this one is yours.
-2. Hosting, two domains, managed PostgreSQL.
-3. Secrets from `.env.production.example` (`OWNER_ACTIONS` §2).
-4. `setup_db` → `migrate_sqlite_to_postgres` if anything is being carried →
-   `repair_schema --apply` → `backfill_search_text --force`.
-5. Scheduler as a long-running worker, every 15 minutes.
-6. `validate_env --strict --check-db`, `smoke_test`,
-   `production_readiness_report`, `release_gate`.
-7. A backup **and a restore you have actually performed**.
+**`docs/DEPLOY_VPS.md` is the runbook**, written 1 December 2026 and
+POSIX throughout. The decision behind it: a €8/month Hetzner VPS
+rather than Render or Fly, because the scheduler never sleeps and the
+corpus grows 36 GB a year — both of which a platform prices badly.
+The four-service compose file already exists; a platform would need a
+second deployment description to maintain.
+
+What was prepared on 1 December so these steps are short:
+
+- `docker-compose.caddy.yml` — TLS with automatic certificates, no
+  certbot cron to forget.
+- `scripts/make_production_env.py` — generates the passwords, prints
+  none of them.
+- `.env.*` is gitignored at last. It was **not**, and the repository
+  is public.
+- The API and dashboard are off the public interface; only Caddy
+  holds a port.
+- `tests/test_deployment_config.py` (twenty) guards all of that.
+
+The steps that remain are the ones only the owner can take:
+
+1. **Push.** 279 commits and 53 branches exist only on this Mac, and
+   there are no git credentials here. A clean fast-forward.
+2. A server, and two DuckDNS names pointed at it.
+3. Run the generator on the box, then bring the stack up.
+4. `repair_schema --apply`, `backfill_search_text --force`,
+   `validate_env --strict --check-db`, `smoke_test`.
+5. Enrol an authenticator on the first sign-in — staff 2FA is on by
+   default and there is one administrator.
+6. A backup **and a restore actually performed**.
 
 ---
 

@@ -1,0 +1,32 @@
+# TLS and routing for a single-box deployment.
+#
+# Caddy is here rather than nginx for one reason: it gets and renews
+# Let's Encrypt certificates by itself, with no certbot cron and no
+# renewal that silently stops in March. Two names, two upstreams.
+#
+# APP_HOST and API_HOST come from .env.production. On a free DuckDNS
+# subdomain they look like newsintel.duckdns.org and
+# newsintel-api.duckdns.org; on a real domain, app.example.mk and
+# api.example.mk. Nothing else changes between the two.
+
+{
+	# The address Let's Encrypt writes to about expiring certificates.
+	email {$TLS_EMAIL}
+}
+
+{$APP_HOST} {
+	encode gzip
+	reverse_proxy frontend:80
+}
+
+{$API_HOST} {
+	encode gzip
+
+	# The browser calls the API from the dashboard's origin, and the
+	# API sets CORS itself from CORS_ORIGINS. Caddy must not add a
+	# second set of headers or the browser sees two and refuses.
+	reverse_proxy api:8000 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+	}
+}

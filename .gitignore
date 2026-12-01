@@ -13,6 +13,13 @@ venv/
 
 # Environment
 .env
+# Every env file except the committed templates. `.env` alone did not
+# cover `.env.production`, which is the one holding the database
+# password, the admin password and the AI key -- on a public
+# repository. Checked 1 December 2026: it was not ignored.
+.env.*
+!.env.example
+!.env.production.example
 
 # IDE
 .vscode/
