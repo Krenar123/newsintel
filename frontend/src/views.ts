@@ -17,4 +17,9 @@ export type View =
   /** The client's own cases and briefs. They used to be two tabs
    *  inside a persona workspace; the workspaces went and the work
    *  they held needed somewhere to be. */
-  | "cases";
+  | "cases"
+  /** Who at this company opened the client's file. Section C of the
+   *  direction document promises the client can read this without
+   *  asking a person; the route existed and no page called it, which
+   *  made the promise one the product could not keep. */
+  | "access";

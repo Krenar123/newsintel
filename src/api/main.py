@@ -3479,6 +3479,15 @@ def send_weekly_brief_now(
 def get_client_access_log(
     client_id: int,
     limit: int = Query(default=100, le=500),
+    scope: str = Query(
+        default="all",
+        pattern="^(all|others)$",
+        description=(
+            "`others` drops the caller's own reads. A client's own page "
+            "loads outnumber everything else by two orders of magnitude, "
+            "so without this the row that matters falls off the end."
+        ),
+    ),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -3498,21 +3507,39 @@ def get_client_access_log(
     """
     _get_client_or_404(db, client_id)
     _authorize_client_access(user, client_id)
-    rows = (
-        db.query(ClientDataAccess)
-        .filter(ClientDataAccess.client_id == client_id)
-        .order_by(ClientDataAccess.at.desc())
-        .limit(limit)
-        .all()
+    # `user_id != user.id` is not the complement of `== user.id`:
+    # a row with no user -- which is what a refused attempt by
+    # somebody who was never authenticated looks like -- compares
+    # NULL and is dropped by both. Measured: of the two reads worth
+    # showing, `scope=others` returned one and silently lost the
+    # refused one, which this endpoint's own docstring calls "the
+    # whole value of keeping the record".
+    mine = ClientDataAccess.user_id == user.id
+    not_mine = or_(
+        ClientDataAccess.user_id.is_(None),
+        ClientDataAccess.user_id != user.id,
     )
-    total = (
-        db.query(func.count(ClientDataAccess.id))
-        .filter(ClientDataAccess.client_id == client_id)
-        .scalar()
-    ) or 0
+    base = db.query(ClientDataAccess).filter(
+        ClientDataAccess.client_id == client_id
+    )
+    listed = base if scope == "all" else base.filter(not_mine)
+    rows = listed.order_by(ClientDataAccess.at.desc()).limit(limit).all()
+
+    def _count(condition=None):
+        query = db.query(func.count(ClientDataAccess.id)).filter(
+            ClientDataAccess.client_id == client_id
+        )
+        if condition is not None:
+            query = query.filter(condition)
+        return int(query.scalar() or 0)
+
+    total = _count()
+    own_total = _count(mine)
     return ClientAccessLog(
         client_id=client_id,
-        total=int(total),
+        total=total,
+        own_total=own_total,
+        others_total=total - own_total,
         entries=[
             ClientAccessEntry(
                 at=row.at,

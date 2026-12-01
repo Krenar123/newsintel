@@ -963,6 +963,15 @@ class ClientAccessLog(BaseModel):
     client_id: int
     entries: list[ClientAccessEntry] = Field(default_factory=list)
     total: int = 0
+    #: Split, because the two numbers answer different questions and
+    #: one of them drowns the other. Measured on the demo account on
+    #: 1 December 2026: 676 recorded reads, **all 676 the client's
+    #: own**, four per page load across five routes. The read this
+    #: record exists to surface -- a member of staff opening the file
+    #: -- would be one row in several hundred, and past the 500-row
+    #: cap it would not be returned at all.
+    others_total: int = 0
+    own_total: int = 0
     note: str = (
         "Every read of this account's data, including refused attempts by "
         "other accounts, and including reads of this page -- which appear "
