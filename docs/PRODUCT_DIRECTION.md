@@ -2255,6 +2255,84 @@ block and read the other restore path's call instead of the one it
 meant to check. Deleting the arrival restore leaves all seventeen
 pytest guards green and fails three of the four browser tests.
 
+## Q. A client can change what they watch — 1 December 2026
+
+Section E has the person signing up pick what to follow, and the two
+routes were opened to a client's own token on 29 November so
+onboarding could finish without an operator. Then the only form that
+calls them stayed in the staff console, so **from the second day on
+a client wanting to add a name had to ask somebody to type it.** The
+server was ready; the page was not.
+
+`frontend/src/watchlistEditor.tsx` is the page, beside the dashboard
+in the client's navigation because the two are one thing: the list
+decides what the dashboard is about. Search the registry, watch,
+stop watching, and ask for a name the registry does not hold —
+because the registry is curated, so "not found" means "nobody has
+added them yet" and not "this person does not exist".
+
+### The sentence at the cap was wrong for two of three features
+
+Adding is capped by the plan, and the refusal is the only thing a
+client reads at the moment they are stopped. One template was shared
+by every stock feature and had been written for the watchlist:
+
+> You are following 7 **things you follow**, which is all your plan
+> includes. Remove one, or add more.
+
+A stutter on the watchlist, and plain wrong on cases — you do not
+*follow* a saved case. And "Remove one, or add more", said in the
+same breath as a refusal to add, means either more of the thing or
+more allowance.
+
+It reads *"You have 7 … Remove one, or ask us to raise the limit"*
+now, which is true of all three. The sentence moved into
+`at_limit_message` so a test can read the thing the client reads: the
+first version of that test built the sentence itself and asserted on
+its own construction, which passes whatever the product says.
+
+### Found by restarting the server
+
+The corrected sentence did not appear in the browser. The API had
+been running since before the edit, so the page was showing the old
+refusal while the source held the new one — the kind of thing that
+looks like a failed fix and is a stale process. Restarting the
+preview showed the right sentence. Worth remembering before
+concluding a change did not work.
+
+Guarded in `tests/test_watchlist_editor.py` (twenty-two) and
+`frontend/tests/e2e/watchlist-editor.spec.ts` (four). Eleven
+mutations reverted, eleven caught — one mutant had to be rewritten
+first because `_enforce_plan_limit(db, client, "watchlist_items")`
+appears **twice** in `main.py` and the mutation was deleting the
+other one, in the entity-request route. Two call sites, one of which
+a test for the first would never have covered.
+
+### And the guard that fired was measuring the wrong thing
+
+`test_a_query_key_is_declared_in_one_place` failed on this change.
+It exists for a real defect — a panel moving into its own file and
+leaving a second `useQuery` behind, so the same key is declared with
+two different gates and which wins depends on which mounts first.
+Three were found that way.
+
+But it matched any `queryKey:` within four hundred characters of an
+`enabled:`, and the editor asks the dashboard to reload after the
+watchlist changes:
+
+```ts
+queryClient.invalidateQueries({ queryKey: ["client-dashboard", clientId] });
+```
+
+An invalidation is not a declaration — it is how one component
+correctly tells another's query to refetch, and the guard's own
+docstring says it means declarations. It reads the nearest enclosing
+call now and counts only `useQuery`. Verified both ways: adding a
+second `useQuery` for `client-dashboard` still fails it.
+
+**This closes §I**: all four capabilities that were built on the
+server with no way to reach them now have pages.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

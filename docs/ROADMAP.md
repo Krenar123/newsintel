@@ -80,10 +80,11 @@ the conversation, with its sources, and a follow-up continues the
 same thread instead of starting a new one. Earlier threads are
 listed under the composer. See `PRODUCT_DIRECTION.md` §P.
 
-**5. A client changing their own watchlist.** *One session.* The
-watchlist form lives only in the staff console (`App.tsx` line 3019). After
-onboarding, a client who wants to add a name has to ask you. The API was
-already moved off `require_staff` for this.
+**5. ~~A client changing their own watchlist.~~ DONE 1 December 2026.**
+Its own page beside the dashboard: search, watch, stop watching, and
+ask for a name the registry does not hold. The refusal at the plan
+cap said "You are following 7 things you follow"; it is a sentence
+now. See `PRODUCT_DIRECTION.md` §Q.
 
 **6. The newsletter's public end.** *One session.* `subscribe`, `confirm`
 and `unsubscribe` are routes with no page. The free weekly brief is the
@@ -106,7 +107,9 @@ It was written for Windows; you are on macOS. Worth rewriting while
 executing it against a local copy, so the document is one you have
 actually followed rather than one you will debug at 2am.
 
-**Phase 1 remaining: one to two sessions.**
+**Phase 1 remaining: the newsletter's public pages and the admin
+leftovers — the two pieces nobody is blocked on.** Everything §I
+listed as built-and-unreachable now has a page.
 
 ---
 

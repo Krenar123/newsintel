@@ -509,6 +509,39 @@ def remaining(
     return max(current.quantity - usage_of(db, client, feature_name, now=now), 0)
 
 
+def at_limit_message(
+    feature: "Feature",
+    used: int,
+    limit: int,
+    resets_at: Optional[str] = None,
+) -> str:
+    """The sentence a client reads at the moment they are stopped.
+
+    Its own function because it is the only part of a refusal a
+    person actually reads, and because it has to be true of every
+    feature that shares it. It was written for the watchlist --
+    "You are following {used} {label}" -- and then inherited by every
+    stock feature, so it rendered "You are following 7 things you
+    follow" and "You are following 7 saved cases": a stutter and a
+    wrong verb. "You have" is true of all of them.
+
+    "Remove one, or add more" was ambiguous in the same breath as a
+    refusal to add: more of the thing, or more allowance? It says who
+    to ask.
+    """
+    if feature.kind is FeatureKind.STOCK:
+        return (
+            f"You have {used} {feature.label}, which is all your plan "
+            "includes. Remove one, or ask us to raise the limit."
+        )
+    if resets_at:
+        return (
+            f"You have used all {limit} of your {feature.label} "
+            "for this period."
+        )
+    return f"You have used all {limit} of your {feature.label}."
+
+
 def check(
     db: Session,
     client: Client,
@@ -552,18 +585,7 @@ def check(
         _, end = period_window(db, client, feature_name, now=now)
         resets_at = end.isoformat() if end else None
 
-    if feature.kind is FeatureKind.STOCK:
-        message = (
-            f"You are following {used} {feature.label}, which is all your "
-            "plan includes. Remove one, or add more."
-        )
-    elif resets_at:
-        message = (
-            f"You have used all {current.quantity} of your {feature.label} "
-            "for this period."
-        )
-    else:
-        message = f"You have used all {current.quantity} of your {feature.label}."
+    message = at_limit_message(feature, used, current.quantity, resets_at)
 
     raise HTTPException(status_code=402, detail={
         "feature": feature_name,

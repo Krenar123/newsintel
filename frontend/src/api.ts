@@ -2544,6 +2544,11 @@ export const api = {
     patch<SavedSearch>(`/api/v1/saved-searches/${searchId}`, input),
   deleteSavedSearch: (searchId: number) =>
     request<{ status: string; id: number }>(`/api/v1/saved-searches/${searchId}`, { method: "DELETE" }),
+  /** The watchlist on its own, so editing it does not have to pull
+   *  the whole dashboard back. The route existed and nothing called
+   *  it: the client's copy arrived inside the dashboard payload. */
+  clientWatchlist: (clientId: number) =>
+    request<WatchlistItem[]>(`/api/v1/clients/${clientId}/watchlist`),
   entities: (params: URLSearchParams) =>
     request<Entity[]>(`/api/v1/entities?${params.toString()}`),
   entityReviewQueue: (tier = "corroborated", status = "") =>

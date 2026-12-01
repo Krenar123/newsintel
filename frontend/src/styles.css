@@ -5258,3 +5258,66 @@ strong {
   color: var(--subtle);
   font-size: 12px;
 }
+
+/* What you watch. A list and a search box: the client is choosing
+   names, not filling in a record. */
+.watchlist-editor {
+  max-width: 680px;
+}
+
+.watch-intro {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.watched-list,
+.watch-results {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.watched-row,
+.watch-results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.watched-row > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.watch-search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.watch-search input {
+  flex: 1;
+}
+
+.watch-missing,
+.watch-requested,
+.watch-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--subtle);
+}
+
+.watch-note {
+  color: var(--critical-600);
+}

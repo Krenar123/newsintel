@@ -8,6 +8,7 @@ import { OnboardingScreen } from "./onboarding";
 import { SecondFactorSetup } from "./secondFactor";
 import { AlertHistory, UnreadNotifications } from "./notifications";
 import { AccessRecord } from "./accessRecord";
+import { WatchlistEditor } from "./watchlistEditor";
 import { AdminFacebookPages } from "./adminFacebook";
 import * as clientRisk from "./clientRiskActions";
 import * as ops from "./opsActions";
@@ -109,6 +110,7 @@ import {
   ShieldCheck,
   Trash2,
   UsersRound,
+  Eye,
 } from "lucide-react";
 import {
   Bar,
@@ -187,6 +189,7 @@ const views: Array<{ id: View; label: string; icon: React.ComponentType<{ size?:
   { id: "alerts", label: "Alerts", icon: Bell },
   { id: "cases", label: "Cases", icon: BookOpenText },
   { id: "access", label: "Access record", icon: ShieldCheck },
+  { id: "watch", label: "Watchlist", icon: Eye },
 ];
 
 /** The sidebar in named sections rather than one flat run.
@@ -206,7 +209,9 @@ const STAFF_SECTIONS: Array<{ label: string; views: View[] }> = [
 /** A client has one workspace and it is theirs, so it leads and is
  *  not filed under a heading called "Clients". */
 const CLIENT_SECTIONS: Array<{ label: string; views: View[] }> = [
-  { label: "", views: ["clients"] },
+  /* Beside the dashboard, because the two are one thing: the list
+     decides what the dashboard is about. */
+  { label: "", views: ["clients", "watch"] },
   { label: "Explore", views: ["articles", "entities", "stories", "trends"] },
   { label: "", views: ["alerts", "cases"] },
   /* Its own group at the foot of the list. A record of who read your
@@ -234,7 +239,7 @@ function visibleViews(user?: User) {
   if (!user) return views;
   if (user.role === "admin") return views;
   if (user.role === "analyst") return views.filter((item) => item.id !== "admin");
-  return views.filter((item) => ["clients", "articles", "entities", "stories", "trends", "alerts", "cases", "access"].includes(item.id));
+  return views.filter((item) => ["clients", "articles", "entities", "stories", "trends", "alerts", "cases", "access", "watch"].includes(item.id));
 }
 
 //: A client sees their own words for these pages; staff see the
@@ -249,6 +254,7 @@ const CLIENT_NAV_KEYS: Partial<Record<View, string>> = {
   alerts: "nav.alerts",
   cases: "nav.cases",
   access: "nav.access",
+  watch: "nav.watch",
 };
 
 
@@ -3641,6 +3647,17 @@ export function App() {
           </section>
         ) : null}
 
+        {view === "watch" ? (
+          <section className="view">
+            {canSeeView("watch") && activeClientId ? (
+              <WatchlistEditor clientId={activeClientId} />
+            ) : (
+              <div className="empty-state">
+                Pick a client to change what is watched for them.
+              </div>
+            )}
+          </section>
+        ) : null}
         {view === "access" ? (
           <section className="view">
             {/* Gated on the same list the nav is built from, so the
