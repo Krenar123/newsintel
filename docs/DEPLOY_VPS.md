@@ -116,6 +116,21 @@ First build takes several minutes. Caddy gets certificates for both
 names on the first request, which needs port 80 and 443 open and DNS
 already pointing here.
 
+### Changing a hostname later means rebuilding, not restarting
+
+`VITE_API_BASE_URL` is compiled into the dashboard's JavaScript by
+Vite at **build** time — it is a build arg in `Dockerfile.frontend`,
+not a runtime variable. So moving from a DuckDNS name to a real
+domain is:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml -f docker-compose.caddy.yml up --build -d frontend
+```
+
+Restarting the container is not enough and fails in a way that looks
+like CORS: the dashboard loads and every request goes to the old
+hostname.
+
 ## 5. Check it, before trusting it
 
 ```bash
