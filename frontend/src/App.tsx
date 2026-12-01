@@ -6,6 +6,7 @@ import { AdminEntitlements } from "./adminEntitlements";
 import { AdminEntityRequests, AdminOnboarding } from "./adminOnboarding";
 import { OnboardingScreen } from "./onboarding";
 import { SecondFactorSetup } from "./secondFactor";
+import { AlertHistory, UnreadNotifications } from "./notifications";
 import { AdminFacebookPages } from "./adminFacebook";
 import * as clientRisk from "./clientRiskActions";
 import * as ops from "./opsActions";
@@ -3593,6 +3594,18 @@ export function App() {
                 </div>
               </Panel>
             ) : null}
+            {/* What the rules have actually found. The server has
+                written these rows since the alert engine shipped and
+                no screen asked for them: a rule fired, a row was
+                written, and the client was shown their rule list. */}
+            {currentUser?.email ? (
+              <UnreadNotifications
+                userEmail={currentUser.email}
+                alertNames={Object.fromEntries(
+                  alertData.map((alert) => [alert.id, alert.name]),
+                )}
+              />
+            ) : null}
             <Panel
               eyebrow="Monitoring"
               title="Alert Rules"
@@ -3616,7 +3629,12 @@ export function App() {
                 ) : alerts.isLoading ? (
                   <div className="empty-state">Loading your alerts&hellip;</div>
                 ) : alertData.length ? alertData.map((alert) => (
-                  <AlertCard alert={alert} key={alert.id} onDeactivate={deactivateAlert} />
+                  <AlertCard
+                    alert={alert}
+                    key={alert.id}
+                    onDeactivate={deactivateAlert}
+                    history={<AlertHistory alertId={alert.id} />}
+                  />
                 )) : (
                   <div className="empty-state">No alerts configured yet.</div>
                 )}
