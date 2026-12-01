@@ -385,6 +385,38 @@ export type Alert = {
   last_triggered_at?: string | null;
 };
 
+export type AlertNotificationArticle = {
+  id: number;
+  title: string;
+  url: string;
+  source: string;
+  reason?: string | null;
+  sentiment?: number | null;
+};
+
+/** What one firing of an alert recorded.
+ *
+ *  `articles_matched` is how many articles matched. The payload's
+ *  `articles` is a sample the engine kept, and `articles_shown` is its
+ *  length -- the two are not the same number and a screen that prints
+ *  the sample size as the finding is under-reporting the thing the
+ *  client is paying to be told about.
+ */
+export type AlertNotification = {
+  id: number;
+  alert_id: number;
+  articles_matched: number;
+  sent_at: string;
+  is_read?: boolean;
+  delivered?: boolean;
+  channel?: string;
+  payload?: {
+    message?: string;
+    articles_shown?: number;
+    articles?: AlertNotificationArticle[];
+  } | null;
+};
+
 export type SavedSearch = {
   id: number;
   title: string;
@@ -2553,6 +2585,14 @@ export const api = {
   timeline: (dateBasis = "published") =>
     request<TimelinePoint[]>(`/api/v1/timeline/daily?days=90&date_basis=${dateBasis}`),
   alerts: () => request<Alert[]>("/api/v1/alerts"),
+  unreadNotifications: (userEmail: string) =>
+    request<AlertNotification[]>(
+      `/api/v1/notifications/unread?user_email=${encodeURIComponent(userEmail)}`,
+    ),
+  alertNotifications: (alertId: number) =>
+    request<AlertNotification[]>(`/api/v1/alerts/${alertId}/notifications?limit=20`),
+  markNotificationRead: (notificationId: number) =>
+    post<{ status: string }>(`/api/v1/notifications/${notificationId}/read`, {}),
   createAlert: (input: AlertInput) => post<Alert>("/api/v1/alerts/json", input),
   deleteAlert: (alertId: number) => request<{ status: string }>(`/api/v1/alerts/${alertId}`, { method: "DELETE" }),
   createRiskAlertSuggestion: (input: RiskAlertSuggestionInput) =>

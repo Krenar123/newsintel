@@ -5043,3 +5043,75 @@ strong {
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* What the alerts found. One card per firing: the rule, when, how many
+   matched, and the sample the engine kept. Same furniture as an alert
+   card so the two read as one page rather than two features. */
+.notification-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.notification-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.notification-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notification-head h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.notification-meta {
+  margin: 2px 0 0;
+  color: var(--subtle);
+  font-size: 13px;
+}
+
+.notification-articles {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--line-strong);
+  list-style: none;
+}
+
+.notification-articles li {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.notification-source,
+.notification-reason {
+  color: var(--subtle);
+  font-size: 12px;
+}
+
+.notification-error {
+  margin: 10px 0 0;
+  color: var(--critical-600);
+  font-size: 13px;
+}
+
+/* The card's two actions sit on one line rather than stacking, so a
+   rule with a history does not grow a second button column. */
+.alert-card-actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}

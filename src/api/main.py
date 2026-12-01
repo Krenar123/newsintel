@@ -9659,6 +9659,26 @@ def _alert_belongs_to_user(alert: Alert, user: User) -> bool:
     )
 
 
+def _authorize_alert_access(user: User, alert: Alert) -> None:
+    """Whether this caller may read this alert's own record.
+
+    `_authorize_alert_email` asks only whether the caller's address is
+    the one that created the alert. The listing stopped asking that
+    when it turned out operators create alerts from inside a client's
+    workspace, so the client saw notifications from alerts they did
+    not create -- and then could neither open the history nor mark one
+    read, because those two still asked the old question. Measured 1
+    December 2026: unread returned the row with 200, and both of the
+    others answered 403, so the client had a badge that could not be
+    cleared.
+    """
+    if user.role in (UserRole.ADMIN, UserRole.ANALYST):
+        return
+    if _alert_belongs_to_user(alert, user):
+        return
+    raise HTTPException(status_code=403, detail="Alert access denied")
+
+
 def _alert_response(alert: Alert) -> dict:
     return {
         "id": alert.id,
@@ -9912,7 +9932,7 @@ def get_alert_notifications(
     alert = db.get(Alert, alert_id)
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
-    _authorize_alert_email(user, alert.user_email)
+    _authorize_alert_access(user, alert)
     notifications = (
         db.query(AlertNotification)
         .filter(AlertNotification.alert_id == alert_id)
@@ -9991,7 +10011,7 @@ def mark_notification_read(
     alert = db.get(Alert, notification.alert_id)
     if not alert:
         raise HTTPException(status_code=404, detail="Notification not found")
-    _authorize_alert_email(user, alert.user_email)
+    _authorize_alert_access(user, alert)
     notification.is_read = True
     db.commit()
     return {"status": "read"}

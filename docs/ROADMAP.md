@@ -57,12 +57,17 @@ as `rss_only`. See `PRODUCT_DIRECTION.md` §K.
 source, so roughly **2,500 a day, 100 MB a day, 36 GB a year**. Size the
 server's disk from that, and treat it as a floor.
 
-**2. Notifications end in the database.** *One session.* The server
-writes `alert_notifications`, and exposes `GET /notifications/unread` and
-`POST /notifications/{id}/read`. The string "notification" appears **zero
-times** in `frontend/src`. An alert fires, is stored, and nobody is told.
-This is the same class of gap as the 2FA screen and the billing screen —
-built, tested, unreachable.
+**2. ~~Notifications end in the database.~~ DONE 1 December 2026.**
+The client's Alerts page now shows what the rules found, each rule
+shows its own history, and a finding can be marked read. Probing the
+routes first found that a client could *see* a finding and got 403 on
+both opening its history and clearing it. See `PRODUCT_DIRECTION.md` §L.
+
+**New, and small: Playwright's browsers have never been installed
+here,** so all three e2e specs have never run on this machine. About
+170 MB for chromium alone. Worth doing before the deploy, since e2e is
+the only test that can tell a rendered component from an unreachable
+one.
 
 **3. The client's own access record.** *One session, small.* Section C
 promises that a client can read every staff access to their data at
@@ -100,7 +105,7 @@ It was written for Windows; you are on macOS. Worth rewriting while
 executing it against a local copy, so the document is one you have
 actually followed rather than one you will debug at 2am.
 
-**Phase 1 remaining: five to six sessions.**
+**Phase 1 remaining: four to five sessions.**
 
 ---
 
@@ -159,7 +164,7 @@ Tier 1, and the personal-account bot.
 
 ## If it were mine, in this order
 
-~~Live cycle~~ → notifications → PostgreSQL parity → push and deploy a pilot →
+~~Live cycle~~ → ~~notifications~~ → PostgreSQL parity → push and deploy a pilot →
 Wikidata roles → the AI key and the Haiku arm → the rest of Phase 1
 against a real client's complaints rather than against this list.
 

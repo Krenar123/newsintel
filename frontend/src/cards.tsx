@@ -4,6 +4,7 @@
  *  everywhere it appears, so a source's reliability or a risk's severity
  *  reads identically on the overview, in a client workspace and in a drawer.
  */
+import { useState, type ReactNode } from "react";
 import type {
   Alert,
   Article,
@@ -104,7 +105,57 @@ export function TrendCard({ trend }: { trend: Trend }) {
   );
 }
 
-export function AlertCard({ alert, onDeactivate }: { alert: Alert; onDeactivate?: (alertId: number) => void }) {
+/** A rule's criteria, as a sentence rather than as its JSON.
+ *
+ *  The client's own Alerts page printed `JSON.stringify(alert.criteria)`
+ *  -- braces, quotes and the internal `client_id` -- to the person
+ *  paying to be monitored. A rule nobody can read is a rule nobody can
+ *  check, and `client_id` is plumbing, not something the client set.
+ */
+export function criteriaSentence(criteria: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const keywords = criteria.keywords;
+  if (Array.isArray(keywords) && keywords.length) {
+    parts.push(`any of: ${keywords.join(", ")}`);
+  }
+  const entities = criteria.entity_names ?? criteria.entities;
+  if (Array.isArray(entities) && entities.length) {
+    parts.push(`naming ${entities.join(", ")}`);
+  }
+  const sources = criteria.sources ?? criteria.source_names;
+  if (Array.isArray(sources) && sources.length) {
+    parts.push(`in ${sources.join(", ")}`);
+  }
+  const sentiment = criteria.sentiment_below;
+  if (typeof sentiment === "number") {
+    parts.push(`negative in tone`);
+  }
+  // Anything this does not have words for is still shown, by key, so a
+  // rule with an unusual shape is not silently reported as empty.
+  const described = new Set([
+    "keywords", "entity_names", "entities", "sources", "source_names",
+    "sentiment_below", "client_id", "watchlist_item_id", "country_code",
+  ]);
+  for (const [key, value] of Object.entries(criteria)) {
+    if (described.has(key) || value === null || value === undefined) continue;
+    parts.push(`${key.replaceAll("_", " ")}: ${String(value)}`);
+  }
+  return parts.length ? parts.join(" \u00b7 ") : "No conditions recorded.";
+}
+
+export function AlertCard({
+  alert,
+  onDeactivate,
+  history,
+}: {
+  alert: Alert;
+  onDeactivate?: (alertId: number) => void;
+  /** What this rule has found, rendered only once asked for.
+   *  A rule with no record of its own firings is a promise with
+   *  nothing behind it. */
+  history?: ReactNode;
+}) {
+  const [showHistory, setShowHistory] = useState(false);
   return (
     <article className="alert-card">
       <div className="card-meta">
@@ -113,12 +164,24 @@ export function AlertCard({ alert, onDeactivate }: { alert: Alert; onDeactivate?
         <Pill tone={alert.is_active ? "green" : "coral"}>{alert.is_active ? "active" : "inactive"}</Pill>
       </div>
       <h3>{alert.name}</h3>
-      <p>{JSON.stringify(alert.criteria)}</p>
-      {alert.is_active && onDeactivate ? (
-        <button className="text-button" type="button" onClick={() => onDeactivate(alert.id)}>
-          Deactivate
-        </button>
-      ) : null}
+      <p>{criteriaSentence(alert.criteria)}</p>
+      <div className="alert-card-actions">
+        {history ? (
+          <button
+            className="text-button"
+            type="button"
+            onClick={() => setShowHistory((open) => !open)}
+          >
+            {showHistory ? "Hide what it found" : "What it found"}
+          </button>
+        ) : null}
+        {alert.is_active && onDeactivate ? (
+          <button className="text-button" type="button" onClick={() => onDeactivate(alert.id)}>
+            Deactivate
+          </button>
+        ) : null}
+      </div>
+      {showHistory ? history : null}
     </article>
   );
 }

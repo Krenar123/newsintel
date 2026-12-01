@@ -1939,6 +1939,69 @@ product decision, not a defect, and it is left alone.
 Guarded in `tests/test_live_cycle.py` (sixteen). Nine mutations
 reverted, nine caught.
 
+## L. Notifications had no screen — 1 December 2026
+
+`alert_notifications` has been written since the alert engine shipped,
+and three routes serve it. The string "notification" appeared **zero
+times** under `frontend/src`. A rule fired, a row was written, and the
+client was shown their rule list. §I called this out as one of four
+capabilities built on the server with no way to reach them; this is
+the second of them closed.
+
+### Probing the routes first found why it could not just be drawn
+
+As a client, with an alert an operator had set up from inside the
+client's workspace — which is how they are actually created:
+
+| route | before |
+|---|---|
+| `GET /notifications/unread` | **200**, the row is there |
+| `GET /alerts/{id}/notifications` | **403** |
+| `POST /notifications/{id}/read` | **403** |
+
+The listing had been widened for exactly this case and carries a
+comment saying so. The other two still asked `_authorize_alert_email`
+— whether the caller's own address created the alert. So the screen
+drawn naively would have given a client a badge they could see and
+could never clear, and a history panel that 403s.
+
+`_authorize_alert_access` asks the ownership question the listing
+asks. The alert *mutations* (deactivate, delete) deliberately keep the
+stricter check: who may stop monitoring is a different question from
+who may read what it found.
+
+### The count is the match, not the sample
+
+`articles_matched` is how many matched. `payload["articles"]` is a
+sample the engine keeps, and `payload["articles_shown"]` is its
+length. A card printing the sample length as the finding would
+under-report what the client pays to be told — the same defect class
+as a cap reported as a count, which this product has had before. The
+screen says *"12 articles matched; the 3 below are a sample"* and
+drops the clause when the list is complete.
+
+### Found while walking it
+
+The client's own Alerts page printed `JSON.stringify(alert.criteria)`
+— braces, quotes and the internal `client_id` — to the person being
+monitored. A rule nobody can read is a rule nobody can check. It reads
+`any of: оставка, корупција` now, and `client_id` is named in the skip
+list so plumbing is never shown as a condition the client set.
+
+### What the guards cannot do
+
+`tests/test_notifications_screen.py` (seventeen) covers the routes,
+the arithmetic and the wording. Fifteen mutations reverted, **fourteen
+caught**. The one that got through: wrapping the panel in
+`{false ? … : null}` leaves the JSX in the file, so no source-reading
+test can tell a rendered component from an unreachable one.
+`frontend/tests/e2e/alert-findings.spec.ts` is the test that catches
+it — and **Playwright's browsers have never been installed on this
+machine**, so that spec, and the two e2e specs that preceded it, have
+never run here. The flows in it were walked by hand in a browser
+against the demo database instead. An e2e suite nobody has executed is
+the same shape of problem as a server route nobody calls.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat
