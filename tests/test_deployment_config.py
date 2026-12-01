@@ -192,6 +192,21 @@ class TestTheRunbookMatchesTheFiles:
             assert "$env:" not in block, block
             assert not re.search(r"^\s*\$[A-Za-z]", block, re.MULTILINE), block
 
+    def test_it_says_a_hostname_change_needs_a_rebuild(self):
+        """`VITE_API_BASE_URL` is a build arg, so it is baked into the
+        bundle. Moving to a real domain and only restarting leaves the
+        dashboard calling the old host, which presents as CORS."""
+        runbook = (ROOT / "docs" / "DEPLOY_VPS.md").read_text(encoding="utf-8")
+        assert "--build -d frontend" in runbook
+
+    def test_the_frontend_really_does_take_it_at_build_time(self):
+        """If this ever becomes a runtime variable the warning above
+        turns into a lie, which is worse than no warning."""
+        dockerfile = (ROOT / "Dockerfile.frontend").read_text(encoding="utf-8")
+        assert "ARG VITE_API_BASE_URL" in dockerfile
+        build = compose("docker-compose.production.yml")["services"]["frontend"]["build"]
+        assert "VITE_API_BASE_URL" in build.get("args", {})
+
     def test_it_says_to_restore_a_backup_before_needing_one(self):
         runbook = (ROOT / "docs" / "DEPLOY_VPS.md").read_text(encoding="utf-8")
         body = re.sub(r"^\s*#.*$", "", runbook, flags=re.MULTILINE)
