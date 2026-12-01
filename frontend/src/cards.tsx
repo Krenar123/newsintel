@@ -17,6 +17,7 @@ import type {
   SourceStat,
   Trend,
 } from "./api";
+import { useLanguage } from "./language";
 import { Pill, dateLabel, severityTone } from "./ui";
 
 export function ArticleCard({ article, onInspect }: { article: Article; onInspect?: (article: Article) => void }) {
@@ -112,23 +113,22 @@ export function TrendCard({ trend }: { trend: Trend }) {
  *  paying to be monitored. A rule nobody can read is a rule nobody can
  *  check, and `client_id` is plumbing, not something the client set.
  */
-export function criteriaSentence(criteria: Record<string, unknown>): string {
+export function criteriaSentence(
+  criteria: Record<string, unknown>,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
   const parts: string[] = [];
-  const keywords = criteria.keywords;
-  if (Array.isArray(keywords) && keywords.length) {
-    parts.push(`any of: ${keywords.join(", ")}`);
-  }
-  const entities = criteria.entity_names ?? criteria.entities;
-  if (Array.isArray(entities) && entities.length) {
-    parts.push(`naming ${entities.join(", ")}`);
-  }
-  const sources = criteria.sources ?? criteria.source_names;
-  if (Array.isArray(sources) && sources.length) {
-    parts.push(`in ${sources.join(", ")}`);
-  }
-  const sentiment = criteria.sentiment_below;
-  if (typeof sentiment === "number") {
-    parts.push(`negative in tone`);
+  const list = (value: unknown) =>
+    Array.isArray(value) && value.length ? value.join(", ") : null;
+
+  const keywords = list(criteria.keywords);
+  if (keywords) parts.push(t("found.criteriaAny", { values: keywords }));
+  const entities = list(criteria.entity_names ?? criteria.entities);
+  if (entities) parts.push(t("found.criteriaNaming", { values: entities }));
+  const sources = list(criteria.sources ?? criteria.source_names);
+  if (sources) parts.push(t("found.criteriaIn", { values: sources }));
+  if (typeof criteria.sentiment_below === "number") {
+    parts.push(t("found.criteriaNegative"));
   }
   // Anything this does not have words for is still shown, by key, so a
   // rule with an unusual shape is not silently reported as empty.
@@ -140,7 +140,7 @@ export function criteriaSentence(criteria: Record<string, unknown>): string {
     if (described.has(key) || value === null || value === undefined) continue;
     parts.push(`${key.replaceAll("_", " ")}: ${String(value)}`);
   }
-  return parts.length ? parts.join(" \u00b7 ") : "No conditions recorded.";
+  return parts.length ? parts.join(" \u00b7 ") : t("found.criteriaNone");
 }
 
 export function AlertCard({
@@ -155,6 +155,7 @@ export function AlertCard({
    *  nothing behind it. */
   history?: ReactNode;
 }) {
+  const { t } = useLanguage();
   const [showHistory, setShowHistory] = useState(false);
   return (
     <article className="alert-card">
@@ -164,7 +165,7 @@ export function AlertCard({
         <Pill tone={alert.is_active ? "green" : "coral"}>{alert.is_active ? "active" : "inactive"}</Pill>
       </div>
       <h3>{alert.name}</h3>
-      <p>{criteriaSentence(alert.criteria)}</p>
+      <p>{criteriaSentence(alert.criteria, t)}</p>
       <div className="alert-card-actions">
         {history ? (
           <button
@@ -172,7 +173,7 @@ export function AlertCard({
             type="button"
             onClick={() => setShowHistory((open) => !open)}
           >
-            {showHistory ? "Hide what it found" : "What it found"}
+            {showHistory ? t("found.hide") : t("found.show")}
           </button>
         ) : null}
         {alert.is_active && onDeactivate ? (

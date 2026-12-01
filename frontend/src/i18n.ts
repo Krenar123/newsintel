@@ -110,6 +110,29 @@ const en: Dictionary = {
 
   "common.loading": "Loading the mentions and sources permitted for this account…",
   "common.language": "Language",
+
+  "found.title": "What your alerts found",
+  "found.new": "{count} new",
+  "found.checking": "Checking\u2026",
+  "found.none": "Nothing new since you last looked. Your rules are still running.",
+  "found.failed": "Could not check for new findings. This does not mean there are none \u2014 it means we could not look. Try again, and tell us if it persists.",
+  "found.markRead": "Mark read",
+  "found.marking": "Marking\u2026",
+  "found.markFailed": "Could not mark that read. It is still listed.",
+  "found.read": "read",
+  "found.matched": { "one": "{count} article matched.", "other": "{count} articles matched." },
+  "found.matchedSample": { "one": "{count} article matched; the {shown} below are a sample.", "other": "{count} articles matched; the {shown} below are a sample." },
+  "found.nothingRecorded": "No articles recorded against this.",
+  "found.show": "What it found",
+  "found.hide": "Hide what it found",
+  "found.historyLoading": "Loading\u2026",
+  "found.historyFailed": "Could not load this rule\u2019s history.",
+  "found.historyEmpty": "This rule has not matched anything yet.",
+  "found.criteriaAny": "any of: {values}",
+  "found.criteriaNaming": "naming {values}",
+  "found.criteriaIn": "in {values}",
+  "found.criteriaNegative": "negative in tone",
+  "found.criteriaNone": "No conditions recorded.",
 };
 
 const mk: Dictionary = {
@@ -171,6 +194,29 @@ const mk: Dictionary = {
 
   "common.loading": "Се вчитуваат спомнувањата и изворите дозволени за оваа сметка…",
   "common.language": "Јазик",
+
+  "found.title": "\u0428\u0442\u043e \u043f\u0440\u043e\u043d\u0430\u0458\u0434\u043e\u0430 \u0432\u0430\u0448\u0438\u0442\u0435 \u043f\u0440\u0435\u0434\u0443\u043f\u0440\u0435\u0434\u0443\u0432\u0430\u045a\u0430",
+  "found.new": "{count} \u043d\u043e\u0432\u0438",
+  "found.checking": "\u041f\u0440\u043e\u0432\u0435\u0440\u0443\u0432\u0430\u043c\u2026",
+  "found.none": "\u041d\u0438\u0448\u0442\u043e \u043d\u043e\u0432\u043e \u043e\u0434 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0430\u0442\u0430 \u043f\u043e\u0441\u0435\u0442\u0430. \u0412\u0430\u0448\u0438\u0442\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0441\u0435 \u0443\u0448\u0442\u0435 \u0440\u0430\u0431\u043e\u0442\u0430\u0442.",
+  "found.failed": "\u041d\u0435 \u043c\u043e\u0436\u0435\u0432\u043c\u0435 \u0434\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u0438\u043c\u0435 \u0437\u0430 \u043d\u043e\u0432\u0438 \u043d\u0430\u043e\u0434\u0438. \u0422\u043e\u0430 \u043d\u0435 \u0437\u043d\u0430\u0447\u0438 \u0434\u0435\u043a\u0430 \u0433\u0438 \u043d\u0435\u043c\u0430 \u2014 \u0437\u043d\u0430\u0447\u0438 \u0434\u0435\u043a\u0430 \u043d\u0435 \u043c\u043e\u0436\u0435\u0432\u043c\u0435 \u0434\u0430 \u043f\u043e\u0433\u043b\u0435\u0434\u043d\u0435\u043c\u0435. \u041e\u0431\u0438\u0434\u0435\u0442\u0435 \u0441\u0435 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e \u0438 \u0458\u0430\u0432\u0435\u0442\u0435 \u043d\u0438 \u0430\u043a\u043e \u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0438.",
+  "found.markRead": "\u041e\u0437\u043d\u0430\u0447\u0438 \u043a\u0430\u043a\u043e \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u043e",
+  "found.marking": "\u041e\u0437\u043d\u0430\u0447\u0443\u0432\u0430\u043c\u2026",
+  "found.markFailed": "\u041d\u0435 \u043c\u043e\u0436\u0435\u0432\u043c\u0435 \u0434\u0430 \u0433\u043e \u043e\u0437\u043d\u0430\u0447\u0438\u043c\u0435 \u043a\u0430\u043a\u043e \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u043e. \u0421\u0435 \u0443\u0448\u0442\u0435 \u0435 \u043d\u0430 \u043b\u0438\u0441\u0442\u0430\u0442\u0430.",
+  "found.read": "\u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u043e",
+  "found.matched": { "one": "{count} \u0441\u0442\u0430\u0442\u0438\u0458\u0430 \u0441\u0435 \u043f\u043e\u043a\u043b\u043e\u043f\u0438.", "other": "{count} \u0441\u0442\u0430\u0442\u0438\u0438 \u0441\u0435 \u043f\u043e\u043a\u043b\u043e\u043f\u0438\u0458\u0430." },
+  "found.matchedSample": { "one": "{count} \u0441\u0442\u0430\u0442\u0438\u0458\u0430 \u0441\u0435 \u043f\u043e\u043a\u043b\u043e\u043f\u0438; {shown} \u043f\u043e\u0434\u043e\u043b\u0443 \u0441\u0435 \u043f\u0440\u0438\u043c\u0435\u0440.", "other": "{count} \u0441\u0442\u0430\u0442\u0438\u0438 \u0441\u0435 \u043f\u043e\u043a\u043b\u043e\u043f\u0438\u0458\u0430; {shown} \u043f\u043e\u0434\u043e\u043b\u0443 \u0441\u0435 \u043f\u0440\u0438\u043c\u0435\u0440." },
+  "found.nothingRecorded": "\u041d\u0435\u043c\u0430 \u0437\u0430\u043f\u0438\u0448\u0430\u043d\u0438 \u0441\u0442\u0430\u0442\u0438\u0438 \u0437\u0430 \u043e\u0432\u0430.",
+  "found.show": "\u0428\u0442\u043e \u043f\u0440\u043e\u043d\u0430\u0458\u0434\u0435",
+  "found.hide": "\u0421\u043a\u0440\u0438\u0458 \u0433\u043e \u043d\u0430\u0458\u0434\u0435\u043d\u043e\u0442\u043e",
+  "found.historyLoading": "\u0412\u0447\u0438\u0442\u0443\u0432\u0430\u043c\u2026",
+  "found.historyFailed": "\u041d\u0435 \u043c\u043e\u0436\u0435\u0432\u043c\u0435 \u0434\u0430 \u0458\u0430 \u0432\u0447\u0438\u0442\u0430\u043c\u0435 \u0438\u0441\u0442\u043e\u0440\u0438\u0458\u0430\u0442\u0430 \u043d\u0430 \u043e\u0432\u0430 \u043f\u0440\u0430\u0432\u0438\u043b\u043e.",
+  "found.historyEmpty": "\u041e\u0432\u0430 \u043f\u0440\u0430\u0432\u0438\u043b\u043e \u0441\u0435 \u0443\u0448\u0442\u0435 \u043d\u0435 \u0441\u0435 \u043f\u043e\u043a\u043b\u043e\u043f\u0438\u043b\u043e \u0441\u043e \u043d\u0438\u0448\u0442\u043e.",
+  "found.criteriaAny": "\u0431\u0438\u043b\u043e \u043a\u043e\u0458 \u043e\u0434: {values}",
+  "found.criteriaNaming": "\u0448\u0442\u043e \u0433\u043e \u0441\u043f\u043e\u043c\u043d\u0443\u0432\u0430\u0430\u0442 {values}",
+  "found.criteriaIn": "\u0432\u043e {values}",
+  "found.criteriaNegative": "\u0441\u043e \u043d\u0435\u0433\u0430\u0442\u0438\u0432\u0435\u043d \u0442\u043e\u043d",
+  "found.criteriaNone": "\u041d\u0435\u043c\u0430 \u0437\u0430\u043f\u0438\u0448\u0430\u043d\u0438 \u0443\u0441\u043b\u043e\u0432\u0438.",
 };
 
 const sq: Dictionary = {
@@ -232,6 +278,29 @@ const sq: Dictionary = {
 
   "common.loading": "Po ngarkohen përmendjet dhe burimet e lejuara për këtë llogari…",
   "common.language": "Gjuha",
+
+  "found.title": "\u00c7far\u00eb gjet\u00ebn paralajm\u00ebrimet tuaja",
+  "found.new": "{count} t\u00eb reja",
+  "found.checking": "Duke kontrolluar\u2026",
+  "found.none": "Asgj\u00eb e re qysh prej her\u00ebs s\u00eb fundit. Rregullat tuaja vazhdojn\u00eb t\u00eb punojn\u00eb.",
+  "found.failed": "Nuk mund\u00ebm t\u00eb kontrollojm\u00eb p\u00ebr gjetje t\u00eb reja. Kjo nuk do t\u00eb thot\u00eb se nuk ka \u2014 do t\u00eb thot\u00eb se nuk mund\u00ebm t\u00eb shikojm\u00eb. Provoni p\u00ebrs\u00ebri dhe na njoftoni n\u00ebse vazhdon.",
+  "found.markRead": "Sh\u00ebno si t\u00eb lexuar",
+  "found.marking": "Duke sh\u00ebnuar\u2026",
+  "found.markFailed": "Nuk mund\u00ebm ta sh\u00ebnonim si t\u00eb lexuar. Ende \u00ebsht\u00eb n\u00eb list\u00eb.",
+  "found.read": "e lexuar",
+  "found.matched": { "one": "{count} artikull p\u00ebrputhet.", "other": "{count} artikuj p\u00ebrputhen." },
+  "found.matchedSample": { "one": "{count} artikull p\u00ebrputhet; {shown} m\u00eb posht\u00eb jan\u00eb nj\u00eb mostr\u00eb.", "other": "{count} artikuj p\u00ebrputhen; {shown} m\u00eb posht\u00eb jan\u00eb nj\u00eb mostr\u00eb." },
+  "found.nothingRecorded": "Asnj\u00eb artikull i regjistruar p\u00ebr k\u00ebt\u00eb.",
+  "found.show": "\u00c7far\u00eb gjeti",
+  "found.hide": "Fshih \u00e7far\u00eb gjeti",
+  "found.historyLoading": "Duke ngarkuar\u2026",
+  "found.historyFailed": "Nuk mund\u00ebm t\u00eb ngarkojm\u00eb historin\u00eb e k\u00ebtij rregulli.",
+  "found.historyEmpty": "Ky rregull nuk \u00ebsht\u00eb p\u00ebrputhur ende me asgj\u00eb.",
+  "found.criteriaAny": "cil\u00ebndo nga: {values}",
+  "found.criteriaNaming": "q\u00eb p\u00ebrmendin {values}",
+  "found.criteriaIn": "n\u00eb {values}",
+  "found.criteriaNegative": "me ton negativ",
+  "found.criteriaNone": "Asnj\u00eb kusht i regjistruar.",
 };
 
 const DICTIONARIES: Record<Language, Dictionary> = { en, mk, sq };

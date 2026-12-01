@@ -24,6 +24,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type AlertNotification } from "./api";
+import { useLanguage } from "./language";
 import { Panel, Pill, dateLabel } from "./ui";
 
 /** Newest first, and never more than the server sent. */
@@ -34,17 +35,22 @@ function ordered(rows: AlertNotification[]): AlertNotification[] {
 /** How many matched, and how many of those are shown here.
  *
  *  One sentence, because two numbers in two places is how a reader
- *  ends up believing the smaller one.
+ *  ends up believing the smaller one. Keyed through i18n with its own
+ *  plural forms: Macedonian and Albanian both inflect the noun, and
+ *  `Intl.PluralRules` puts 21 with 1 in Macedonian, which `n === 1`
+ *  would get wrong.
  */
-export function matchSentence(notification: AlertNotification): string {
+export function matchSentence(
+  notification: AlertNotification,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
   const matched = notification.articles_matched ?? 0;
   const shown = notification.payload?.articles?.length ?? 0;
-  const noun = matched === 1 ? "article" : "articles";
-  if (!matched) return "No articles recorded against this.";
+  if (!matched) return t("found.nothingRecorded");
   if (shown && shown < matched) {
-    return `${matched} ${noun} matched; the ${shown} below are a sample.`;
+    return t("found.matchedSample", { count: matched, shown });
   }
-  return `${matched} ${noun} matched.`;
+  return t("found.matched", { count: matched });
 }
 
 function NotificationCard({
@@ -63,6 +69,7 @@ function NotificationCard({
   reading?: boolean;
   compact?: boolean;
 }) {
+  const { t } = useLanguage();
   const articles = notification.payload?.articles ?? [];
   return (
     <article className="notification-card">
@@ -72,7 +79,7 @@ function NotificationCard({
             <h4>{alertName ?? notification.payload?.message ?? "Alert"}</h4>
           )}
           <p className="notification-meta">
-            {dateLabel(notification.sent_at)} &middot; {matchSentence(notification)}
+            {dateLabel(notification.sent_at)} &middot; {matchSentence(notification, t)}
           </p>
         </div>
         {onRead ? (
@@ -85,7 +92,7 @@ function NotificationCard({
             {reading ? "Marking…" : "Mark read"}
           </button>
         ) : notification.is_read ? (
-          <Pill>read</Pill>
+          <Pill>{t("found.read")}</Pill>
         ) : null}
       </div>
       {articles.length ? (
@@ -115,6 +122,7 @@ export function UnreadNotifications({
   userEmail: string;
   alertNames?: Record<number, string>;
 }) {
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const unread = useQuery({
     queryKey: ["notifications", "unread", userEmail],
@@ -133,12 +141,8 @@ export function UnreadNotifications({
   // asked -- the same mistake the alert list made before it was fixed.
   if (unread.isError) {
     return (
-      <Panel title="What your alerts found">
-        <div className="empty-state">
-          Could not check for new findings. This does not mean there are none
-          &mdash; it means we could not look. Try again, and tell us if it
-          persists.
-        </div>
+      <Panel title={t("found.title")}>
+        <div className="empty-state">{t("found.failed")}</div>
       </Panel>
     );
   }
@@ -147,11 +151,15 @@ export function UnreadNotifications({
 
   return (
     <Panel
-      title="What your alerts found"
-      action={rows.length ? <Pill tone="coral">{rows.length} new</Pill> : null}
+      title={t("found.title")}
+      action={
+        rows.length
+          ? <Pill tone="coral">{t("found.new", { count: rows.length })}</Pill>
+          : null
+      }
     >
       {unread.isLoading ? (
-        <div className="empty-state">Checking&hellip;</div>
+        <div className="empty-state">{t("found.checking")}</div>
       ) : rows.length ? (
         <div className="notification-list">
           {rows.map((notification) => (
@@ -165,12 +173,10 @@ export function UnreadNotifications({
           ))}
         </div>
       ) : (
-        <div className="empty-state">
-          Nothing new since you last looked. Your rules are still running.
-        </div>
+        <div className="empty-state">{t("found.none")}</div>
       )}
       {markRead.isError ? (
-        <p className="notification-error">Could not mark that read. It is still listed.</p>
+        <p className="notification-error">{t("found.markFailed")}</p>
       ) : null}
     </Panel>
   );
@@ -178,20 +184,21 @@ export function UnreadNotifications({
 
 /** Everything one rule has ever found, under that rule. */
 export function AlertHistory({ alertId }: { alertId: number }) {
+  const { t } = useLanguage();
   const history = useQuery({
     queryKey: ["notifications", "alert", alertId],
     queryFn: () => api.alertNotifications(alertId),
   });
 
   if (history.isError) {
-    return <p className="notification-meta">Could not load this rule&rsquo;s history.</p>;
+    return <p className="notification-meta">{t("found.historyFailed")}</p>;
   }
   if (history.isLoading) {
-    return <p className="notification-meta">Loading&hellip;</p>;
+    return <p className="notification-meta">{t("found.historyLoading")}</p>;
   }
   const rows = ordered(history.data ?? []);
   if (!rows.length) {
-    return <p className="notification-meta">This rule has not matched anything yet.</p>;
+    return <p className="notification-meta">{t("found.historyEmpty")}</p>;
   }
   return (
     <div className="notification-list">

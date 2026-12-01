@@ -4657,6 +4657,33 @@ strong {
     margin-bottom: -44px;
     position: relative;
     z-index: 1;
+    /* The bar is pulled down over the row beneath it so the refresh
+       button shares the status line's row, and the bar is full width
+       and almost entirely empty, so it swallowed every click landing
+       in that band. The band is exactly where 7d / 30d / 90d sit:
+       the buttons looked like buttons and did nothing, so a client
+       on a desktop browser could not change their own window. Found
+       1 December 2026 the first time an e2e test ran against this
+       screen -- `elementFromPoint` on 7d returned the header.
+
+       Letting the bar's own children keep their pointer is not
+       enough on its own. Both the refresh button and the window
+       picker are flush right, so they do not merely share a row,
+       they occupy the same 44 pixels of it: measured at 1280px,
+       refresh spans x 1210-1254 and 90d spans x 1216-1254. Whichever
+       wins, one control is unusable. So the row below reserves the
+       space the bar is using rather than the two fighting over it. */
+    pointer-events: none;
+  }
+
+  .topbar-quiet > * {
+    pointer-events: auto;
+  }
+
+  /* The width of the refresh button plus the gap it needs. */
+  .topbar-quiet + * .status-line,
+  .topbar-quiet ~ * .status-line {
+    padding-right: 56px;
   }
 }
 

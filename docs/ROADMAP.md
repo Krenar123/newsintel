@@ -63,11 +63,10 @@ shows its own history, and a finding can be marked read. Probing the
 routes first found that a client could *see* a finding and got 403 on
 both opening its history and clearing it. See `PRODUCT_DIRECTION.md` §L.
 
-**New, and small: Playwright's browsers have never been installed
-here,** so all three e2e specs have never run on this machine. About
-170 MB for chromium alone. Worth doing before the deploy, since e2e is
-the only test that can tell a rendered component from an unreachable
-one.
+**Playwright installed 1 December 2026** (539 MB, not the 170 MB
+estimated). The suite ran for the first time and found that a client
+could not click their widest coverage window — the refresh button sat
+on top of it. 40 passed, 8 skipped. See `PRODUCT_DIRECTION.md` §M.
 
 **3. The client's own access record.** *One session, small.* Section C
 promises that a client can read every staff access to their data at

@@ -31,6 +31,8 @@
       "runtimeExecutable": "/usr/bin/env",
       "runtimeArgs": [
         "DATABASE_URL=sqlite:////private/tmp/claude-501/-Users-krenardardhishta-Documents-krenar-newsintel/98a0f4e2-8a46-41cb-8188-8e086936580c/scratchpad/demo.db",
+        "REQUIRE_SECOND_FACTOR_FOR_PLANS=",
+        "REQUIRE_SECOND_FACTOR_FOR_STAFF=false",
         "venv/bin/python",
         "-m",
         "uvicorn",
