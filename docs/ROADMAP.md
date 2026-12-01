@@ -45,12 +45,17 @@ November snapshot.
 
 Ordered by what a client notices first.
 
-**1. The live ingestion cycle, end to end.** *Half a session. Needs your
-go-ahead to make outbound calls to news sites — no key, no account.*
-Repair schema, ingest the 32 sources, process, reprocess entities, read
-`live-ops` and the launch checklist afterwards. This is the single
-largest unknown in the project: everything downstream has only ever been
-measured against a snapshot somebody else's pipeline produced.
+**1. ~~The live ingestion cycle, end to end.~~ DONE 1 December 2026.**
+43 of 44 sources answered, zero errors, 306 articles in six and a half
+minutes. The fetching needed nothing. Two defects downstream of it were
+found and fixed: `ingest.py --process` read one batch of 100 and printed
+"Done" (the cause of the six per cent corpus), and three copies of the
+source-health rule had drifted, one of which reported a broken scraper
+as `rss_only`. See `PRODUCT_DIRECTION.md` §K.
+
+**Disk, measured:** 41 KB an article, a median 59 articles a day per
+source, so roughly **2,500 a day, 100 MB a day, 36 GB a year**. Size the
+server's disk from that, and treat it as a floor.
 
 **2. Notifications end in the database.** *One session.* The server
 writes `alert_notifications`, and exposes `GET /notifications/unread` and
@@ -95,7 +100,7 @@ It was written for Windows; you are on macOS. Worth rewriting while
 executing it against a local copy, so the document is one you have
 actually followed rather than one you will debug at 2am.
 
-**Phase 1 total: six to seven sessions.**
+**Phase 1 remaining: five to six sessions.**
 
 ---
 
@@ -154,7 +159,7 @@ Tier 1, and the personal-account bot.
 
 ## If it were mine, in this order
 
-Live cycle → notifications → PostgreSQL parity → push and deploy a pilot →
+~~Live cycle~~ → notifications → PostgreSQL parity → push and deploy a pilot →
 Wikidata roles → the AI key and the Haiku arm → the rest of Phase 1
 against a real client's complaints rather than against this list.
 

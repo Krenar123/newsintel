@@ -146,6 +146,10 @@ from src.search.watchlist_matching import (
 from src.billing import entitlements
 from src.processing.pipeline import ProcessingPipeline
 from src.ingestion.rss_fetcher import RSSFetcher
+from src.ingestion.source_status import (
+    SETTLED_STATUSES as SETTLED_SOURCE_STATUSES,
+    source_status as classify_source_status,
+)
 from src.ingestion.scraper import ArticleScraper
 from src.ingestion.facebook_fetcher import FacebookPageFetcher
 from src.delivery.pdf_report import PDFReportGenerator, ReportConfig
@@ -4470,8 +4474,15 @@ def list_ingestion_source_reliability(
         new_total = sum(item.new_count for item in items)
         duplicate_total = sum(item.duplicate_count + item.duplicate_fuzzy_count for item in items)
         error_total = sum(item.error_count + item.failed_count for item in items)
-        healthy_runs = sum(1 for item in items if item.status in {"healthy", "caught_up", "rss_only"})
-        attention_runs = sum(1 for item in items if item.status in {"error", "degraded", "no_links", "no_posts", "failing"} or item.error_count)
+        healthy_runs = sum(1 for item in items if item.status in SETTLED_SOURCE_STATUSES)
+        # Anything that is not settled wants an operator. Listing the
+        # bad statuses instead meant a status nobody had thought of --
+        # `scraper_failing` was the next one -- counted as neither
+        # healthy nor needing attention, and simply vanished.
+        attention_runs = sum(
+            1 for item in items
+            if item.status not in SETTLED_SOURCE_STATUSES or item.error_count
+        )
         stopped_early_runs = sum(1 for item in items if item.stopped_early)
         duplicate_rate = duplicate_total / max(1, raw_total)
         error_rate = error_total / max(1, raw_total + error_total)
@@ -10639,7 +10650,7 @@ def _operations_fix_queue(country_code: str, limit: int, db: Session, user: User
     source_health = list_ingestion_source_health(country_code=country_code, db=db, _=user)
     for source in source_health.get("sources", []):
         status = source.get("status")
-        if status in {"healthy", "caught_up", "rss_only", "disabled"}:
+        if status in SETTLED_SOURCE_STATUSES:
             continue
         if source.get("is_active") is False:
             # Switched off on purpose. Its last crawl failed because
@@ -13613,18 +13624,13 @@ def _add_ingestion_totals(total: dict, stats: dict):
         total["stopped_sources"] += 1
 
 
-def _ingestion_source_status(discovered_urls: int, scraped_count: int, stats: dict) -> str:
-    if stats.get("stopped_early"):
-        return "caught_up"
-    if stats.get("error", 0) and not stats.get("new", 0) and not stats.get("duplicate", 0):
-        return "error"
-    if discovered_urls == 0 and scraped_count == 0:
-        return "rss_only" if stats.get("total", 0) else "failing"
-    if scraped_count == 0:
-        return "rss_only" if stats.get("total", 0) else "no_links"
-    if stats.get("new", 0) or stats.get("duplicate", 0) or stats.get("duplicate_fuzzy", 0):
-        return "healthy"
-    return "degraded"
+def _ingestion_source_status(
+    discovered_urls: int,
+    scraped_count: int,
+    stats: dict,
+    known_urls: int = 0,
+) -> str:
+    return classify_source_status(discovered_urls, scraped_count, stats, known_urls)
 
 
 def _record_ingestion_source_stat(

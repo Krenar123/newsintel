@@ -42,6 +42,7 @@ from src.ingestion.rss_fetcher import RSSFetcher
 from src.ingestion.scraper import ArticleScraper
 from src.ingestion.facebook_fetcher import FacebookPageFetcher
 from src.ingestion.url_filter import unknown_article_urls
+from src.ingestion.source_status import source_status
 from src.processing.pipeline import ProcessingPipeline
 from src.processing.story_clustering import StoryClusterer
 from src.delivery.pdf_report import PDFReportGenerator, ReportConfig
@@ -308,6 +309,7 @@ def job_ingest_and_process(country_code: str = None):
                 duplicate=ingest_stats["duplicate"] + ingest_stats["duplicate_fuzzy"],
                 stopped_sources=ingest_stats["stopped_sources"],
                 processed=process_stats["processed"],
+                unprocessed_left=process_stats.get("remaining", 0),
                 clusters=cluster_stats["clusters_created"],
             )
             run.status = "completed"
@@ -319,6 +321,7 @@ def job_ingest_and_process(country_code: str = None):
             run.total_error = ingest_stats["error"]
             run.notes = (
                 f"processed={process_stats['processed']}; "
+                f"unprocessed_left={process_stats.get('remaining', 0)}; "
                 f"clusters={cluster_stats['clusters_created']}; "
                 f"stopped_sources={ingest_stats['stopped_sources']}"
             )
@@ -346,16 +349,17 @@ def _drain_processing_backlog(
     batch_size: int = 200,
     max_batches: int = 5,
 ) -> dict:
-    """Process a bounded backlog so one busy ingestion cycle does not leave stale data."""
-    totals = {"processed": 0, "errors": 0, "batches": 0}
-    for _ in range(max_batches):
-        stats = pipeline.process_unprocessed(batch_size=batch_size)
-        totals["processed"] += stats.get("processed", 0)
-        totals["errors"] += stats.get("errors", 0)
-        totals["batches"] += 1
-        if stats.get("processed", 0) < batch_size:
-            break
-    return totals
+    """Process a bounded backlog so one busy ingestion cycle does not leave stale data.
+
+    One implementation, shared with `scripts/ingest.py`, so the two
+    cannot drift into disagreeing about what "processed" means. The
+    old copy here stopped on `processed < batch_size`, which a batch
+    carrying a single error satisfies -- it would end the drain on a
+    full batch and leave the rest for the next cycle.
+    """
+    return pipeline.drain_unprocessed(
+        batch_size=batch_size, max_batches=max_batches
+    )
 
 
 def _add_ingest_stats(total: dict, stats: dict):
@@ -375,19 +379,7 @@ def _source_status(
     stats: dict,
     known_urls: int = 0,
 ) -> str:
-    if stats.get("stopped_early"):
-        return "caught_up"
-    if stats.get("error", 0) and not stats.get("new", 0) and not stats.get("duplicate", 0):
-        return "error"
-    if discovered_urls == 0 and scraped_count == 0:
-        return "rss_only" if stats.get("total", 0) else "no_links"
-    if discovered_urls and known_urls == discovered_urls and scraped_count == 0:
-        return "caught_up"
-    if scraped_count == 0 and stats.get("total", 0):
-        return "rss_only"
-    if stats.get("new", 0) or stats.get("duplicate", 0) or stats.get("duplicate_fuzzy", 0):
-        return "healthy"
-    return "degraded"
+    return source_status(discovered_urls, scraped_count, stats, known_urls)
 
 
 def _record_source_stat(

@@ -1849,6 +1849,96 @@ each is built and guarded. It is a list of places where the measure
 "does it work?" was answered against the API and never against the
 screen, which is the same gap section 1 was written about.
 
+## K. The first live cycle — 1 December 2026
+
+Run against the 43 Macedonian sources in a throwaway database. **The
+fetching works.** 43 of 44 answered, **zero errors**, 306 articles in
+six and a half minutes, the newest published nine minutes before the
+run started. 212 Macedonian, 89 Albanian, 5 English. Nothing in the
+ingestion half needed fixing, which after six weeks of building on a
+November snapshot was not the expected result.
+
+Two things downstream of it did.
+
+### `--process` read one batch and said "Done"
+
+`python scripts/ingest.py --country mk --process` is the line in the
+script's own docstring and in its cron example. It ingested 306
+articles, processed **100**, printed "Processed: 100, Errors: 0", then
+"Done." The remaining 206 were stored, invisible to entity mentions,
+attack detection, alerts and the chat, and nothing said so.
+
+This is the **cause of the six per cent corpus** recorded earlier in
+this document. That was diagnosed as an operator having forgotten to
+run the reprocess script. It was not: the documented command does this
+every time it is run. `pipeline.process_unprocessed(batch_size=...)`
+reads one batch, and `ingest.py` called it once. Worse, the batch is
+ordered newest-first, so a standing backlog is the **oldest** articles
+and they are never reached at all.
+
+The scheduler did drain — `_drain_processing_backlog`, five batches of
+200 — so production would have been less wrong than the CLI. Its copy
+stopped on `processed < batch_size`, which a full batch carrying a
+single failed article satisfies, so one bad article ended the drain
+early.
+
+There is one drain now, `ProcessingPipeline.drain_unprocessed`, used by
+both, which counts errors toward the batch and returns `remaining`
+counted after the last batch. `ingest.py` prints what is still waiting,
+exits non-zero when a run that was asked to process leaves a backlog,
+and only says "Done." when the corpus is actually read. A run that was
+never asked to process is not judged on it.
+
+Measured on the same 306 articles: the second pass took them from
+100 processed to 306, and entities **427 → 1,207**, mentions
+**720 → 2,403**. Two thirds of the intelligence on that corpus was
+absent and every screen was green.
+
+### Three copies of "how did this source do", already disagreeing
+
+The rule lived in `scripts/ingest.py`, `scripts/scheduler.py` and
+`src/api/main.py`. A source that discovered nothing and fetched nothing
+was `failing` in two and `no_links` in the third. Only two took
+`known_urls`, so the API copy could not tell "every link is already
+stored" from "the scraper is broken" and reported the second as
+`rss_only`. The same source ingested by the scheduler, by the CLI and
+by the admin endpoint could be filed three different ways.
+
+Worse than the drift: **a scraper that discovers links and extracts
+none of them was `rss_only`** — a label an operator reads as a choice
+somebody made. Kurir and Telma each discovered five links, extracted
+none, and were reported RSS-only, so both silently dropped to feed
+teasers (Kurir averaging 138 words against 400-600 for a scraped
+article). Kurir is one of the partisan portals added in §A precisely
+because that is where attacks start.
+
+`src/ingestion/source_status.py` is the one rule now, with a distinct
+`scraper_failing`. The admin console's attention count was an allowlist
+of bad statuses, so a status nobody had thought of counted as neither
+healthy nor needing an operator and simply vanished; it asks whether
+the status is settled instead.
+
+### What this says about volume
+
+41 KB per article, measured on the November corpus. 32 of the 43
+sources gave a usable publication rate from their feed timestamps:
+median **59 articles a day each**, so roughly **2,500 a day**,
+**100 MB a day**, **36 GB a year**. Five items per feed is a thin
+sample and the outlets that matter publish fastest, so treat it as a
+floor when sizing the server's disk.
+
+### Not fixed, and why
+
+20% of stored articles are under 100 words — three sources (Balkan
+Insight, MIA, Alsat) are entirely feed teasers at 19-82 words. There is
+already a policy for this: `src/search/client_articles.py` holds a
+15-word floor for RSS and 40 for scraped text and flags what is short.
+Whether a 25-word digest entry earns a place in a client's corpus is a
+product decision, not a defect, and it is left alone.
+
+Guarded in `tests/test_live_cycle.py` (sixteen). Nine mutations
+reverted, nine caught.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

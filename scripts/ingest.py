@@ -31,6 +31,7 @@ from src.ingestion.rss_fetcher import RSSFetcher
 from src.ingestion.scraper import ArticleScraper
 from src.ingestion.facebook_fetcher import FacebookPageFetcher
 from src.ingestion.url_filter import unknown_article_urls
+from src.ingestion.source_status import source_status
 from src.processing.pipeline import ProcessingPipeline
 from src.processing.story_clustering import StoryClusterer
 from src.logging_config import configure_logging
@@ -61,6 +62,10 @@ def main():
     parser.add_argument(
         "--batch-size", type=int, default=100,
         help="Number of articles to process per batch",
+    )
+    parser.add_argument(
+        "--max-batches", type=int, default=20,
+        help="Most batches to process in one run before reporting what is left",
     )
     parser.add_argument(
         "--translate-to", default=None,
@@ -263,13 +268,28 @@ def main():
         print(f"PROCESSING ARTICLES")
         print(f"{'='*60}")
 
-        stats = pipeline.process_unprocessed(
+        # One batch is not the backlog. This script's own cron line
+        # ingests up to fifty articles from each of forty-odd sources
+        # and used to process a hundred of them, then print "Done" --
+        # which is how a corpus came to be six per cent read with
+        # every signal green. Drain, and say what is left.
+        stats = pipeline.drain_unprocessed(
             batch_size=args.batch_size,
+            max_batches=args.max_batches,
             translate_to=args.translate_to,
         )
         print(f"\nProcessing results:")
-        print(f"  Processed: {stats['processed']}")
+        print(f"  Processed: {stats['processed']} in {stats['batches']} batch(es)")
         print(f"  Errors:    {stats['errors']}")
+        if stats["remaining"]:
+            print(
+                f"  STILL WAITING: {stats['remaining']} article(s) have not been "
+                f"through the pipeline and are invisible to entity mentions, "
+                f"attack detection, alerts and the chat."
+            )
+            print(
+                f"  Raise --max-batches (now {args.max_batches}) or run again."
+            )
 
     # ── Step 3: Train (optional) ──────────────────────────────────
     if args.train:
@@ -300,9 +320,20 @@ def main():
         print(f"  Clusters created:    {cluster_stats['clusters_created']}")
         print(f"  Article links:       {cluster_stats['cluster_links']}")
 
+    # "Done" is a claim about the corpus, not about this process
+    # reaching its last line. Count again rather than trusting the
+    # drain's own number: clustering and the alert pass run after it.
+    # Only a run that was asked to process can be judged on the
+    # backlog. `ingest.py` with no --process is allowed to leave
+    # everything pending; that is what it was told to do.
+    pending = pipeline.pending_unprocessed() if (args.process or args.process_only) else 0
     session.close()
     engine.dispose()
+    if pending:
+        print(f"\nDone ingesting; {pending} article(s) still unprocessed.")
+        return 1
     print("\nDone.")
+    return 0
 
 
 def _add_stats(total: dict, stats: dict):
@@ -319,19 +350,7 @@ def _source_status(
     stats: dict,
     known_urls: int = 0,
 ) -> str:
-    if stats.get("stopped_early"):
-        return "caught_up"
-    if stats.get("error", 0) and not stats.get("new", 0) and not stats.get("duplicate", 0):
-        return "error"
-    if discovered_urls == 0 and scraped_count == 0:
-        return "rss_only" if stats.get("total", 0) else "failing"
-    if discovered_urls and known_urls == discovered_urls and scraped_count == 0:
-        return "caught_up"
-    if scraped_count == 0:
-        return "rss_only" if stats.get("total", 0) else "no_links"
-    if stats.get("new", 0) or stats.get("duplicate", 0) or stats.get("duplicate_fuzzy", 0):
-        return "healthy"
-    return "degraded"
+    return source_status(discovered_urls, scraped_count, stats, known_urls)
 
 
 def _record_source_stat(
