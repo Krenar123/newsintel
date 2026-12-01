@@ -1,0 +1,163 @@
+# Roadmap to launch — 1 December 2026
+
+Written by crossing the 166 route declarations in `src/api/` against what
+`frontend/src` actually calls, the build order in `PRODUCT_DIRECTION.md`
+against what is marked DONE, and the databases in `data/` against what
+they contain. Everything below is counted, not estimated from memory.
+
+"A session" means one unit of work of the size this project has been
+delivering: measure, build, guard with mutation-verified tests, document,
+merge. Two to four hours of machine time.
+
+---
+
+## Two gates, not one
+
+**Pilot-ready** — one client you know personally, on a server, watched by
+you daily. Needs Phase 1 and Phase 3.
+
+**Sale-ready** — a client who pays €399 a month and whom nobody is
+watching hour by hour. Needs Phase 2 and Phase 4 as well.
+
+Most of what is left is the distance between those two, not between here
+and the first.
+
+---
+
+## Where it stands today
+
+| | |
+|---|---|
+| API routes | 166 declared, 25 with no caller in the frontend |
+| Tests | 2,014 passing, 9 skipped (all PostgreSQL parity) |
+| Migrations | 10, head `c7f2a914be05`, schema repaired 29 Nov |
+| News articles in `data/newsintel.db` | **0** |
+| The corpus every measurement used | `data/news-corpus-2026-11-26.db`, 1,578 articles |
+| Pushed to `github.com/Krenar123/newsintel` | **nothing, ever** |
+
+The product has never ingested a live article on this machine. Every
+number quoted for extraction, attacks and chat answers comes from the
+November snapshot.
+
+---
+
+## Phase 1 — development that needs nothing from you
+
+Ordered by what a client notices first.
+
+**1. The live ingestion cycle, end to end.** *Half a session. Needs your
+go-ahead to make outbound calls to news sites — no key, no account.*
+Repair schema, ingest the 32 sources, process, reprocess entities, read
+`live-ops` and the launch checklist afterwards. This is the single
+largest unknown in the project: everything downstream has only ever been
+measured against a snapshot somebody else's pipeline produced.
+
+**2. Notifications end in the database.** *One session.* The server
+writes `alert_notifications`, and exposes `GET /notifications/unread` and
+`POST /notifications/{id}/read`. The string "notification" appears **zero
+times** in `frontend/src`. An alert fires, is stored, and nobody is told.
+This is the same class of gap as the 2FA screen and the billing screen —
+built, tested, unreachable.
+
+**3. The client's own access record.** *One session, small.* Section C
+promises that a client can read every staff access to their data at
+`GET /clients/{id}/access-log`. No page asks for it, so the transparency
+the record exists to provide is not reachable by the person it is for.
+
+**4. Chat history.** *One session.* `chat_conversations` and
+`chat_messages` are written and `GET /clients/{id}/chat/conversations`
+serves them. The dashboard holds one conversation id in React state, so a
+reload loses the thread and nothing lists yesterday's questions.
+
+**5. A client changing their own watchlist.** *One session.* The
+watchlist form lives only in the staff console (`App.tsx` line 3019). After
+onboarding, a client who wants to add a name has to ask you. The API was
+already moved off `require_staff` for this.
+
+**6. The newsletter's public end.** *One session.* `subscribe`, `confirm`
+and `unsubscribe` are routes with no page. The free weekly brief is the
+top of the funnel in §5 and currently has no door.
+
+**7. Admin leftovers.** *One session for the lot.* Daily-brief send,
+watchlist resolve, entity review summary, legal review queue,
+recanonicalize, weekly-brief compose/send and its subscriber list,
+Facebook page edit and delete. Each is a button over a tested route.
+
+**8. PostgreSQL parity.** *One session.* Nine tests are skipped because
+`NEWSINTEL_TEST_POSTGRES` is unset and Docker is not installed on this
+machine. Production is PostgreSQL. Dialect differences in search
+normalisation, JSON columns and case-insensitive matching surface first in
+production if they are not run here. This is the highest-risk item in
+Phase 1 and the least visible.
+
+**9. The deployment runbook is written in PowerShell.** *Half a session.*
+It was written for Windows; you are on macOS. Worth rewriting while
+executing it against a local copy, so the document is one you have
+actually followed rather than one you will debug at 2am.
+
+**Phase 1 total: six to seven sessions.**
+
+---
+
+## Phase 2 — needs a key, an account or a network call
+
+Each of these is built or scripted and waiting. None is speculative work.
+
+| What | What it needs from you | What it unlocks |
+|---|---|---|
+| Haiku extraction arm | `AI_API_KEY` | The measured upgrade on P51/R45 — the whole §3 case. Costs cents to evaluate. |
+| §3b event memory | the same key | One Haiku call per cluster; two years of coverage becomes a few hundred lines |
+| §3c precedent search | the key **and** PostgreSQL + pgvector | "Has this happened before" — the question the product is sold on |
+| Offices over time (§3a) | permission to call Wikidata | `entity_roles` is **empty** and the chat's history mode asks `office_summary` about every named figure. Script exists: `scripts/import_wikidata_roles.py` |
+| The newsletter | SMTP credentials | §5 delivery; `SMTP_ENABLED=false` until a test send |
+| Facebook | a client's Page, or a vendor feed | The comment importer is not built; it is the same work either way and will be built for the first source that produces data |
+| YouTube comments | a free API key | The one legitimate comment stream measured. Parked at your request |
+
+---
+
+## Phase 3 — deployment, in order
+
+1. **Push.** 40+ branches and `main` exist only on this Mac. There are no
+   git credentials here; this one is yours.
+2. Hosting, two domains, managed PostgreSQL.
+3. Secrets from `.env.production.example` (`OWNER_ACTIONS` §2).
+4. `setup_db` → `migrate_sqlite_to_postgres` if anything is being carried →
+   `repair_schema --apply` → `backfill_search_text --force`.
+5. Scheduler as a long-running worker, every 15 minutes.
+6. `validate_env --strict --check-db`, `smoke_test`,
+   `production_readiness_report`, `release_gate`.
+7. A backup **and a restore you have actually performed**.
+
+---
+
+## Phase 4 — before anyone pays
+
+- **Macedonian counsel** on the legal library. Not optional and not
+  something this project can substitute for.
+- **The Macedonian and Albanian read by a speaker.** `src/phrasebook.py`
+  is ~100 phrases written without one.
+- **The entity gold set reviewed by a Macedonian speaker.** 703 labels,
+  all by Claude, never checked. Every extraction number rests on them.
+- Privacy notice, terms, and the consent record for the newsletter.
+- The price list fixed, and the first invoice recorded through the
+  billing screen rather than a spreadsheet.
+
+---
+
+## Deliberately not being built
+
+Self-serve card billing (Stripe does not sell to North Macedonia),
+automated identity verification, Facebook comment collection outside
+Tier 1, and the personal-account bot.
+
+---
+
+## If it were mine, in this order
+
+Live cycle → notifications → PostgreSQL parity → push and deploy a pilot →
+Wikidata roles → the AI key and the Haiku arm → the rest of Phase 1
+against a real client's complaints rather than against this list.
+
+The reason to deploy before finishing Phase 1: items 3 to 7 are all
+"somebody has to ask for it", and a real client asking is better evidence
+than this document.
