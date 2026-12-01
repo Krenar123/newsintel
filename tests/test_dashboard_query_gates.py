@@ -181,12 +181,34 @@ def test_the_hook_hands_back_nothing_app_stops_reading():
 def test_a_query_key_is_declared_in_one_place():
     """Two components may share a key on purpose -- that is how React Query
     serves one request to two readers. Two *declarations* with different
-    gates is the accident."""
+    gates is the accident.
+
+    "Declaration" means a `useQuery`. An earlier version of this took
+    any `queryKey:` within four hundred characters of an `enabled:`,
+    so a component invalidating another's query -- which is the
+    correct way to make the dashboard reload after its watchlist
+    changes -- was reported as a second declaration.
+    """
     gated = {}
     for path in sorted(SRC.glob("*.ts*")):
         text = path.read_text(encoding="utf-8")
         for match in re.finditer(r'queryKey:\s*\["([a-z-]+)"', text):
-            block = text[max(0, match.start() - 400) : match.start() + 400]
+            # Only a `useQuery` declares anything. `invalidateQueries`
+            # and `setQueryData` name the same key on purpose -- that
+            # is how one component tells another's query to refetch --
+            # and counting those made this fail on a watchlist editor
+            # asking the dashboard to reload, which is the behaviour
+            # it is supposed to protect.
+            opener = text.rfind("useQuery(", 0, match.start())
+            other = max(
+                text.rfind("invalidateQueries(", 0, match.start()),
+                text.rfind("setQueryData(", 0, match.start()),
+                text.rfind("removeQueries(", 0, match.start()),
+                text.rfind("getQueryData(", 0, match.start()),
+            )
+            if opener < 0 or other > opener:
+                continue
+            block = text[opener : match.start() + 400]
             if "enabled:" in block:
                 gated.setdefault(match.group(1), []).append(path.name)
 

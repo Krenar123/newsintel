@@ -22,4 +22,10 @@ export type View =
    *  direction document promises the client can read this without
    *  asking a person; the route existed and no page called it, which
    *  made the promise one the product could not keep. */
-  | "access";
+  | "access"
+  /** The client's own watchlist, after onboarding. The two routes
+   *  were opened to a client's token on 29 November so they could
+   *  pick during sign-up; the only form that called them stayed in
+   *  the staff console, so from the second day on they had to ask
+   *  an operator. */
+  | "watch";
