@@ -2,14 +2,13 @@
 """Seed demo users for role/persona dashboard testing."""
 
 import argparse
-import hashlib
-import secrets
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.api.passwords import hash_password
 from src.models.database import (
     Client,
     ClientType,
@@ -54,17 +53,6 @@ DEMO_CLIENT_USERS = [
         "client_email": "demo-diaspora@newsintel.local",
     },
 ]
-
-
-def hash_password(password: str) -> str:
-    salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        salt.encode("utf-8"),
-        120_000,
-    ).hex()
-    return f"pbkdf2_sha256$120000${salt}${digest}"
 
 
 def ensure_journalist_client(session) -> Client:

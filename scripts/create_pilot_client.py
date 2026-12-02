@@ -2,9 +2,7 @@
 """Validate or create one real pilot client from a reviewed YAML file."""
 
 import argparse
-import hashlib
 import os
-import secrets
 import sys
 from pathlib import Path
 
@@ -13,6 +11,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.api.passwords import hash_password
 from src.models.database import (
     Client,
     ClientType,
@@ -174,17 +173,6 @@ def validate_payload(payload: dict) -> list[str]:
                 f"most {MAX_ALTERNATIVES} are matched; split it into two items"
             )
     return errors
-
-
-def hash_password(password: str) -> str:
-    salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        salt.encode("utf-8"),
-        120_000,
-    ).hex()
-    return f"pbkdf2_sha256$120000${salt}${digest}"
 
 
 if __name__ == "__main__":

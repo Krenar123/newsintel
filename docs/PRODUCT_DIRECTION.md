@@ -2587,6 +2587,131 @@ backtick check matched anything between double quotes — which in a
 `GET /admin/legal/review-queue`, and editing or deleting a Facebook
 page monitor. Nobody is blocked on any of them.
 
+## U. The deployment came up unusable — 2 December 2026
+
+Docker is not installed on this Mac, so the stack has never been
+built and the first `up` on a server is the first time the compose
+graph runs. That makes anything testable *without* Docker worth
+testing before money is spent on a box. PostgreSQL 16 is installed
+here, and the Python half of the stack does not care whether it is
+in a container.
+
+So: an empty database, the API booted exactly as the compose file
+boots it, and then the only question that matters — what could a
+person actually do with this?
+
+| | |
+|---|---|
+| Tables | 42 |
+| Stamped at | `c7f2a914be05`, the head |
+| Users | **0** |
+| Sources | **0** |
+
+The schema was perfect. Nothing else existed. `POST
+/api/v1/auth/login` with the credentials from `.env.production`
+returned **`401 Invalid email or password`** — which is the message
+you get for a typo, on a password nobody had typed, so the first
+thing anyone does is go and check the password. And the scheduler,
+running on its fifteen-minute clock, would have read a list of zero
+sources forever, logging a quiet night that looked exactly like a
+quiet night.
+
+`validate_env.py --strict --check-db` — the verification step
+`docs/DEPLOY_VPS.md` itself tells you to run — reported the
+deployment healthy. It checked that the database answered `SELECT
+1`. It had never been asked to check whether anyone could sign in.
+
+The seeding was not missing. `scripts/setup_db.py --seed` has
+created the administrator and loaded the sources since the
+beginning. Nothing ran it, no container mentioned it, and the
+runbook went straight from `up` to "sign in as the seeded admin" —
+an account that did not exist. Work somebody was expected to
+remember, again, except this time nobody had been told to remember
+it.
+
+### A step nothing can start without
+
+A one-shot `bootstrap` container now runs before anything serves
+traffic, and both the API and the scheduler declare
+`service_completed_successfully` on it. It creates the schema on an
+empty database, loads the 44 configured sources, and creates the
+administrator. Same boot, after:
+
+```
+Schema created and stamped at c7f2a914be05.
+Sources: 44 added, 0 already configured.
+Administrator created: owner@example.invalid
+Ready: 1 administrator(s), 44 active source(s).
+```
+
+and the sign-in returns `200`.
+
+It is idempotent, because it runs on every `up` and almost none of
+those are first runs. One thing it deliberately does **not** do:
+re-apply `SEED_ADMIN_PASSWORD` to an administrator that already
+exists. If it did, every redeploy would hand the live deployment
+back to whatever that file says on that box — and on a box where it
+was copied from the template, it says `ChangeMe123!`.
+
+On a database that already has tables it creates nothing, checks the
+schema against the models, and **stops** if columns are missing,
+printing the repair command. That refusal blocks the API from
+starting, which is the point: serving over a schema that is missing
+the columns four shipped features read is the failure this project
+has already had once, and it does not announce itself.
+
+### The command it printed could not be run
+
+First draft printed `python scripts/repair_schema.py --apply`. On
+PostgreSQL that script **refuses** — it cannot copy a file to make a
+backup, and it is right not to proceed without one. So the
+deployment, which is PostgreSQL, would have been handed a command
+that can only fail, printed directly beside the problem it was
+meant to fix. That is precisely the mistake four admin panels made
+with hard-coded Windows paths, fixed in §I. The hint reads the
+dialect now and names `--snapshot-taken`.
+
+### Two more that would have bitten on day one
+
+**The dashboard was on Caddy's port.** `.env.production.example` set
+`FRONTEND_PUBLIC_PORT=80`. Caddy needs 80 for the ACME challenge and
+the HTTPS redirect, and two containers cannot bind one host port —
+so the documented deployment could not have obtained a certificate.
+There was already a guard called `test_nothing_else_wants_port_80`.
+It split the mapping on `:`, which cuts
+`${FRONTEND_PUBLIC_PORT:-8080}` in half and yields `-8080}` as the
+"host port", then compared that to `"80"`. Never equal. It had
+passed on every input it was ever given, including the one it
+existed to reject — and it checked the compose default anyway, not
+the env file that overrides it.
+
+**`SCHEDULER_NO_EMAIL=false` switched email off.** The compose
+command used `${SCHEDULER_NO_EMAIL:+--no-email}`, and `:+` expands
+for any non-empty value. The scheduler reads the variable itself
+now, as a boolean.
+
+### Four copies of password hashing
+
+The bootstrap needed to hash a password. There were already four
+implementations — the API's, and one each in `setup_db.py`,
+`seed_demo_users.py` and `create_pilot_client.py` — agreeing by
+luck rather than by construction, each typed out again with the
+same algorithm and iteration count. Adding a fifth was not
+acceptable, so they became one, `src/api/passwords.py`.
+
+The failure that duplication invites is quiet in exactly the way
+this whole section is about: a script writes a hash the API cannot
+verify, nothing raises, and the account rejects the correct
+password — indistinguishable, from the outside, from a typo.
+
+### Still unproven
+
+No container has ever been built. The Dockerfiles, the Caddy
+overlay and the compose graph remain untested, and the first deploy
+is still the first run. What is now true is that the part that can
+be checked from here has been, against the real database engine
+production uses.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat
