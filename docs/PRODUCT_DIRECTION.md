@@ -2437,6 +2437,60 @@ button named "Sign In", and Playwright matches a role name as a
 case-insensitive substring, so the page's own "Already a client?
 Sign in" link satisfied it. It asserts on the password field now.
 
+## S. The free brief reads in the reader's language — 2 December 2026
+
+§R left this open and named it: the page chrome was translated and
+the brief's own prose was not, so a Macedonian reader got a
+Macedonian page wrapped round an English brief.
+
+### Most of it was already translated, in the wrong place to find it
+
+`src/delivery/brief_email.py` has carried the opening, the spread
+line, the disclaimer and the month names in all three languages
+since the newsletter shipped, and has been **sending** them. The
+page simply never called any of it.
+
+A first pass here added a second copy of those sentences to
+`src/phrasebook.py` — and the two immediately disagreed: the email
+says `портал`, the new copy said `медиум`, the same line in the same
+product. That was reverted. `src/intelligence/weekly_brief_text.py`
+renders through the email's table, and the phrasebook keeps exactly
+one new key: the **headline**, which nothing had translated because
+the email's subject is its own sentence.
+
+### And the table had a hole that was shipping
+
+`opening_sentence` returned the stored English whenever there were
+no stories — both silences, the collection gap and the grouping not
+having run. So on any week the clusterer had not run, **every
+subscriber already received one English sentence in an otherwise
+Macedonian message.** The page would have inherited it. Both
+branches are in the table now, with the singular and plural the
+language needs, which fixes the email as well as the page.
+
+### Rendered on the way out
+
+A subscriber's language is a column on `brief_subscribers` and the
+public page has a switcher, so the language is not known when the
+brief is written. Composing three copies and storing them would also
+mean a wording fix reached only briefs written after it. The
+endpoint takes `?language=`, the stored payload stays exactly as it
+was, and the rendered prose is laid over it — so the story titles,
+which are the outlets' own headlines, and the citations come through
+as collected. The page re-fetches when the reader switches, because
+switching only the chrome is the bug being fixed.
+
+Guarded in `tests/test_weekly_brief_language.py` (twenty-six),
+including that the page and the email produce the identical
+sentence and that the phrasebook does **not** hold a second copy.
+Ten mutations reverted, ten caught.
+
+**Still unreviewed.** These are Claude's translations, like the rest
+of §D, and `docs/OWNER_ACTIONS.md` 6f is where a speaker reads them.
+The `портал` / `медиум` question is a real one for that review: the
+corpus includes two television stations, and `портал` means a news
+website.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

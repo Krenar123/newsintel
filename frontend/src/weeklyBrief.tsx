@@ -37,9 +37,14 @@ export function WeeklyBriefPage({ onSignIn }: { onSignIn: () => void }) {
   const [consent, setConsent] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
 
+  /* Re-fetched when the reader switches language, because the
+     brief's own sentences are rendered server-side from the stored
+     facts -- switching only the chrome would leave a Macedonian
+     page round an English brief, which is the thing this fixes. */
   useEffect(() => {
     let cancelled = false;
-    api.weeklyBrief()
+    setState("loading");
+    api.weeklyBrief("mk", language)
       .then((data) => {
         if (cancelled) return;
         setBrief(data);
@@ -56,7 +61,7 @@ export function WeeklyBriefPage({ onSignIn }: { onSignIn: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [language]);
 
   async function subscribe(event: React.FormEvent) {
     event.preventDefault();

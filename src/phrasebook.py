@@ -643,3 +643,21 @@ __all__ = [
     "DEFAULT_LANGUAGE", "LANGUAGES", "MissingPhrase", "PHRASES", "SEVERITIES",
     "by_severity", "counted", "phrase", "resolve_language", "severity_key",
 ]
+
+# ---------------------------------------------------------------------------
+# The free weekly brief
+#
+# Only the headline. Everything else the brief says -- the opening,
+# the spread sentence, the disclaimer, and the month names in the
+# window -- was already translated in `src/delivery/brief_email.py`
+# and already going out to subscribers. A first pass added a second
+# copy of all of it here, which is how a product ends up saying
+# "портал" in the email and "медиум" on the page for the same
+# sentence. `weekly_brief_text` renders through the email's table
+# instead, and this is the one line that had no home.
+# ---------------------------------------------------------------------------
+
+_add("weekly.headline",
+     "North Macedonia: the week of {window}",
+     "Северна Македонија: неделата од {window}",
+     "Maqedonia e Veriut: java e {window}")

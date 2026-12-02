@@ -89,10 +89,11 @@ now. See `PRODUCT_DIRECTION.md` §Q.
 **6. ~~The newsletter's public end.~~ DONE 2 December 2026.** `/brief`
 is public, readable with no account, with a real consent box and a
 sentence for every way subscribing can be refused. Confirm and
-unsubscribe already had pages. **Still open: the brief's own prose
-is English**, composed server-side; the weekly brief should go
-through `src/phrasebook.py` the way the daily one did. See
-`PRODUCT_DIRECTION.md` §R.
+unsubscribe already had pages. The brief's own prose reads in the
+reader's language too, as of 2 December — and fixing it closed a
+hole that was already shipping, where every subscriber got one
+English sentence on any week the clusterer had not run. See
+`PRODUCT_DIRECTION.md` §R and §S.
 
 **7. Admin leftovers.** *One session for the lot.* Daily-brief send,
 watchlist resolve, entity review summary, legal review queue,
