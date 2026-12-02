@@ -142,6 +142,10 @@ class TestTheTwoSilences:
             session, country_code="mk", window=window, now=NOW,
         )
         assert brief.stories == []
-        assert "500 article(s) were collected" in brief.opening
+        # Was "500 article(s) were collected". A developer's plural
+        # in the first line a reader of the free brief sees, pinned
+        # here by a test that only cared which silence it was.
+        assert "500 articles were collected" in brief.opening
+        assert "article(s)" not in brief.opening
         assert "the grouping has not run" in brief.opening
         assert "gap in what we collected" not in brief.opening

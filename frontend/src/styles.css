@@ -5321,3 +5321,172 @@ strong {
 .watch-note {
   color: var(--critical-600);
 }
+
+/* The free weekly brief: the only page here anybody may read, and
+   the only one meant to be forwarded. Wider measure than the login
+   because it is something to read, not something to fill in. */
+.public-brief {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 40px 16px 64px;
+}
+
+.public-brief-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.public-brief-head h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.public-brief-head p {
+  margin: 4px 0 0;
+  max-width: 34ch;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.public-brief-chrome {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.public-brief-chrome button {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--subtle);
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.public-brief-chrome button.is-active {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.public-brief-body h2 {
+  margin: 28px 0 6px;
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.public-brief-date {
+  margin: 0 0 18px;
+  color: var(--subtle);
+  font-size: 13px;
+}
+
+.public-brief-lead {
+  margin: 0 0 24px;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.public-brief-stories {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding-left: 22px;
+}
+
+.public-brief-stories li a {
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.public-brief-spread {
+  margin: 4px 0 0;
+  color: var(--subtle);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.public-brief-note {
+  margin: 28px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--subtle);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.public-brief-signup {
+  margin-top: 36px;
+  padding: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--sunken);
+}
+
+.public-brief-signup h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.public-brief-signup label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--subtle);
+}
+
+.public-brief-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.public-brief-row input {
+  flex: 1 1 15rem;
+}
+
+.public-brief-consent {
+  margin: 12px 0 0;
+  color: var(--subtle);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.public-brief-ok {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.public-brief-problem {
+  margin: 12px 0 0;
+  color: var(--critical-600);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* Consent is a box somebody ticks, not a notice they are shown.
+   The schema refuses a request without it and has no default, so
+   this is the control that sends it. */
+.public-brief-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.public-brief-check input {
+  margin-top: 2px;
+  flex: none;
+}

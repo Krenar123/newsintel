@@ -8,6 +8,7 @@ import { OnboardingScreen } from "./onboarding";
 import { SecondFactorSetup } from "./secondFactor";
 import { AlertHistory, UnreadNotifications } from "./notifications";
 import { AccessRecord } from "./accessRecord";
+import { WeeklyBriefPage } from "./weeklyBrief";
 import { WatchlistEditor } from "./watchlistEditor";
 import { AdminFacebookPages } from "./adminFacebook";
 import * as clientRisk from "./clientRiskActions";
@@ -932,6 +933,14 @@ export function App() {
      is not a signed-in user yet in any sense the product means: its
      session answers three routes and 403s the rest. */
   const [enrolling, setEnrolling] = useState<User | null>(null);
+
+  /* The one page anybody may read without an account. Section 5:
+     a newsletter behind a login is not forwarded, and forwarding is
+     how this product is meant to find its next client. State, not a
+     re-read, so pressing "sign in" leaves it without a reload. */
+  const [publicBrief, setPublicBrief] = useState(
+    () => window.location.pathname.replace(/\/$/, "") === "/brief",
+  );
 
   /* Read once at mount. Reading it on every render would re-open a
      link the sign-up has already spent. */
@@ -2233,6 +2242,25 @@ export function App() {
      login screen, not after: somebody holding an invitation has no
      account to sign in with, so sending them to a sign-in form would
      be sending them past the only door they have. */
+  /* Before everything, including the invitation: this address is
+     public on purpose and the reader may already be signed in on
+     another tab. It is wrapped in the language provider of its own
+     because `useLanguage` throws outside one, and a Macedonian
+     newsletter rendered in English is not a newsletter anybody
+     here forwards. */
+  if (publicBrief) {
+    return (
+      <LanguageProvider value={languageValue}>
+        <WeeklyBriefPage
+          onSignIn={() => {
+            window.history.replaceState({}, "", "/");
+            setPublicBrief(false);
+          }}
+        />
+      </LanguageProvider>
+    );
+  }
+
   if (!currentUser && invitationToken) {
     return (
       <OnboardingScreen

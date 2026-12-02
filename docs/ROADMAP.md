@@ -86,9 +86,13 @@ ask for a name the registry does not hold. The refusal at the plan
 cap said "You are following 7 things you follow"; it is a sentence
 now. See `PRODUCT_DIRECTION.md` §Q.
 
-**6. The newsletter's public end.** *One session.* `subscribe`, `confirm`
-and `unsubscribe` are routes with no page. The free weekly brief is the
-top of the funnel in §5 and currently has no door.
+**6. ~~The newsletter's public end.~~ DONE 2 December 2026.** `/brief`
+is public, readable with no account, with a real consent box and a
+sentence for every way subscribing can be refused. Confirm and
+unsubscribe already had pages. **Still open: the brief's own prose
+is English**, composed server-side; the weekly brief should go
+through `src/phrasebook.py` the way the daily one did. See
+`PRODUCT_DIRECTION.md` §R.
 
 **7. Admin leftovers.** *One session for the lot.* Daily-brief send,
 watchlist resolve, entity review summary, legal review queue,
