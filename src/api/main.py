@@ -13,7 +13,6 @@ import functools
 import datetime
 import hashlib
 import html
-import hmac
 import json
 import re
 import secrets
@@ -41,8 +40,6 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, case, select, or_, and_, union_all, text
 from sqlalchemy import inspect as sqlalchemy_inspect
 
-from alembic.config import Config as AlembicConfig
-from alembic.script import ScriptDirectory as AlembicScriptDirectory
 from config import settings
 from src.intelligence.triage import build_agency_triage, runs_an_agency_desk
 from src.intelligence.figure_changes import build_attack_change_report, defends_one_name
@@ -111,7 +108,7 @@ from src.clock import utc_now
 from src.models.database import (
     ClientInvitation, EntityRequest, EntityRequestStatus, InvitationStatus,
     LoginAttempt,
-    get_engine, get_session_factory, create_all_tables,
+    get_engine, get_session_factory,
     Article, Summary, Entity, EntityMention, EntityRole,
     ArticleCategory as ArticleCategoryModel,
     Source, Subscription, Report, SummaryType, EntityType,
@@ -225,6 +222,8 @@ from src.intelligence.retrieval import (
 )
 from src.api import totp
 from src.api.access_log import AccessLogMiddleware
+from src.api.passwords import hash_password, verify_password
+from src.operations.first_run import create_and_stamp, database_is_empty
 from src.api.client_audit import ClientAccessAuditMiddleware
 from src.logging_config import configure_logging
 
@@ -311,27 +310,10 @@ def _prepare_schema(engine) -> None:
     run needs. A database with tables in it is left exactly as it is,
     and anything missing is reported rather than half-made.
     """
-    inspector = sqlalchemy_inspect(engine)
-    existing = set(inspector.get_table_names())
-    if not existing - {"alembic_version"}:
-        create_all_tables(engine)
+    if database_is_empty(engine):
         try:
-            config = AlembicConfig(str(settings.base_dir / "alembic.ini"))
-            config.set_main_option(
-                "script_location", str(settings.base_dir / "migrations")
-            )
-            head = AlembicScriptDirectory.from_config(config).get_current_head()
-            with engine.begin() as connection:
-                connection.execute(text(
-                    "CREATE TABLE IF NOT EXISTS alembic_version "
-                    "(version_num VARCHAR(32) NOT NULL PRIMARY KEY)"
-                ))
-                connection.execute(text("DELETE FROM alembic_version"))
-                connection.execute(
-                    text("INSERT INTO alembic_version (version_num) VALUES (:rev)"),
-                    {"rev": head},
-                )
-            logger.info("schema_created", stamped=head)
+            logger.info("schema_created",
+                        stamped=create_and_stamp(engine, settings.base_dir))
         except Exception as error:  # a stamp failure must not stop a dev run
             logger.warning("schema_stamp_failed", error=str(error))
         return
@@ -11020,31 +11002,12 @@ def _scraper_preflight_fix(row: dict) -> str:
     return "Scraper preflight looks usable."
 
 
-def _hash_password(password: str) -> str:
-    salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        salt.encode("utf-8"),
-        120_000,
-    ).hex()
-    return f"pbkdf2_sha256$120000${salt}${digest}"
-
-
-def _verify_password(password: str, password_hash: str) -> bool:
-    try:
-        algorithm, iterations, salt, expected = password_hash.split("$", 3)
-        if algorithm != "pbkdf2_sha256":
-            return False
-        digest = hashlib.pbkdf2_hmac(
-            "sha256",
-            password.encode("utf-8"),
-            salt.encode("utf-8"),
-            int(iterations),
-        ).hex()
-        return hmac.compare_digest(digest, expected)
-    except (ValueError, TypeError):
-        return False
+# Hashing lives in src/api/passwords.py because the setup and seeding
+# scripts need the same thing, and a script that writes a hash this
+# module cannot verify produces an account that rejects the correct
+# password with no error anywhere.
+_hash_password = hash_password
+_verify_password = verify_password
 
 
 def _hash_token(token: str) -> str:

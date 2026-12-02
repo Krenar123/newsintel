@@ -33,7 +33,7 @@ and the first.
 | Migrations | 10, head `c7f2a914be05`, schema repaired 29 Nov |
 | News articles in `data/newsintel.db` | **0** |
 | The corpus every measurement used | `data/news-corpus-2026-11-26.db`, 1,578 articles |
-| Pushed to `github.com/Krenar123/newsintel` | **nothing, ever** |
+| Pushed to `github.com/Krenar123/newsintel` | current |
 
 The product has never ingested a live article on this machine. Every
 number quoted for extraction, attacks and chat answers comes from the
@@ -162,19 +162,52 @@ What was prepared on 1 December so these steps are short:
   is public.
 - The API and dashboard are off the public interface; only Caddy
   holds a port.
-- `tests/test_deployment_config.py` (twenty) guards all of that.
+- `tests/test_deployment_config.py` guards all of that.
+
+### What a first boot was measured doing, 2 December
+
+Docker is not on this Mac, but the Python half of the stack can be
+run against the PostgreSQL 16 that is. Booted exactly as the compose
+file does, against an empty database, it produced:
+
+| | |
+|---|---|
+| Tables | 42, stamped at head |
+| Users | **0** |
+| Sources | **0** |
+
+So the deployment came up correct and unusable. Signing in as the
+only account the runbook names returned `401 Invalid email or
+password`; the scheduler would have read a list of zero sources
+every fifteen minutes. `validate_env.py --strict --check-db` — the
+runbook's own verification step — called it healthy. The seeding
+existed in `scripts/setup_db.py --seed`; nothing ran it.
+
+Fixed: a one-shot `bootstrap` container the API and scheduler cannot
+start without, idempotent, which creates the schema, loads the 44
+sources and creates the administrator. The same boot now ends `200`
+and `Ready: 1 administrator(s), 44 active source(s).`
+
+Two more traps went with it: `.env.production.example` put the
+dashboard on host port 80, which Caddy needs, so the documented
+deployment could not have got a certificate; and
+`${SCHEDULER_NO_EMAIL:+--no-email}` expanded for any value, so
+setting it to `false` switched email off exactly as firmly as `true`.
 
 The steps that remain are the ones only the owner can take:
 
-1. **Push.** 279 commits and 53 branches exist only on this Mac, and
-   there are no git credentials here. A clean fast-forward.
-2. A server, and two DuckDNS names pointed at it.
-3. Run the generator on the box, then bring the stack up.
-4. `repair_schema --apply`, `backfill_search_text --force`,
-   `validate_env --strict --check-db`, `smoke_test`.
-5. Enrol an authenticator on the first sign-in — staff 2FA is on by
+1. A server, and two DuckDNS names pointed at it.
+2. Run the generator on the box, then bring the stack up. The
+   bootstrap runs itself.
+3. `validate_env --strict --check-db`, `backfill_search_text
+   --force`, `smoke_test`.
+4. Enrol an authenticator on the first sign-in — staff 2FA is on by
    default and there is one administrator.
-6. A backup **and a restore actually performed**.
+5. A backup **and a restore actually performed**.
+
+Still untested, and unavoidable: no container has ever been built.
+Docker is not on this machine, so the first `up` is the first run of
+the Dockerfiles, the Caddy overlay and the compose graph.
 
 ---
 

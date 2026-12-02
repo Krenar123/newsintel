@@ -57,15 +57,21 @@ def main() -> int:
                              "and the seeded admin account.")
     parser.add_argument("--force", action="store_true",
                         help="Overwrite an existing .env.production.")
+    parser.add_argument("--output", type=Path, default=TARGET,
+                        help="Where to write. The default is the one the "
+                             "compose files read; a test writes elsewhere "
+                             "so that checking this script cannot destroy "
+                             "a live deployment's secrets.")
     args = parser.parse_args()
+    target = args.output
 
     for name in (args.app_host, args.api_host):
         if "://" in name or "/" in name:
             print(f"--app-host/--api-host take a hostname, not a URL: {name}")
             return 2
 
-    if TARGET.exists() and not args.force:
-        print(f"{TARGET} already exists. Re-run with --force to replace it, "
+    if target.exists() and not args.force:
+        print(f"{target} already exists. Re-run with --force to replace it, "
               "but read it first: replacing the database password without "
               "also resetting the database locks you out of your own data.")
         return 1
@@ -84,6 +90,14 @@ def main() -> int:
         ),
         "SEED_ADMIN_EMAIL": args.email,
         "SEED_ADMIN_PASSWORD": password(28),
+        # Read by the TLS overlay. These live in the template now, so
+        # they are replaced in place; appending them, as this script
+        # used to, would leave the file with two APP_HOST lines and
+        # whichever one wins deciding what Caddy asks a certificate
+        # authority for.
+        "APP_HOST": args.app_host,
+        "API_HOST": args.api_host,
+        "TLS_EMAIL": args.email,
     }
     for key, value in replacements.items():
         text, count = re.subn(
@@ -93,17 +107,9 @@ def main() -> int:
         if not count:
             text += f"\n{key}={value}"
 
-    # Not in the template, and needed by the TLS overlay.
-    text += (
-        "\n# Added by scripts/make_production_env.py\n"
-        f"APP_HOST={args.app_host}\n"
-        f"API_HOST={args.api_host}\n"
-        f"TLS_EMAIL={args.email}\n"
-    )
-
-    TARGET.write_text(text, encoding="utf-8")
-    TARGET.chmod(0o600)
-    print(f"Wrote {TARGET.relative_to(ROOT)} (mode 600).")
+    target.write_text(text, encoding="utf-8")
+    target.chmod(0o600)
+    print(f"Wrote {target} (mode 600).")
     print("Two passwords were generated and deliberately not printed.")
     print("The admin one is the only way into the console the first time:")
     print("  grep SEED_ADMIN_PASSWORD .env.production")

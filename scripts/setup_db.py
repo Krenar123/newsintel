@@ -5,21 +5,27 @@ Setup the database — create all tables and seed initial sources.
 Usage:
     python scripts/setup_db.py
     python scripts/setup_db.py --seed  # Also insert sources from country configs
+
+For a deployment, use `scripts/bootstrap.py` instead. This one calls
+`create_all` and stamps unconditionally, which is right for a fresh
+development database and wrong for one that is already in use; the
+bootstrap decides which case it is before touching anything.
+
+The seeding itself is shared with the bootstrap, so the sources a
+developer gets and the sources a deployment gets cannot drift apart.
 """
 
 import sys
 import argparse
-import hashlib
-import secrets
 from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import yaml
 from config import settings
-from src.models.database import (
-    get_engine, get_session_factory, create_all_tables, Source, User, UserRole,
+from src.models.database import create_all_tables, get_engine, get_session_factory
+from src.operations.first_run import (
+    ensure_admin_user, ensure_sources,
 )
 
 
@@ -62,97 +68,16 @@ def stamp_migrations():
 
 def seed_sources(session):
     """Insert sources from country config files."""
-    for config_file in settings.countries_dir.glob("*.yaml"):
-        print(f"\nProcessing: {config_file.name}")
-
-        with open(config_file, encoding="utf-8") as f:
-            country = yaml.safe_load(f)
-
-        country_code = country.get("code", "")
-
-        for src in country.get("sources", []):
-            upsert_source(session, src, country_code)
-
-        for page in country.get("facebook_pages", []):
-            if page.get("enabled", True) is False:
-                continue
-            source_config = {
-                **page,
-                "source_type": page.get("source_type", "social_media"),
-                "rss_feeds": [],
-            }
-            upsert_source(session, source_config, country_code)
-
-        session.commit()
-        print(f"  Sources seeded for {country.get('name', country_code)}")
+    counts = ensure_sources(session, settings.countries_dir)
+    print(f"  {counts['added']} source(s) added, "
+          f"{counts['updated']} already present.")
 
 
 def seed_admin_user(session):
     """Create the default local admin user if it does not exist."""
-    email = settings.seed_admin_email.lower()
-    existing = session.query(User).filter(User.email == email).first()
-    if existing:
-        print(f"\nAdmin user exists: {email}")
-        return
-    user = User(
-        email=email,
-        name="NewsIntel Admin",
-        password_hash=hash_password(settings.seed_admin_password),
-        role=UserRole.ADMIN,
-        is_active=True,
-    )
-    session.add(user)
-    session.commit()
-    print(f"\nAdmin user added: {email}")
-
-
-def hash_password(password: str) -> str:
-    salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        salt.encode("utf-8"),
-        120_000,
-    ).hex()
-    return f"pbkdf2_sha256$120000${salt}${digest}"
-
-
-def upsert_source(session, src, country_code):
-    """Insert or update a source-like config item."""
-    existing = (
-        session.query(Source)
-        .filter(Source.url == src["url"])
-        .first()
-    )
-    if existing:
-        existing.country_code = country_code or existing.country_code
-        existing.language = src.get("language", existing.language)
-        existing.reliability_score = src.get(
-            "reliability_score", existing.reliability_score
-        )
-        existing.source_type = src.get("source_type", existing.source_type)
-        existing.political_leaning = src.get(
-            "political_leaning", existing.political_leaning
-        )
-        existing.ownership = src.get("ownership", existing.ownership)
-        existing.rss_feeds = src.get("rss_feeds", existing.rss_feeds)
-        print(f"  * Updated existing: {src['name']}")
-        return
-
-    source = Source(
-        name=src["name"],
-        url=src["url"],
-        country_code=country_code,
-        language=src.get("language", "en"),
-        reliability_score=src.get("reliability_score", 0.5),
-        source_type=src.get("source_type", "news"),
-        political_leaning=src.get("political_leaning", "unknown"),
-        ownership=src.get("ownership"),
-        rss_feeds=src.get("rss_feeds", []),
-        is_active=True,
-    )
-    session.add(source)
-    print(f"  + Added: {src['name']}")
+    state = ensure_admin_user(
+        session, settings.seed_admin_email, settings.seed_admin_password)
+    print(f"\nAdmin user {state}: {settings.seed_admin_email}")
 
 
 if __name__ == "__main__":

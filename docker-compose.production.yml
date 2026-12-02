@@ -16,6 +16,28 @@ services:
       timeout: 5s
       retries: 10
 
+  # One shot, before anything serves traffic: schema, sources,
+  # administrator. Without it the stack comes up correct and unusable
+  # -- 42 tables, no user, no source -- which is the state a first
+  # deployment was measured in on 2 December 2026. Idempotent, so it
+  # runs on every `up` and does nothing on most of them.
+  bootstrap:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: "no"
+    command: python scripts/bootstrap.py
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DEFAULT_COUNTRY: ${DEFAULT_COUNTRY:-mk}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?SEED_ADMIN_EMAIL is required}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD is required}
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build:
       context: .
@@ -72,6 +94,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
     healthcheck:
       # Readiness, not liveness: /health answers ok without touching the
       # database, so it reports a healthy container while every real
@@ -90,7 +114,7 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
-    command: python scripts/scheduler.py --country ${DEFAULT_COUNTRY:-mk} ${SCHEDULER_NO_EMAIL:+--no-email}
+    command: python scripts/scheduler.py --country ${DEFAULT_COUNTRY:-mk}
     environment:
       APP_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
@@ -108,6 +132,7 @@ services:
       STOP_AFTER_CONSECUTIVE_DUPLICATES: ${STOP_AFTER_CONSECUTIVE_DUPLICATES:-10}
       MAX_ARTICLES_PER_FEED: ${MAX_ARTICLES_PER_FEED:-50}
       SCRAPE_DELAY_SECONDS: ${SCRAPE_DELAY_SECONDS:-2}
+      SCHEDULER_NO_EMAIL: ${SCHEDULER_NO_EMAIL:-false}
       SMTP_ENABLED: ${SMTP_ENABLED:-false}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -124,6 +149,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
       api:
         condition: service_healthy
 

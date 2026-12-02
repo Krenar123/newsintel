@@ -31,11 +31,11 @@ month in their Nuremberg or Helsinki regions. The 80 GB is the number
 that matters: two years of articles plus Postgres overhead. A CX22
 (40 GB) also works and fills up in year two.
 
-## 0. Push, which only you can do
+## 0. The code has to be on GitHub
 
-There are no GitHub credentials on the development Mac, so this step
-is the owner's. The remote is six weeks behind; the push is a clean
-fast-forward of 279 commits.
+The server clones from GitHub, so anything not pushed is not
+deployed. The remote caught up on 1 December 2026 and is kept
+current since.
 
 ```bash
 git push origin main
@@ -45,9 +45,8 @@ If it asks for a password, GitHub no longer accepts one: make a
 personal access token with `repo` scope and paste that instead, or
 switch the remote to SSH.
 
-**Before the first push, confirm for yourself that no secret is
-going out.** This was checked on 1 December and the repository is
-public:
+**Before every push, confirm that no secret is going out.** The
+repository is public:
 
 ```bash
 git check-ignore -v .env.production
@@ -68,6 +67,56 @@ Both names resolving to the same box is correct — Caddy routes by
 name.
 
 ## 2. The server
+
+### Buying it
+
+An SSH key first, on your own Mac. Password logins to a public IP
+are guessed at continuously; a key removes that entirely.
+
+```bash
+ssh-keygen -t ed25519 -C "newsintel"
+```
+
+Accept the default path and set a passphrase. Then copy the public
+half, which is the part that is safe to paste anywhere:
+
+```bash
+cat ~/.ssh/id_ed25519.pub
+```
+
+At `console.hetzner.cloud`: new project, then **Add Server**.
+
+| Field | Choose |
+|---|---|
+| Location | Nuremberg or Helsinki |
+| Image | Ubuntu 24.04 |
+| Type | **Shared vCPU, CPX21** (3 vCPU, 4 GB, 80 GB) |
+| Networking | IPv4 and IPv6 |
+| SSH key | paste the public half from above |
+| Firewall | create one: inbound TCP **22, 80, 443**, nothing else |
+| Backups | tick it, 20% of the price, about €1.60 |
+
+About €8 a month. The 80 GB is the number that matters: the corpus
+grows ~36 GB a year, measured.
+
+Leave the firewall at those three ports. PostgreSQL is not published
+by the compose file at all and the API and dashboard sit on the
+loopback, but a firewall that says the same thing costs nothing.
+
+### Pointing the names at it
+
+Back at duckdns.org, put the server's IPv4 address against both
+`newsintel` and `newsintel-api`. Check from your own Mac before
+going further, because Caddy cannot get a certificate for a name
+that does not resolve yet:
+
+```bash
+dig +short newsintel.duckdns.org newsintel-api.duckdns.org
+```
+
+Both must print the server's address.
+
+### Setting it up
 
 ```bash
 ssh root@YOUR_SERVER_IP
@@ -116,6 +165,42 @@ First build takes several minutes. Caddy gets certificates for both
 names on the first request, which needs port 80 and 443 open and DNS
 already pointing here.
 
+A one-shot `bootstrap` container runs before anything serves
+traffic. It creates the schema, loads the 44 configured sources and
+creates the administrator, and the API and the scheduler will not
+start until it has succeeded. Read what it did:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml logs bootstrap
+```
+
+It should end with a line like `Ready: 1 administrator(s), 44 active
+source(s).` It is idempotent, so it runs again on every `up` and
+does nothing on all but the first.
+
+**Why this is a step and not a footnote.** Before 2 December 2026 it
+did not exist, and a stack brought up by the instructions above
+produced a correct 42-table schema, **no user and no source**. The
+administrator this runbook tells you to sign in as answered `401
+Invalid email or password` -- the message you get for a typo, on a
+password you never typed -- and the scheduler woke every fifteen
+minutes to read a list of nothing. Both states are silent. The
+seeding had always existed, in `scripts/setup_db.py --seed`; nothing
+ran it and nothing said so.
+
+An existing administrator is never given a new password by a later
+run. If it were, every `up` would hand the deployment back to
+whatever `SEED_ADMIN_PASSWORD` says on that box.
+
+**Know what this costs you on a redeploy.** If a release adds a
+migration and the schema has not been moved forward, the bootstrap
+refuses and the API does not start — the site is down until you run
+the repair it prints. That is deliberate. Serving over a schema
+missing the columns four features read is how this project spent
+eight revisions in a state nobody designed, and it was silent the
+whole time. `--allow-drift` overrides it if you have read what is
+missing and judged it harmless.
+
 ### Changing a hostname later means rebuilding, not restarting
 
 `VITE_API_BASE_URL` is compiled into the dashboard's JavaScript by
@@ -149,6 +234,10 @@ The third matters even on an empty database: rows written by an older
 normaliser look indexed and quietly stop matching, and nothing fails
 loudly when they do.
 
+The first of those now also checks that the deployment is usable,
+not merely reachable: it fails if there is no active administrator
+or no active source. Both were reported healthy before.
+
 Then from your own machine:
 
 ```bash
@@ -156,6 +245,14 @@ python scripts/smoke_test.py --base-url https://newsintel-api.duckdns.org --emai
 ```
 
 ## 6. The first sign-in asks for a code
+
+The account is `SEED_ADMIN_EMAIL` and the password is
+`SEED_ADMIN_PASSWORD`, both in `.env.production`, neither ever
+printed:
+
+```bash
+grep SEED_ADMIN .env.production
+```
 
 `REQUIRE_SECOND_FACTOR_FOR_STAFF` defaults to **on**, so the seeded
 admin account is asked to enrol an authenticator before it can reach
@@ -190,6 +287,34 @@ docker compose --env-file .env.production -f docker-compose.production.yml exec 
 
 **Restore it once, onto a throwaway server, before you need it.** A
 backup nobody has restored is a hypothesis.
+
+## When it does not come up
+
+Three failures account for most first deploys, and none of them says
+what it is.
+
+**Caddy exits immediately, or there is no TLS.** Two containers
+cannot hold host port 80. The dashboard is published on the loopback
+at `FRONTEND_PUBLIC_PORT`, which must not be 80; the template said
+80 until 2 December 2026, so a `.env.production` generated before
+that will collide. Check it:
+
+```bash
+grep FRONTEND_PUBLIC_PORT .env.production
+```
+
+**A certificate error on both names.** Caddy substitutes `APP_HOST`
+and `API_HOST` at runtime and a site block with an empty address is
+not a site. `scripts/make_production_env.py` writes all three
+(`TLS_EMAIL` as well); a hand-copied template may not have them.
+
+**The dashboard loads and every request fails, looking like CORS.**
+`VITE_API_BASE_URL` is compiled in at build time. Rebuild the
+frontend image, as in §4 above; restarting it changes nothing.
+
+For anything else, the bootstrap log is the first place to look: it
+refuses to let the API start over a schema that is behind the
+models, and prints the repair command when it does.
 
 ## What is still missing at this point
 

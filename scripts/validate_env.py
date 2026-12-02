@@ -88,6 +88,49 @@ def validate_database(findings: list[dict], database_url: str, production: bool,
             add(findings, "ok", "database_connection", "Database connection succeeded.")
         except Exception as exc:
             add(findings, "error", "database_connection_failed", f"Database connection failed: {exc}")
+            return
+        validate_usable(findings, database_url)
+
+
+def validate_usable(findings: list[dict], database_url: str) -> None:
+    """A reachable database is not the same as a usable deployment.
+
+    This check reported a first deployment healthy while it held no
+    administrator and no source: nobody could sign in, and the
+    scheduler had nothing to read. Both are states a stack reaches
+    silently, and both are fixed by `python scripts/bootstrap.py`.
+    """
+    try:
+        from src.models.database import get_engine, get_session_factory
+        from src.operations.first_run import readiness
+
+        engine = get_engine(database_url)
+        session = get_session_factory(engine)()
+        try:
+            counts = readiness(session)
+        finally:
+            session.close()
+            engine.dispose()
+    except Exception as exc:
+        add(findings, "warning", "readiness_unknown",
+            f"Could not check for an administrator or sources: {exc}")
+        return
+
+    if counts["admins"]:
+        add(findings, "ok", "admin_user",
+            f"{counts['admins']} active administrator(s).")
+    else:
+        add(findings, "error", "admin_user",
+            "No active administrator: nobody can sign in. "
+            "Run scripts/bootstrap.py.")
+
+    if counts["active_sources"]:
+        add(findings, "ok", "active_sources",
+            f"{counts['active_sources']} active source(s).")
+    else:
+        add(findings, "error", "active_sources",
+            "No active sources: the scheduler will ingest nothing. "
+            "Run scripts/bootstrap.py.")
 
 
 def validate_auth(findings: list[dict], production: bool) -> None:

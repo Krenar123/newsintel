@@ -754,11 +754,28 @@ def job_send_client_daily_briefs(country_code: str = "mk"):
 
 # ── Main: Schedule all jobs ──────────────────────────────────────────
 
+def _no_email_from_env() -> bool:
+    """Read SCHEDULER_NO_EMAIL as the boolean it looks like.
+
+    The production compose file used to pass the flag with
+    `${SCHEDULER_NO_EMAIL:+--no-email}`, which expands for any
+    non-empty value. So `SCHEDULER_NO_EMAIL=false` -- written by
+    someone turning email on -- switched it off exactly as firmly as
+    `true` did, and the only symptom was mail that never arrived.
+    """
+    return os.getenv("SCHEDULER_NO_EMAIL", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
 def main():
     global SEND_EMAIL, INSTANCE_LOCK, INTERVAL_MINUTES
 
     parser = argparse.ArgumentParser(description="NewsIntel scheduler")
-    parser.add_argument("--no-email", action="store_true")
+    parser.add_argument(
+        "--no-email", action="store_true", default=_no_email_from_env(),
+        help="Skip email delivery. Defaults to SCHEDULER_NO_EMAIL.",
+    )
     parser.add_argument("--country", default=None)
     parser.add_argument(
         "--interval-minutes",

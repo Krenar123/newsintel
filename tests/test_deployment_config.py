@@ -15,6 +15,7 @@ had `.env` and nothing else.
 
 import os
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,89 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def compose(name: str) -> dict:
     return yaml.safe_load((ROOT / name).read_text(encoding="utf-8"))
+
+
+def _caddy_ports() -> set:
+    caddy = compose("docker-compose.caddy.yml")["services"]["caddy"]
+    return {mapping.split(":")[0] for mapping in caddy["ports"]}
+
+
+def _template_values() -> dict:
+    values = {}
+    for line in (ROOT / ".env.production.example").read_text(
+            encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            values[key] = value.strip()
+    return values
+
+
+def _split_mapping(mapping: str) -> list:
+    """Split a compose port mapping on its real separators.
+
+    `${FRONTEND_PUBLIC_PORT:-8080}` contains a colon, so a plain
+    `.split(":")` cuts the variable in half and hands back `-8080}`
+    as if it were the host port. The guard below compared that to
+    "80", which it is never equal to, so it passed on every input it
+    was ever given -- including the one it existed to reject.
+    """
+    parts, depth, current = [], 0, ""
+    for character in mapping:
+        if character == "{":
+            depth += 1
+        elif character == "}":
+            depth -= 1
+        if character == ":" and depth == 0:
+            parts.append(current)
+            current = ""
+        else:
+            current += character
+    parts.append(current)
+    return parts
+
+
+def _resolve(fragment: str, env: dict) -> str:
+    """Expand one `${NAME:-default}` the way compose would."""
+    match = re.fullmatch(r"\$\{([A-Z_]+)(?::-([^}]*))?\}", fragment.strip())
+    if not match:
+        return fragment.strip()
+    name, default = match.group(1), match.group(2) or ""
+    return env.get(name) or default
+
+
+def _host_port(mapping: str, env: dict) -> str:
+    """The port on the host, which is the one that can collide."""
+    parts = _split_mapping(mapping)
+    return _resolve(parts[-2], env) if len(parts) >= 2 else ""
+
+
+def _run_generator(path: Path) -> None:
+    """Produce a real .env.production somewhere harmless.
+
+    Never into the repository: the generator overwrites, and the file
+    it overwrites holds a live deployment's database password.
+    """
+    import subprocess
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "make_production_env.py"),
+         "--app-host", "app.example.invalid",
+         "--api-host", "api.example.invalid",
+         "--email", "owner@example.invalid",
+         "--output", str(path), "--force"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _generated_env(tmp_path: Path) -> dict:
+    path = tmp_path / ".env.production"
+    _run_generator(path)
+    values = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            values[key] = value
+    return values
 
 
 class TestSecretsCannotBeCommitted:
@@ -113,15 +197,45 @@ class TestNothingIsExposedWithoutTLS:
             "PostgreSQL is reachable from the internet"
         )
 
-    def test_nothing_else_wants_port_80(self):
-        """Caddy needs 80 for the ACME challenge, and two containers
-        cannot hold one port -- the overlay simply would not start."""
+    def test_nothing_else_wants_a_port_caddy_holds(self):
+        """Caddy needs 80 for the ACME challenge and 443 for TLS, and
+        two containers cannot hold one port -- the overlay simply
+        would not start.
+
+        Both ports, not just 80: the mutation that moved the API's
+        default to 443 went unnoticed by a check that only knew
+        about one of them.
+        """
+        caddy = compose("docker-compose.caddy.yml")["services"]["caddy"]
+        held = {mapping.split(":")[0] for mapping in caddy["ports"]}
         base = compose("docker-compose.production.yml")["services"]
         for name, service in base.items():
             for mapping in service.get("ports", []):
-                host = mapping.split(":")[-2]
-                assert "80" != host.strip("${}").split(":-")[-1], (
-                    f"{name} takes host port 80, which Caddy needs"
+                assert _host_port(mapping, {}) not in held, (
+                    f"{name} takes host port {_host_port(mapping, {})}, "
+                    f"which Caddy holds"
+                )
+
+    def test_nothing_else_wants_port_80_once_the_template_is_applied(self):
+        """The compose defaults were never the problem.
+
+        The test above reads `${FRONTEND_PUBLIC_PORT:-8080}` and sees
+        8080, which is the value nobody uses: the runbook says to
+        copy `.env.production.example`, and that file set
+        FRONTEND_PUBLIC_PORT=80. So the documented deployment put the
+        dashboard and Caddy on the same host port, and the overlay
+        that was supposed to provide TLS could not bind. A guard that
+        checks a default while an env file overrides it is checking
+        the wrong number.
+        """
+        template = _template_values()
+        base = compose("docker-compose.production.yml")["services"]
+        for name, service in base.items():
+            for mapping in service.get("ports", []):
+                host = _host_port(mapping, template)
+                assert host not in _caddy_ports(), (
+                    f"{name} takes host port {host} once "
+                    f".env.production.example is applied; Caddy needs it"
                 )
 
 
@@ -148,20 +262,45 @@ class TestTheTLSOverlayIsCoherent:
         # the property the tag took away.
         yaml.safe_load(text)
 
-    def test_every_variable_caddy_reads_is_one_the_generator_writes(self):
+    def test_every_variable_caddy_reads_is_one_the_generator_writes(self, tmp_path):
         """The Caddyfile is substituted at runtime, so a name that
         nothing sets becomes an empty hostname and Caddy answers
-        every request with a certificate error."""
+        every request with a certificate error.
+
+        This used to read the generator's *source* with two regexes
+        looking for assignment-shaped text. Moving those three names
+        from an appended f-string into the replacement table -- which
+        changed nothing about the file produced -- broke the guard,
+        which is the tell that it was never checking the file. It
+        runs the generator now and reads the result.
+        """
         caddyfile = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
         used = set(re.findall(r"\{\$([A-Z_]+)\}", caddyfile))
-        generator = (ROOT / "scripts" / "make_production_env.py").read_text(
-            encoding="utf-8")
-        written = set(re.findall(r"^([A-Z_]+)=\{", generator, re.MULTILINE))
-        written |= set(re.findall(r'f"([A-Z_]+)=', generator))
-        missing = used - written
+        written = _generated_env(tmp_path)
+        missing = {name for name in used if not written.get(name)}
         assert not missing, (
-            f"the Caddyfile reads {sorted(missing)} and nothing writes them"
+            f"the Caddyfile reads {sorted(missing)} and the generator "
+            "leaves them empty or absent"
         )
+        # Present is not enough: the template ships placeholder
+        # hostnames, so a generator that stopped substituting would
+        # leave `app.yourdomain.com` in place and still satisfy a
+        # check that only asks whether the key has a value.
+        assert written["APP_HOST"] == "app.example.invalid"
+        assert written["API_HOST"] == "api.example.invalid"
+        assert written["TLS_EMAIL"] == "owner@example.invalid"
+
+    def test_the_generator_fills_the_hostnames_in_rather_than_appending(
+            self, tmp_path):
+        """A second APP_HOST line is a coin toss over which hostname
+        Caddy asks a certificate authority for."""
+        path = tmp_path / ".env.production"
+        _run_generator(path)
+        keys = [line.split("=", 1)[0]
+                for line in path.read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.startswith("#") and "=" in line]
+        duplicates = sorted({key for key in keys if keys.count(key) > 1})
+        assert not duplicates, f"written twice: {duplicates}"
 
     def test_caddy_is_passed_what_the_caddyfile_reads(self):
         caddyfile = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
