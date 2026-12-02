@@ -488,6 +488,57 @@ export type WeeklyBriefSend = {
   skipped_reason?: string | null;
 };
 
+/** Measured against the running API rather than guessed: the first
+ *  draft of these types invented four fields that do not exist and
+ *  missed six that do. */
+export type RecanonicaliseReport = {
+  dry_run: boolean;
+  entities: number;
+  /** Rows whose stored canonical name no longer matches what
+   *  `canonicalize()` would produce. */
+  stale: number;
+  rewritten: number;
+  /** Rows that would collide once rewritten, and so be merged away. */
+  merges: number;
+  sample?: unknown[];
+  merge_sample?: unknown[];
+};
+
+export type WatchlistResolveReport = {
+  country_code: string;
+  applied: boolean;
+  considered: number;
+  resolved: unknown[];
+  /** More than one registry entity matched, so nothing was attached. */
+  ambiguous: unknown[];
+  unresolved: unknown[];
+};
+
+export type DailyBriefSendReport = {
+  country_code: string;
+  considered: number;
+  /** On a dry run this is what *would* have been sent; `would_send`
+   *  carries the same number and is the one to read. */
+  sent: number;
+  failed: number;
+  skipped_no_address: number;
+  skipped_opted_out: number;
+  errors: unknown[];
+  dry_run: boolean;
+  would_send?: number;
+  subjects?: string[];
+};
+
+export type EntityReviewSummary = {
+  total_queued: number;
+  corroborated: number;
+  repeated: number;
+  thin: number;
+  tier?: string;
+  note?: string;
+  candidates?: unknown[];
+};
+
 export type SavedSearch = {
   id: number;
   title: string;
@@ -2661,6 +2712,23 @@ export const api = {
   timeline: (dateBasis = "published") =>
     request<TimelinePoint[]>(`/api/v1/timeline/daily?days=90&date_basis=${dateBasis}`),
   alerts: () => request<Alert[]>("/api/v1/alerts"),
+  /* The maintenance routes. Each takes the harmless side by default
+     on the server; `dryRun`/`apply` is required here so a caller
+     cannot omit it and get the real run by accident. */
+  recanonicaliseEntities: (dryRun: boolean) =>
+    post<RecanonicaliseReport>(
+      `/api/v1/admin/entities/recanonicalize?dry_run=${dryRun}`, {},
+    ),
+  resolveWatchlistNames: (apply: boolean, countryCode = "mk") =>
+    post<WatchlistResolveReport>(
+      `/api/v1/admin/watchlist/resolve?country_code=${countryCode}&apply=${apply}`, {},
+    ),
+  sendDailyBriefs: (dryRun: boolean, countryCode = "mk") =>
+    post<DailyBriefSendReport>(
+      `/api/v1/admin/briefs/daily/send?country_code=${countryCode}&dry_run=${dryRun}`, {},
+    ),
+  entityReviewSummary: () =>
+    request<EntityReviewSummary>("/api/v1/admin/entities/review/summary"),
   weeklyBriefSubscribers: (countryCode = "mk") =>
     request<WeeklyBriefSubscribers>(
       `/api/v1/admin/briefs/weekly/subscribers?country_code=${countryCode}`,

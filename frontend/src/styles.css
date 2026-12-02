@@ -5549,3 +5549,67 @@ strong {
   color: var(--critical-600);
   font-size: 13px;
 }
+
+/* Look before you change it. One block per job: what it is, a
+   preview, and — only once the preview has counted something — the
+   real thing, in the colour that means it cannot be undone. */
+.dry-run {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.dry-run:first-of-type {
+  border-top: 0;
+}
+
+.dry-run-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dry-run-detail {
+  margin: 4px 0 0;
+  max-width: 54ch;
+  color: var(--subtle);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.dry-run-result {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.dry-run-confirm {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--critical-600);
+  border-radius: 8px;
+}
+
+.dry-run-confirm p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.dry-run-danger {
+  background: var(--critical-600);
+  color: #fff;
+  border: 0;
+}
+
+.dry-run-problem {
+  margin: 10px 0 0;
+  color: var(--critical-600);
+  font-size: 13px;
+}
+
+.maintenance-queue {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
