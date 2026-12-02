@@ -2695,8 +2695,13 @@ export const api = {
     request<AttackChangeReport>(`/api/v1/clients/${clientId}/changes?days=${days}`),
   verificationDesk: (clientId: number, days = 7) =>
     request<VerificationDesk>(`/api/v1/clients/${clientId}/verification?days=${days}`),
-  weeklyBrief: (countryCode = "mk") =>
-    request<WeeklyBrief>(`/api/v1/briefs/weekly?country_code=${countryCode}`),
+  /** The brief is stored once and its prose rendered on the way
+   *  out, so the language belongs on the request rather than in the
+   *  stored copy. */
+  weeklyBrief: (countryCode = "mk", language = "mk") =>
+    request<WeeklyBrief>(
+      `/api/v1/briefs/weekly?country_code=${countryCode}&language=${language}`,
+    ),
   clientChat: (clientId: number, input: ClientChatInput) =>
     post<ClientChatResponse>(`/api/v1/clients/${clientId}/chat`, input),
   generateClientDailyBriefReport: (clientId: number) =>

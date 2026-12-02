@@ -65,7 +65,7 @@ from src.intelligence.verification import (
     build_verification_desk,
     does_own_reporting,
 )
-from src.intelligence import offices, precedent, weekly_brief
+from src.intelligence import offices, precedent, weekly_brief, weekly_brief_text
 from src.delivery import brief_email
 from src.intelligence.digest import (
     build_reader_digest,
@@ -3140,6 +3140,14 @@ def get_daily_intelligence_brief(
 @app.get("/api/v1/briefs/weekly")
 def get_public_weekly_brief(
     country_code: str = "mk",
+    language: str = Query(
+        default="mk",
+        description=(
+            "The reader's language. The brief is stored once and its "
+            "prose rendered on the way out, so one brief serves all "
+            "three and a wording fix reaches the ones already written."
+        ),
+    ),
     db: Session = Depends(get_db),
 ):
     """The free weekly brief. The one endpoint here with no bearer token.
@@ -3170,12 +3178,18 @@ def get_public_weekly_brief(
             ),
         )
     payload = dict(stored.payload or {})
+    # The stored English stays underneath; the reader's language is
+    # laid over it. Anything that is not ours to translate -- the
+    # story titles, which are the outlets' own headlines, and the
+    # citations -- comes through untouched.
+    rendered = weekly_brief_text.rendered(payload, language)
     return {
         "id": stored.id,
         "title": stored.title,
         "country_code": stored.country_code,
         "published_at": stored.updated_at or stored.created_at,
         **payload,
+        **rendered,
     }
 
 

@@ -112,6 +112,9 @@ CHROME = {
         "unsubscribe": "Одјава",
         "why": "Ја добивате оваа порака затоа што ја потврдивте претплатата на",
         "read_online": "Прочитајте го на веб",
+        "opening_ungrouped_one": "{articles} статија е собрана во {window} и сè уште не е групирана во приказна. Ништо подолу не недостига од неделата; групирањето не е извршено.",
+        "opening_ungrouped_other": "{articles} статии се собрани во {window} и ниту една сè уште не е групирана во приказна. Ништо подолу не недостига од неделата; групирањето не е извршено.",
+        "opening_nothing": "Нема зачувана покриеност за {window}. Ова е празнина во тоа што го собравме, а не мирна недела.",
         "opening_one": "{articles} статија е собрана во {window}. {stories} подолу, {multi} пренесени од повеќе од еден портал.",
         "opening_other": "{articles} статии се собрани во {window}. {stories} подолу, {multi} пренесени од повеќе од еден портал.",
         "stories_one": "{count} приказна",
@@ -138,6 +141,9 @@ CHROME = {
         "unsubscribe": "Çregjistrohu",
         "why": "E merrni këtë mesazh sepse e konfirmuat abonimin më",
         "read_online": "Lexoje në internet",
+        "opening_ungrouped_one": "{articles} artikull u mblodh në {window} dhe ende nuk është grupuar në një histori. Asgjë më poshtë nuk mungon nga java; grupimi nuk ka funksionuar.",
+        "opening_ungrouped_other": "{articles} artikuj u mblodhën në {window} dhe asnjë prej tyre nuk është grupuar ende në një histori. Asgjë më poshtë nuk mungon nga java; grupimi nuk ka funksionuar.",
+        "opening_nothing": "Nuk ka mbulim të ruajtur për {window}. Kjo është një mangësi në atë që mblodhëm, jo një javë e qetë.",
         "opening_one": "{articles} artikull u mblodh në {window}. {stories} më poshtë, {multi} të përcjella nga më shumë se një portal.",
         "opening_other": "{articles} artikuj u mblodhën në {window}. {stories} më poshtë, {multi} të përcjella nga më shumë se një portal.",
         "stories_one": "{count} histori",
@@ -164,6 +170,9 @@ CHROME = {
         "unsubscribe": "Unsubscribe",
         "why": "You are receiving this because you confirmed a subscription on",
         "read_online": "Read it on the web",
+        "opening_ungrouped_one": "{articles} article was collected in {window}, and it has not been grouped into a story yet. Nothing below is missing from the week; the grouping has not run.",
+        "opening_ungrouped_other": "{articles} articles were collected in {window}, and none of them has been grouped into a story yet. Nothing below is missing from the week; the grouping has not run.",
+        "opening_nothing": "No stored coverage for {window}. This is a gap in what we collected, not a quiet week.",
         "opening_one": "{articles} article was collected in {window}. {stories} below, {multi} of them carried by more than one outlet.",
         "opening_other": "{articles} articles were collected in {window}. {stories} below, {multi} of them carried by more than one outlet.",
         "stories_one": "{count} story",
@@ -686,8 +695,19 @@ def opening_sentence(payload: dict[str, Any], words: dict[str, str], language: s
     stories = payload.get("stories") or []
     articles = payload.get("article_count")
     window = window_label(payload, language) or payload.get("window_label") or ""
-    if not isinstance(articles, int) or not stories:
+    if not isinstance(articles, int):
         return str(payload.get("opening") or "")
+    if not stories:
+        # The two silences, and they are different problems: no
+        # articles at all is a collection gap, articles with no
+        # clusters is the grouping not having run. Both fell through
+        # to the stored English here, so on any week the clusterer
+        # had not run every subscriber got one English sentence in
+        # an otherwise Macedonian message -- and so did the page.
+        if not articles:
+            return words["opening_nothing"].format(window=window)
+        key = f"opening_ungrouped_{plural_category(language, articles)}"
+        return words[key].format(articles=articles, window=window)
     multi = sum(1 for story in stories if (story.get("source_count") or 0) >= 2)
     key = f"opening_{plural_category(language, articles)}"
     return words[key].format(
