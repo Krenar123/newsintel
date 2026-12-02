@@ -10,6 +10,7 @@ import { AlertHistory, UnreadNotifications } from "./notifications";
 import { AccessRecord } from "./accessRecord";
 import { WeeklyBriefPage } from "./weeklyBrief";
 import { AdminNewsletter } from "./adminNewsletter";
+import { AdminMaintenance } from "./adminMaintenance";
 import { WatchlistEditor } from "./watchlistEditor";
 import { AdminFacebookPages } from "./adminFacebook";
 import * as clientRisk from "./clientRiskActions";
@@ -2999,6 +3000,9 @@ export function App() {
                   are the same question from either end: is there
                   anything to send, and can it go. */}
               <AdminNewsletter />
+
+
+              <AdminMaintenance />
 
 
               <AdminEntitlements />

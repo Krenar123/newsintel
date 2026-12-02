@@ -2545,16 +2545,47 @@ exact: one counted `setArmed(false)` across the file and passed with
 one of four deleted, and two matched a string that appears in both
 the dry-run and the sent branch, so emptying one of them passed.
 
+### The rest of them — 2 December 2026
+
+`frontend/src/adminMaintenance.tsx` takes the three that matter:
+recanonicalise the entity table, attach registry entities to
+watchlist names, and send today's client briefs. Two of those are
+the ones the project notes say to re-run after a registry change —
+work somebody was expected to remember, with no reminder and no way
+to do it. The entity review queue's size is on the same panel.
+
+**One implementation of "look before you change it."** Four routes
+now share the shape — the weekly send, the daily send,
+recanonicalise and watchlist resolve — and each server default is
+deliberate and documented ("rewriting the column every lookup
+depends on is not something to discover afterwards"). A screen
+undoes all of that by wiring one button to the apply call, so
+`frontend/src/dryRunAction.tsx` is the discipline in one place: the
+preview is the ordinary path, the real run is **not rendered** until
+a preview has counted something, and a failure or a new preview
+takes it away again. `adminMaintenance.tsx` holds no arming logic of
+its own, and a test fails if it grows any.
+
+### The build is the instrument now
+
+The first draft of the four response types invented four fields
+that do not exist and missed six that do. They were corrected
+against the running API, and then the build caught a fifth mistake:
+the daily send has no `skipped_reason` — it reports
+`skipped_no_address` and `skipped_opted_out` per client, which is
+more useful, because an address missing and an opt-out are
+different problems and an operator can fix one of them.
+
+Thirteen mutations reverted, thirteen caught, after two guards were
+made exact: one asserted a JSX prop that is rendered inline, and the
+backtick check matched anything between double quotes — which in a
+`.tsx` file is mostly JSX — and failed on five of its own matches.
+
 ### Still without a button
 
-`POST /admin/briefs/daily/send`, `POST /admin/clients/{id}/daily-brief`,
-`POST /admin/watchlist/resolve`, `POST /admin/entities/recanonicalize`,
-`GET /admin/entities/review/summary`, `GET /admin/legal/review-queue`,
-and editing or deleting a Facebook page monitor. Each has a script
-or a scheduler behind it, and two of them — recanonicalise and
-watchlist resolve — are the ones the memory notes say to re-run
-after a registry change. They are the remaining admin work and
-nobody is blocked on them.
+`POST /admin/clients/{id}/daily-brief` (one client rather than all),
+`GET /admin/legal/review-queue`, and editing or deleting a Facebook
+page monitor. Nobody is blocked on any of them.
 
 ## G. Small things that are already there
 

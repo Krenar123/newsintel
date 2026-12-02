@@ -100,11 +100,14 @@ half has a panel — subscriber counts, compose, dry run, and a send
 that is not rendered until a dry run has said how many it would be.
 See `PRODUCT_DIRECTION.md` §T.
 
-Still without a button: daily-brief send, one client's daily brief,
-watchlist resolve, recanonicalise, the entity review summary, the
-legal review queue, and Facebook page edit/delete. Each has a script
-behind it; recanonicalise and watchlist resolve are the two the
-memory notes say to re-run after a registry change.
+The maintenance half followed on 2 December: recanonicalise,
+watchlist resolve and the daily send, all through one shared
+look-before-you-change-it control, with the review queue's size
+beside them.
+
+**Phase 1 is done.** What is left of it is three routes nobody is
+blocked on: one client's daily brief, the legal review queue, and
+Facebook page edit/delete.
 
 **8. ~~PostgreSQL parity.~~ DONE 1 December 2026.** PostgreSQL 16 was
 already installed here; the nine tests were skipped for want of an
