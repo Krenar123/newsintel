@@ -95,10 +95,16 @@ hole that was already shipping, where every subscriber got one
 English sentence on any week the clusterer had not run. See
 `PRODUCT_DIRECTION.md` §R and §S.
 
-**7. Admin leftovers.** *One session for the lot.* Daily-brief send,
-watchlist resolve, entity review summary, legal review queue,
-recanonicalize, weekly-brief compose/send and its subscriber list,
-Facebook page edit and delete. Each is a button over a tested route.
+**7. Admin leftovers.** *Part done, 2 December 2026.* The newsletter
+half has a panel — subscriber counts, compose, dry run, and a send
+that is not rendered until a dry run has said how many it would be.
+See `PRODUCT_DIRECTION.md` §T.
+
+Still without a button: daily-brief send, one client's daily brief,
+watchlist resolve, recanonicalise, the entity review summary, the
+legal review queue, and Facebook page edit/delete. Each has a script
+behind it; recanonicalise and watchlist resolve are the two the
+memory notes say to re-run after a registry change.
 
 **8. ~~PostgreSQL parity.~~ DONE 1 December 2026.** PostgreSQL 16 was
 already installed here; the nine tests were skipped for want of an
