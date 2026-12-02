@@ -454,6 +454,40 @@ export type ClientChatConversation = {
   messages?: ClientChatTurn[];
 };
 
+export type WeeklyBriefSubscribers = {
+  country_code: string;
+  /** By status. Who is on the list is deliberately not served:
+   *  "a route that exists is a route that leaks." */
+  counts: Record<string, number>;
+  email_enabled: boolean;
+  sender_identity_set: boolean;
+};
+
+export type WeeklyBriefComposed = {
+  id: number;
+  title: string;
+  stories: number;
+  generation?: { mode?: string; model?: string | null };
+  window?: { start?: string; end?: string };
+};
+
+/** What a send reports. A dry run composes every message in full --
+ *  headers, per-recipient unsubscribe tokens, both bodies -- and
+ *  sends none, so `would_send` is what would actually go out. */
+export type WeeklyBriefSend = {
+  dry_run: boolean;
+  would_send?: number;
+  sample_subject?: string | null;
+  sent?: number;
+  failed?: number;
+  skipped?: number;
+  /** Why nothing went out. The server has always reported this and
+   *  the first version of the panel dropped it, so an operator with
+   *  a confirmed subscriber on the list saw "0 would go out" and no
+   *  reason -- the answer was in the response. */
+  skipped_reason?: string | null;
+};
+
 export type SavedSearch = {
   id: number;
   title: string;
@@ -2627,6 +2661,23 @@ export const api = {
   timeline: (dateBasis = "published") =>
     request<TimelinePoint[]>(`/api/v1/timeline/daily?days=90&date_basis=${dateBasis}`),
   alerts: () => request<Alert[]>("/api/v1/alerts"),
+  weeklyBriefSubscribers: (countryCode = "mk") =>
+    request<WeeklyBriefSubscribers>(
+      `/api/v1/admin/briefs/weekly/subscribers?country_code=${countryCode}`,
+    ),
+  composeWeeklyBrief: (countryCode = "mk") =>
+    post<WeeklyBriefComposed>(
+      `/api/v1/admin/briefs/weekly?country_code=${countryCode}`, {},
+    ),
+  /** `dryRun` is required rather than defaulted. The server defaults
+   *  it to true because this is the one route that puts something in
+   *  a stranger's inbox; a client that could omit it would be the
+   *  thing that quietly sends. */
+  sendWeeklyBrief: (dryRun: boolean, countryCode = "mk") =>
+    post<WeeklyBriefSend>(
+      `/api/v1/admin/briefs/weekly/send?country_code=${countryCode}&dry_run=${dryRun}`,
+      {},
+    ),
   /** `consent` is required by the schema and has no default, on
    *  purpose: "a pre-ticked box is not consent under the ЗЗЛП any
    *  more than it is under the GDPR", so a form that forgets it

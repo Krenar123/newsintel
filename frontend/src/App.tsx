@@ -9,6 +9,7 @@ import { SecondFactorSetup } from "./secondFactor";
 import { AlertHistory, UnreadNotifications } from "./notifications";
 import { AccessRecord } from "./accessRecord";
 import { WeeklyBriefPage } from "./weeklyBrief";
+import { AdminNewsletter } from "./adminNewsletter";
 import { WatchlistEditor } from "./watchlistEditor";
 import { AdminFacebookPages } from "./adminFacebook";
 import * as clientRisk from "./clientRiskActions";
@@ -2992,6 +2993,12 @@ export function App() {
 
 
               <AdminBriefReadiness clientBriefReadinessData={clientBriefReadinessData} />
+
+
+              {/* Beside the brief readiness panel, because the two
+                  are the same question from either end: is there
+                  anything to send, and can it go. */}
+              <AdminNewsletter />
 
 
               <AdminEntitlements />

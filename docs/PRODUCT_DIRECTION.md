@@ -2491,6 +2491,71 @@ The `портал` / `медиум` question is a real one for that review: the
 corpus includes two television stations, and `портал` means a news
 website.
 
+## T. Publishing the brief, from a screen — 2 December 2026
+
+§R gave the free brief a reader and, in doing so, made a new
+instance of the gap §I is about: composing it, counting the list and
+sending it were three tested routes with no caller, so **the only
+way to put a brief on the public page was a `curl`.**
+
+`frontend/src/adminNewsletter.tsx` is the panel: how many have
+confirmed, write this week's brief, dry run, send.
+
+### The send is the one control that reaches a stranger
+
+Everything else in this product shows an operator something. This
+puts a message in somebody's inbox and cannot be undone. The server
+already defaults `dry_run` to true for exactly that reason and
+composes every message in full on a dry run — headers,
+per-recipient unsubscribe tokens, both bodies — so what it reports
+is what would go out.
+
+The screen keeps that shape rather than undoing it. The real send
+**is not rendered at all** until a dry run has returned a number
+greater than zero, the button carries that number, and writing a new
+brief, a failure or the send itself disarms it again. `dry_run` is a
+required argument in the API client rather than a defaulted one, so
+a caller that forgets it does not compile.
+
+### "0 would go out" is not an answer
+
+With a confirmed subscriber on the list, the first dry run reported
+zero and said nothing else. The reason was in the response the whole
+time — `skipped_reason: "disabled"`, because `SMTP_ENABLED` is off —
+and the panel was throwing it away. Every reason the server can emit
+now has a sentence, and a test reads the reasons **out of
+`brief_email.py`** so a new one fails here rather than reaching an
+operator as a bare word.
+
+A failed read of the list says so rather than rendering as an empty
+list, because sending on the strength of a failed read is the one
+mistake here that cannot be taken back.
+
+### What the route deliberately does not do
+
+`GET /admin/briefs/weekly/subscribers` returns counts by status and
+no addresses: "nobody needs a route that prints a political
+newsletter's subscriber addresses, and a route that exists is a
+route that leaks." The panel says so on the screen, and a test
+fails if the query ever selects an email column.
+
+Guarded in `tests/test_newsletter_panel.py` (twenty-three). Ten
+mutations reverted, ten caught, after three guards had to be made
+exact: one counted `setArmed(false)` across the file and passed with
+one of four deleted, and two matched a string that appears in both
+the dry-run and the sent branch, so emptying one of them passed.
+
+### Still without a button
+
+`POST /admin/briefs/daily/send`, `POST /admin/clients/{id}/daily-brief`,
+`POST /admin/watchlist/resolve`, `POST /admin/entities/recanonicalize`,
+`GET /admin/entities/review/summary`, `GET /admin/legal/review-queue`,
+and editing or deleting a Facebook page monitor. Each has a script
+or a scheduler behind it, and two of them — recanonicalise and
+watchlist resolve — are the ones the memory notes say to re-run
+after a registry change. They are the remaining admin work and
+nobody is blocked on them.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

@@ -5490,3 +5490,62 @@ strong {
   margin-top: 2px;
   flex: none;
 }
+
+/* Publishing the weekly brief. The send is the one control in this
+   product that puts something in a stranger's inbox, so it does not
+   look like the others and it is not reachable until a dry run has
+   said how many that is. */
+.newsletter-counts {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.newsletter-warning {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--warn-50, var(--sunken));
+  color: var(--warn-600);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.newsletter-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.newsletter-note,
+.newsletter-preview p {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.newsletter-send {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--critical-600);
+  border-radius: 8px;
+}
+
+.newsletter-send p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.newsletter-danger {
+  background: var(--critical-600);
+  color: #fff;
+  border: 0;
+}
+
+.newsletter-problem {
+  margin: 12px 0 0;
+  color: var(--critical-600);
+  font-size: 13px;
+}
