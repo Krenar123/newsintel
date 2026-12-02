@@ -179,6 +179,24 @@ const en: Dictionary = {
   "watch.request": "Ask us to add {name}",
   "watch.requested": "Asked for: {names}. We will tell you once it is on.",
   "watch.requestFailed": "Could not send that request.",
+
+  "brief.title": "The week in Macedonian media",
+  "brief.standfirst": "What was covered, by whom, and how widely. Free, once a week, with every source linked.",
+  "brief.none": "No brief has been published yet. It is written on Sunday evening.",
+  "brief.failed": "Could not load the brief just now. Try again shortly.",
+  "brief.loading": "Loading the latest brief…",
+  "brief.published": "Published {date}",
+  "brief.sources": { "one": "{count} outlet", "other": "{count} outlets" },
+  "brief.subscribeTitle": "Have it by email",
+  "brief.email": "Your email address",
+  "brief.subscribe": "Send it to me",
+  "brief.sending": "Sending…",
+  "brief.consent": "Send me the weekly brief. One email a week, unsubscribe from any of them, and my address is not passed on.",
+  "brief.pending": "If that address can receive mail, a confirmation has been sent to it. The brief starts arriving once you click the link in it.",
+  "brief.throttled": "That is a lot of requests from here. Try again in a few minutes.",
+  "brief.emailOff": "Email is not switched on yet, so nobody can be subscribed. The brief above is the whole thing — it is free to read and to forward.",
+  "brief.subscribeFailed": "Could not sign you up just now. Try again shortly.",
+  "brief.signIn": "Already a client? Sign in",
 };
 
 const mk: Dictionary = {
@@ -309,6 +327,24 @@ const mk: Dictionary = {
   "watch.request": "Побарајте да го додадеме {name}",
   "watch.requested": "Побарано: {names}. Ќе ве известиме кога ќе биде вклучено.",
   "watch.requestFailed": "Не можевме да го испратиме барањето.",
+
+  "brief.title": "Неделата во македонските медиуми",
+  "brief.standfirst": "Што беше покриено, од кого и колку широко. Бесплатно, еднаш неделно, со линк до секој извор.",
+  "brief.none": "Уште нема објавен бриф. Се пишува во недела навечер.",
+  "brief.failed": "Не можевме да го вчитаме брифот. Обидете се повторно набрзо.",
+  "brief.loading": "Го вчитувам последниот бриф…",
+  "brief.published": "Објавено {date}",
+  "brief.sources": { "one": "{count} медиум", "other": "{count} медиуми" },
+  "brief.subscribeTitle": "Примајте го по е-пошта",
+  "brief.email": "Вашата е-пошта",
+  "brief.subscribe": "Испратете ми го",
+  "brief.sending": "Испраќам…",
+  "brief.consent": "Испраќајте ми го неделниот бриф. Една порака неделно, можам да се отпишам од секоја, а мојата адреса не се пренесува.",
+  "brief.pending": "Ако таа адреса може да прима пошта, потврда е испратена. Брифот почнува да стигнува откако ќе кликнете на линкот во неа.",
+  "brief.throttled": "Премногу барања одтука. Обидете се повторно за неколку минути.",
+  "brief.emailOff": "Е-поштата уште не е вклучена, па никој не може да се запише. Брифот погоре е целиот — бесплатен е за читање и за споделување.",
+  "brief.subscribeFailed": "Не можевме да ве запишеме. Обидете се повторно набрзо.",
+  "brief.signIn": "Веќе сте клиент? Најавете се",
 };
 
 const sq: Dictionary = {
@@ -439,6 +475,24 @@ const sq: Dictionary = {
   "watch.request": "Kërkoni që të shtojmë {name}",
   "watch.requested": "Kërkuar: {names}. Do t’ju njoftojmë kur të jetë aktiv.",
   "watch.requestFailed": "Nuk mundëm ta dërgojmë këtë kërkesë.",
+
+  "brief.title": "Java në mediat maqedonase",
+  "brief.standfirst": "Çfarë u mbulua, nga kush dhe sa gjerësisht. Falas, një herë në javë, me çdo burim të lidhur.",
+  "brief.none": "Ende nuk është botuar asnjë përmbledhje. Shkruhet të dielave në mbrëmje.",
+  "brief.failed": "Nuk mundëm ta ngarkojmë përmbledhjen tani. Provoni sëshpejti.",
+  "brief.loading": "Duke ngarkuar përmbledhjen e fundit…",
+  "brief.published": "Botuar më {date}",
+  "brief.sources": { "one": "{count} media", "other": "{count} media" },
+  "brief.subscribeTitle": "Merreni me email",
+  "brief.email": "Adresa juaj e email-it",
+  "brief.subscribe": "Dërgoma",
+  "brief.sending": "Duke dërguar…",
+  "brief.consent": "Më dërgoni përmbledhjen javore. Një email në javë, mund të ç'regjistrohem nga secili, dhe adresa ime nuk i jepet askujt.",
+  "brief.pending": "Nëse ajo adresë mund të marrë email, një konfirmim është dërguar. Përmbledhja fillon të vijë sapo të klikoni lidhjen në të.",
+  "brief.throttled": "Shumë kërkesa nga këtu. Provoni përsëri pas disa minutash.",
+  "brief.emailOff": "Email-i nuk është aktivizuar ende, prandaj askush nuk mund të regjistrohet. Përmbledhja më sipër është e tëra — falas për ta lexuar dhe për ta përcjellë.",
+  "brief.subscribeFailed": "Nuk mundëm t’ju regjistronim tani. Provoni sëshpejti.",
+  "brief.signIn": "Tashmë klient? Hyni",
 };
 
 const DICTIONARIES: Record<Language, Dictionary> = { en, mk, sq };

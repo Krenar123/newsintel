@@ -2627,6 +2627,20 @@ export const api = {
   timeline: (dateBasis = "published") =>
     request<TimelinePoint[]>(`/api/v1/timeline/daily?days=90&date_basis=${dateBasis}`),
   alerts: () => request<Alert[]>("/api/v1/alerts"),
+  /** `consent` is required by the schema and has no default, on
+   *  purpose: "a pre-ticked box is not consent under the ЗЗЛП any
+   *  more than it is under the GDPR", so a form that forgets it
+   *  fails loudly rather than signing somebody up quietly. It is
+   *  required here too, rather than defaulted, so this client cannot
+   *  be the thing that forgets. */
+  subscribeToWeeklyBrief: (input: {
+    email: string;
+    consent: true;
+    language?: string;
+    country_code?: string;
+  }) => post<{ status: string; message: string }>(
+    "/api/v1/briefs/weekly/subscribe", input,
+  ),
   clientConversations: (clientId: number) =>
     request<ClientChatConversation[]>(
       `/api/v1/clients/${clientId}/chat/conversations?limit=20`,

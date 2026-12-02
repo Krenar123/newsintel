@@ -425,10 +425,22 @@ def _opening(stories: list[BriefStory], article_count: int, window: WeekWindow) 
         # job not having run -- and sends somebody to fix the wrong
         # thing.
         if article_count:
+            # "article(s)" is a developer's plural, and this sentence
+            # is the first thing a reader of the free brief sees on a
+            # week the clustering has not run. The branch below
+            # already spells "story"/"stories" out; this one did not.
+            # "article(s)" is a developer's plural, and this sentence
+            # is the first thing a reader of the free brief sees on a
+            # week the clustering has not run. The verb has to agree
+            # with it, or fixing the noun alone just moves the error.
+            counted = (
+                "1 article was" if article_count == 1
+                else f"{article_count} articles were"
+            )
             return (
-                f"{article_count} article(s) were collected in {window.label}, "
-                "and none of them has been grouped into a story yet. Nothing "
-                "below is missing from the week; the grouping has not run."
+                f"{counted} collected in {window.label}, and none of them "
+                "has been grouped into a story yet. Nothing below is "
+                "missing from the week; the grouping has not run."
             )
         return (
             f"No stored coverage for {window.label}. This is a gap in what we "

@@ -170,6 +170,46 @@ class TestTheTLSOverlayIsCoherent:
         assert used <= set(env), f"not passed into the container: {used - set(env)}"
 
 
+class TestTheFrontendCheckActuallyChecks:
+    """`npx tsc --noEmit` in `frontend/` compiles nothing.
+
+    `tsconfig.json` there is a solution file -- `"files": []` and two
+    references -- so a bare `tsc` has no inputs, exits zero, and
+    reports nothing. It was used as "the typecheck" repeatedly on
+    2 December 2026 and passed over duplicate type declarations and
+    half a dozen real errors that `tsc -b` then found. A check that
+    cannot fail is worse than no check: it is a reason not to run
+    the real one.
+
+    The real one is `npm run build`, which is `tsc -b && vite build`,
+    and the release gate runs it.
+    """
+
+    def test_a_bare_typecheck_has_no_inputs(self):
+        import json
+        config = json.loads(
+            (ROOT / "frontend" / "tsconfig.json").read_text(encoding="utf-8")
+        )
+        assert config.get("files") == [] and "include" not in config, (
+            "frontend/tsconfig.json now has inputs of its own. If a bare "
+            "`tsc --noEmit` checks the app, say so and delete this test; "
+            "until then it does not."
+        )
+
+    def test_the_build_script_is_the_project_build(self):
+        import json
+        package = json.loads(
+            (ROOT / "frontend" / "package.json").read_text(encoding="utf-8")
+        )
+        assert package["scripts"]["build"].startswith("tsc -b"), (
+            "the only command that typechecks the app is the build"
+        )
+
+    def test_the_release_gate_runs_it(self):
+        gate = (ROOT / "scripts" / "release_gate.py").read_text(encoding="utf-8")
+        assert "build" in gate and "npm" in gate
+
+
 class TestTheRunbookMatchesTheFiles:
     def test_it_names_the_overlay(self):
         runbook = (ROOT / "docs" / "DEPLOY_VPS.md").read_text(encoding="utf-8")

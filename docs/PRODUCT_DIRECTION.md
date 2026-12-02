@@ -2333,6 +2333,110 @@ second `useQuery` for `client-dashboard` still fails it.
 **This closes §I**: all four capabilities that were built on the
 server with no way to reach them now have pages.
 
+## R. The free brief has a page — 2 December 2026
+
+Section 5: "a weekly what-happened-with-sources that a reader can
+forward is the cheapest way this product gets its next client, and a
+newsletter behind a login is not forwarded." The endpoint has been
+deliberately unauthenticated since it was written and
+`POST /briefs/weekly/subscribe` sat beside it with nobody to call
+it, so **the one free thing had no door**: the subscribe handler's
+own error message pointed a reader at `/api/v1/briefs/weekly`, which
+answers with JSON.
+
+Less was missing than the roadmap said. Confirming and
+unsubscribing already answer with real pages, server-rendered in the
+subscriber's own language, with RFC 8058 one-click handled and a GET
+that deliberately does not unsubscribe (a mail provider's link
+scanner would otherwise do it on the reader's behalf). What was
+missing was the front: `/brief`, checked before the invitation,
+before the second factor and before the login screen, because a
+reader has none of those.
+
+### The schema refused my first version, correctly
+
+`BriefSubscribeRequest.consent` is required, must be true, and has
+**no default** — "a pre-ticked box is not consent under the ЗЗЛП any
+more than it is under the GDPR, so a form that forgets it fails
+loudly here instead of signing somebody up quietly." My page sent a
+*notice* — a sentence under the form saying what would happen — and
+got a 422. It asks now: an unticked box, a submit that stays
+disabled until it is ticked, and `consent: true` typed as the
+literal in the API client so a caller that omits it fails to
+compile.
+
+### What a reader is told when email is off
+
+`SMTP_ENABLED` is false until a test send, which is the state every
+fresh deployment is in and what the runbook tells you to keep. The
+server answers 503, and the page says so: *"Email is not switched on
+yet, so nobody can be subscribed. The brief above is the whole thing
+— it is free to read and to forward."* A generic "could not sign you
+up" would be the wrong thing to say to the first reader this product
+ever has. 429 gets its own sentence too.
+
+A 404 from the brief endpoint means none has been published yet and
+says so; anything else means we could not look. Collapsing the two
+would tell a reader the thing does not exist.
+
+### Measured while building it
+
+A brief composed on the demo returned a headline, four articles and
+**zero stories**, and the opening said so honestly: "none of them
+has been grouped into a story yet. Nothing below is missing from the
+week; the grouping has not run." That sentence is right and it said
+"4 **article(s)**" — a developer's plural in the first line a reader
+of the free brief sees. Fixing the noun alone would have produced
+"1 article were", so the count and the verb are chosen together.
+
+An existing test had the old string pinned, which is how a wart
+survives: `test_collected_but_ungrouped_says_the_grouping_has_not_run`
+asserted `"500 article(s) were collected"` while actually caring
+only about which of the two silences it was. It asserts the readable
+sentence now, and that `article(s)` does not appear at all.
+
+### What is still English
+
+**The brief's own prose is composed server-side and is not
+translated.** The page chrome is in all three languages; the
+headline, the opening and the disclaimer are not, so a Macedonian
+reader gets a Macedonian page wrapped round an English brief. The
+i18n note in `frontend/src/i18n.ts` draws that line deliberately for
+model-written prose — but the weekly brief's sentences are
+templates, not model output, and the daily client brief was moved
+into `src/phrasebook.py` in §D for exactly this reason. **The weekly
+brief should follow it.** That is the next piece of work on this
+page and it is not done.
+
+### The typecheck was checking nothing
+
+The release gate failed this change on the frontend build, with
+duplicate `WeeklyBrief` and `WeeklyBriefStory` declarations — the
+types already existed and the staff console was already using them —
+plus six more errors.
+
+`npx tsc --noEmit` had been run in `frontend/` after every edit all
+day and reported clean every time. `frontend/tsconfig.json` is a
+solution file: `"files": []` and two references. A bare `tsc` has no
+inputs, compiles zero files, and exits zero. It cannot fail, which
+makes it worse than no check at all — it is a reason not to run the
+real one.
+
+The real one is `npm run build` (`tsc -b && vite build`), which the
+release gate runs. Guarded in
+`tests/test_deployment_config.py::TestTheFrontendCheckActuallyChecks`.
+
+Guarded in `tests/test_public_brief_page.py` (twenty-one) and
+`frontend/tests/e2e/public-brief.spec.ts` (four, run signed out).
+Thirteen mutations reverted, thirteen caught after anchoring two
+guards that matched a string appearing elsewhere in the same file —
+`useState(false)` also matched the sending flag, and `story.lead_url`
+also matched the href below the condition it meant to check. The
+browser test had the same fault from the other side: it asserted no
+button named "Sign In", and Playwright matches a role name as a
+case-insensitive substring, so the page's own "Already a client?
+Sign in" link satisfied it. It asserts on the password field now.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat
