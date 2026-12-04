@@ -431,8 +431,39 @@ restore anywhere:
 docker compose --env-file .env.production -f docker-compose.production.yml exec -T db pg_dump -U newsintel newsintel | gzip > ~/newsintel-$(date +%F).sql.gz
 ```
 
-**Restore it once, onto a throwaway server, before you need it.** A
-backup nobody has restored is a hypothesis.
+**Restore it once, before you need it.** A backup nobody has restored
+is a hypothesis — and on 4 December 2026 this one was false. The dump
+succeeded, the file was 1.8 MB and looked perfectly healthy, and
+`pg_restore` refused it:
+
+```
+pg_restore: error: unrecognized configuration parameter "transaction_timeout"
+```
+
+The api image had PostgreSQL client 17 (Debian 13's default) against
+this compose file's server 16, and a 17 dump carries a setting 16 does
+not know. Both are pinned now and `backup_database.py` refuses to
+write a dump across a version gap, but prove it on your own
+deployment rather than taking this paragraph's word for it:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml exec -T api createdb -h db -U newsintel restore_check
+```
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml exec -T api pg_restore --no-owner --no-privileges -h db -U newsintel -d restore_check /app/data/backups/THE_FILE.dump
+```
+
+Restoring into a *new* database rather than over the live one is the
+point: `scripts/restore_database.py` restores into whatever
+`DATABASE_URL` names, which in production is the database you are
+trying to protect. Then compare, and drop it:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml exec -T api dropdb -h db -U newsintel restore_check
+```
+
+Count rows, not tables. An empty schema restores beautifully.
 
 ## When it does not come up
 

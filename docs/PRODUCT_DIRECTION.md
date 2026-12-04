@@ -2862,6 +2862,24 @@ comparison was skipped, and the check protected nothing while
 appearing to pass. A version check that cannot read a version is
 precisely the failure it exists to prevent.
 
+**Proven, finally.** With the client pinned, a dump taken through
+`backup_database.py` restored into a throwaway database with
+`users 1 == 1`, `sources 44 == 44`, `tables 42 == 42`, a live
+administrator carrying a real `pbkdf2_sha256` hash, and the live
+database untouched.
+
+The first run of that proof reported three MISMATCHes on values that
+were in fact equal. Its query helper redirected `2>&1`, so each count
+came back as Docker's "the attribute `version` is obsolete" warning
+with a digit on the end. The outer filter stripped the warning from
+what was *displayed* and not from what was *compared*.
+
+That is the same shape as everything else here — a check reading
+something adjacent to the thing it is about — and it is the reason
+the script now refuses any count that is not digits, and the
+`version:` key is gone from both compose files. Six instances in one
+day, five of them in the checking rather than the code.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat
