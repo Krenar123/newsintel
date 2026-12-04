@@ -2824,6 +2824,44 @@ contains the word. It now parses the `apt-get install` line. That is
 the fourth instance of the same class in one day, three of them in
 guards written to catch the first.
 
+### The backup restored cleanly in exactly nobody's imagination
+
+Installing the client was not enough. Debian 13 ships PostgreSQL
+client **17**; this compose file runs server **16**. `pg_dump` 17
+writes `SET transaction_timeout = 0` into the dump prologue, and 16
+has never heard of that parameter:
+
+    pg_restore: error: unrecognized configuration parameter
+                       "transaction_timeout"
+
+The backup had reported success. The file was 1.8 MB and looked
+entirely healthy. It could not be restored into the server it came
+from, and the only way to learn that was to try.
+
+This is the sharpest form of the thing `docs/DEPLOY_VPS.md` has said
+since the beginning — *a backup nobody has restored is a hypothesis*
+— and it took fifteen minutes to go from writing that sentence to
+being caught by it.
+
+**The fix** pins the client to the server's major version from PGDG
+(`ARG PG_MAJOR=16`), and `tests/test_deployment_config.py` fails if
+the Dockerfile's pin and the db image in
+`docker-compose.production.yml` ever disagree — in either direction,
+so bumping the server alone is caught too.
+
+**The real safety net** is in `backup_database.py`: it now compares
+`pg_dump --version` against `show server_version` and refuses to
+write a dump on a major-version mismatch, naming the package to
+install. A backup that fails loudly now beats one that fails quietly
+later. `--allow-version-skew` overrides it.
+
+Its version parser got this wrong first, too: it read everything
+after the last `)`, which for `pg_dump (PostgreSQL) 17.12 (Debian
+17.12-0+deb13u1)` is the empty string. It returned None, the
+comparison was skipped, and the check protected nothing while
+appearing to pass. A version check that cannot read a version is
+precisely the failure it exists to prevent.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

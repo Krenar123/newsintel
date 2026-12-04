@@ -473,10 +473,37 @@ class TestTheBackupCommandCanActuallyRun:
         assert packages, "the Dockerfile installs nothing at all"
         return packages
 
+    def _pinned_client_major(self):
+        """The PG_MAJOR the Dockerfile installs the client for."""
+        text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        match = re.search(r"^ARG\s+PG_MAJOR=(\d+)\s*$", text, re.MULTILINE)
+        assert match, "the Dockerfile no longer pins a client version"
+        assert "postgresql-client-${PG_MAJOR}" in text, (
+            "PG_MAJOR is declared but the install does not use it"
+        )
+        return int(match.group(1))
+
+    def _server_major(self):
+        """The major version of the db image compose actually runs."""
+        image = compose("docker-compose.production.yml")["services"]["db"]["image"]
+        match = re.search(r":(\d+)", image)
+        assert match, f"cannot read a major version out of {image!r}"
+        return int(match.group(1))
+
     def test_the_api_image_has_pg_dump(self):
-        assert "postgresql-client" in self._installed_packages(), (
+        assert self._pinned_client_major(), (
             "scripts/backup_database.py shells out to pg_dump and "
             "scripts/restore_database.py to pg_restore"
+        )
+
+    def test_the_client_matches_the_server_it_will_dump(self):
+        """Debian 13 ships client 17; this compose file runs server
+        16. A pg_dump 17 dump sets `transaction_timeout` in its
+        prologue and PostgreSQL 16 rejects it, so the backup succeeds
+        and the restore fails. Measured on the live deployment on
+        4 December 2026, by restoring one."""
+        assert self._pinned_client_major() == self._server_major(), (
+            "the api image would write dumps this server cannot restore"
         )
 
     def test_the_runbook_still_tells_you_to_use_it(self):

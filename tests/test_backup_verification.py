@@ -349,3 +349,64 @@ def test_two_backups_in_the_same_second_do_not_collide(database, tmp_path, monke
 
     assert first["filename"] != second["filename"]
     assert Path(first["path"]).exists() and Path(second["path"]).exists()
+
+
+class TestItRefusesToWriteADumpThatCannotBeRestored:
+    """`pg_dump` from one major version writes a prologue the next
+    one down has never heard of. On 4 December 2026 the api image
+    carried client 17 (Debian 13's default) against this compose
+    file's server 16, and the restore died on
+
+        unrecognized configuration parameter "transaction_timeout"
+
+    The backup had reported success. That order -- works now, fails
+    when you need it -- is the whole reason this project restores its
+    backups instead of counting them.
+    """
+
+    @staticmethod
+    def _module():
+        import importlib.util
+        from pathlib import Path as _P
+        root = _P(__file__).resolve().parent.parent
+        spec = importlib.util.spec_from_file_location(
+            "backup_database_script", root / "scripts" / "backup_database.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    @pytest.mark.parametrize("banner,expected", [
+        ("pg_dump (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)", 17),
+        ("pg_dump (PostgreSQL) 16.16 (Debian 16.16-1.pgdg13+1)", 16),
+        ("psql (PostgreSQL) 16.16", 16),
+        ("16.16", 16),
+        ("18beta1", 18),
+    ])
+    def test_it_reads_the_major_version(self, banner, expected):
+        assert self._module().major_version(banner) == expected
+
+    def test_the_distribution_suffix_is_not_mistaken_for_the_version(self):
+        """`(Debian 17.12-0+deb13u1)` holds digits too. A parser that
+        took the last number would answer 13."""
+        assert self._module().major_version(
+            "pg_dump (PostgreSQL) 16.16 (Debian 16.16-1.pgdg13+1)"
+        ) == 16
+
+    @pytest.mark.parametrize("junk", ["", "garbage", None])
+    def test_unreadable_versions_are_none_not_a_guess(self, junk):
+        """None means "could not tell" and the caller proceeds. A
+        wrong integer would mean refusing a good backup, or allowing a
+        bad one."""
+        assert self._module().major_version(junk) is None
+
+    def test_a_banner_ending_in_a_bracket_still_parses(self):
+        """The first version of this helper took everything after the
+        last `)`, which for pg_dump's own banner is the empty string.
+        It returned None, so the check passed silently and protected
+        nothing -- a version check that cannot read a version is the
+        exact failure it exists to stop."""
+        module = self._module()
+        banner = "pg_dump (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)"
+        assert banner.endswith(")")
+        assert module.major_version(banner) == 17
