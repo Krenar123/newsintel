@@ -26,10 +26,9 @@ The cost of a VPS is that you own the operating system. With Docker,
 unattended upgrades and provider snapshots, that is about an hour a
 quarter.
 
-**Recommended: Hetzner CPX21** — 3 vCPU, 4 GB, 80 GB disk, about €8 a
-month in their Nuremberg or Helsinki regions. The 80 GB is the number
-that matters: two years of articles plus Postgres overhead. A CX22
-(40 GB) also works and fills up in year two.
+**Recommended: Hetzner CPX22** — 2 vCPU, 4 GB, 80 GB disk, €16.49 a
+month in their Nuremberg or Helsinki regions. §2 has the measurements
+behind both the memory and the disk; neither has slack to give.
 
 ## 0. The code has to be on GitHub
 
@@ -90,14 +89,28 @@ At `console.hetzner.cloud`: new project, then **Add Server**.
 |---|---|
 | Location | Nuremberg or Helsinki |
 | Image | Ubuntu 24.04 |
-| Type | **Shared vCPU, CPX21** (3 vCPU, 4 GB, 80 GB) |
+| Type | **Shared vCPU, CPX22** (2 vCPU, 4 GB, 80 GB) |
 | Networking | IPv4 and IPv6 |
 | SSH key | paste the public half from above |
 | Firewall | create one: inbound TCP **22, 80, 443**, nothing else |
 | Backups | tick it, 20% of the price, about €1.60 |
 
-About €8 a month. The 80 GB is the number that matters: the corpus
-grows ~36 GB a year, measured.
+**€16.49 a month** (checked against Hetzner's line-up on 4 December
+2026; it was renumbered, and an earlier draft of this file said CPX21
+at ~€8, which no longer exists).
+
+Both numbers in that row are load-bearing, and the cheaper CPX12 at
+€9.49 fails on each:
+
+- **80 GB, not 40.** The corpus grows ~36 GB a year — measured, at
+  41 KB an article and ~2,500 a day. 40 GB fills during year two,
+  and moving a database to a bigger disk is a bad afternoon.
+- **4 GB, not 2.** Measured on 4 December: one Python process with
+  both spaCy NER models loaded reaches **486 MB**, and an API worker
+  before any of that is 215 MB. Production runs two API workers, the
+  scheduler with the models, and PostgreSQL. 2 GB would also have to
+  survive the first build, where `npm ci` plus `vite build` and a
+  pip install with `build-essential` are the peak.
 
 Leave the firewall at those three ports. PostgreSQL is not published
 by the compose file at all and the API and dashboard sit on the
