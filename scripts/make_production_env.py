@@ -8,8 +8,8 @@ ends up with `replace-with-strong-random-password` on it. This fills
 them in.
 
     python scripts/make_production_env.py \\
-        --app-host newsintel.duckdns.org \\
-        --api-host newsintel-api.duckdns.org \\
+        --app-host newsintel-mk.duckdns.org \\
+        --api-host newsintel-mk-api.duckdns.org \\
         --email you@example.com
 
 Nothing is printed. The generated passwords go into the file and are

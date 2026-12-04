@@ -5,8 +5,8 @@
 # renewal that silently stops in March. Two names, two upstreams.
 #
 # APP_HOST and API_HOST come from .env.production. On a free DuckDNS
-# subdomain they look like newsintel.duckdns.org and
-# newsintel-api.duckdns.org; on a real domain, app.example.mk and
+# subdomain they look like newsintel-mk.duckdns.org and
+# newsintel-mk-api.duckdns.org; on a real domain, app.example.mk and
 # api.example.mk. Nothing else changes between the two.
 
 {
