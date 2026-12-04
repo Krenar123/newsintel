@@ -347,21 +347,42 @@ hostname.
 docker compose --env-file .env.production -f docker-compose.production.yml exec api python scripts/validate_env.py --strict --check-db
 ```
 
+That one now checks the deployment is *usable*, not merely reachable:
+it fails if there is no active administrator or no active source.
+Both were reported healthy on the deploy that had neither.
+
+Then the schema, in report mode — **no `--apply`**:
+
 ```bash
-docker compose --env-file .env.production -f docker-compose.production.yml exec api python scripts/repair_schema.py --apply
+docker compose --env-file .env.production -f docker-compose.production.yml exec api python scripts/repair_schema.py
 ```
+
+On a first deploy the bootstrap has already stamped the head and this
+prints nothing to do. Earlier drafts of this file said `--apply`
+here, which on PostgreSQL always answers:
+
+```
+Refused: No file to copy on a postgresql database.
+```
+
+That is the backup guard doing its job, not a failure, but it reads
+like one at the end of a deploy. Only reach for `--apply` when the
+report above actually lists something missing, and then take a
+provider snapshot first and say so:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml exec api python scripts/repair_schema.py --apply --snapshot-taken
+```
+
+Last:
 
 ```bash
 docker compose --env-file .env.production -f docker-compose.production.yml exec api python scripts/backfill_search_text.py --force
 ```
 
-The third matters even on an empty database: rows written by an older
+That matters even on an empty database: rows written by an older
 normaliser look indexed and quietly stop matching, and nothing fails
 loudly when they do.
-
-The first of those now also checks that the deployment is usable,
-not merely reachable: it fails if there is no active administrator
-or no active source. Both were reported healthy before.
 
 Then from your own machine:
 

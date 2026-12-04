@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.operations.dsn import redact_url
 from src.clock import utc_now
 
 
@@ -84,7 +85,8 @@ def main() -> int:
         print(f"Backup created: {target}")
         return 0
 
-    print(f"ERROR: unsupported DATABASE_URL scheme: {database_url}", file=sys.stderr)
+    print(f"ERROR: unsupported DATABASE_URL scheme: {redact_url(database_url)}",
+          file=sys.stderr)
     return 1
 
 

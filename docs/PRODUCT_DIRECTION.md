@@ -2712,6 +2712,62 @@ is still the first run. What is now true is that the part that can
 be checked from here has been, against the real database engine
 production uses.
 
+### It was built, and it came up — 4 December 2026
+
+All four images built on the first attempt and the compose graph did
+what it was designed to do: `db` healthy, then `bootstrap`, and only
+on its clean exit did `api` start. The bootstrap printed `Ready: 1
+administrator(s), 44 active source(s).` Both DuckDNS names answer
+over HTTPS with Let's Encrypt certificates, the seeded administrator
+authenticates with 200 and a wrong password with 401, and the login
+response carries `second_factor_setup_required: true`.
+
+So the fix above holds under the thing it was written for.
+
+## V. The deployment check printed the database password — 4 December 2026
+
+Running §5 of the runbook on the live deployment, `repair_schema.py
+--apply` opened with:
+
+    database: postgresql://newsintel:<the real password>@db:5432/newsintel
+
+Six scripts printed `settings.database_url` unmasked:
+`repair_schema.py` (twice), `seed_demo_articles.py`, `setup_db.py`,
+and the error paths of `backup_database.py` and
+`restore_database.py`.
+
+**Why it survived every test.** In development that string is
+`sqlite:///data/newsintel.db`. There is no password in it, so there
+was nothing to leak and nothing to notice. The defect only exists on
+the dialect that only production uses — the same blind spot that
+produced the schema-repair refusal and the port-80 collision, and the
+third time this project has shipped something that is correct on
+SQLite and wrong on PostgreSQL.
+
+It is also a textbook instance of the recurring class: the thing
+printed was *adjacent* to the thing wanted. Every one of those six
+lines wanted to say **which database** it was about to touch. The
+host, port, user and database name say that. The password never did.
+
+**The fix.** One helper, `src/operations/dsn.redact_url`, used at all
+six sites. The guard does not list those six: it walks the AST of
+every script under `scripts/`, finds f-strings interpolating a
+connection string into `print`, and fails on any not wrapped — so the
+seventh script is caught before it ships. Mutation-verified by
+stripping the call at each of the five files in turn; each was
+caught.
+
+The first draft of that guard matched any attribute named `url` and
+flagged two scripts that print the web page they just fetched. A
+guard that fires on the wrong thing is the same defect wearing a test
+suite, so the matcher now distinguishes a bare `url` local and
+`database_url` from `response.url`.
+
+**What it cost.** The live Postgres password was disclosed in a chat
+transcript and had to be rotated. Nothing else: the database is not
+published to the host or the internet by the compose file, so the
+exposure was to the transcript alone.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

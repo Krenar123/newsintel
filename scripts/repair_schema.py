@@ -28,6 +28,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 from config import settings
+from src.operations.dsn import redact_url
 from src.models.database import get_engine
 from src.operations.schema_repair import NoBackupPossible, repair
 
@@ -65,13 +66,13 @@ def main() -> int:
             snapshot_confirmed=args.snapshot_taken,
         )
     except NoBackupPossible as refusal:
-        print(f"database: {url}\nmigration head: {head}\n")
+        print(f"database: {redact_url(url)}\nmigration head: {head}\n")
         print(f"Refused: {refusal}")
         print("Re-run with --snapshot-taken once the snapshot exists, "
               "or --no-backup to proceed without one.")
         return 2
 
-    print(f"database: {url}")
+    print(f"database: {redact_url(url)}")
     print(f"migration head: {head}\n")
 
     if plan.additive:

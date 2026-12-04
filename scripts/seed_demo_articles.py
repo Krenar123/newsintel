@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.operations.dsn import redact_url
 from src.clock import utc_now
 from src.ingestion.rss_fetcher import RawArticle
 from src.models.database import create_all_tables, get_engine, get_session_factory
@@ -201,7 +202,7 @@ def main() -> int:
         return 2
 
     articles = build(utc_now())
-    print(f"database: {settings.database_url}")
+    print(f"database: {redact_url(settings.database_url)}")
     print(f"built {len(articles)} demo articles across {len(OUTLETS)} invented outlets")
     if not args.apply:
         for article in articles[:5]:

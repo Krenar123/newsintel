@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
+from src.operations.dsn import redact_url
 from src.models.database import create_all_tables, get_engine, get_session_factory
 from src.operations.first_run import (
     ensure_admin_user, ensure_sources,
@@ -31,7 +32,7 @@ from src.operations.first_run import (
 
 def setup(seed: bool = False):
     """Create tables and optionally seed sources."""
-    print(f"Connecting to: {settings.database_url}")
+    print(f"Connecting to: {redact_url(settings.database_url)}")
 
     engine = get_engine(settings.database_url)
     create_all_tables(engine)
