@@ -101,22 +101,37 @@ An SSH key first, on your own Mac. Password logins to a public IP
 are guessed at continuously; a key removes that entirely.
 
 ```bash
-ssh-keygen -t ed25519 -C "newsintel"
+ssh-keygen -t ed25519 -C "newsintel" -f ~/.ssh/id_ed25519_newsintel
 ```
 
-Accept the default path and set a passphrase. Then copy the public
-half, which is the part that is safe to paste anywhere:
+Set a passphrase. Then copy the public half, which is the part that is
+safe to paste anywhere:
 
 ```bash
-cat ~/.ssh/id_ed25519.pub
+cat ~/.ssh/id_ed25519_newsintel.pub
 ```
+
+**A key under its own name is not offered automatically**, and this
+is worth doing now rather than discovering later. `ssh` only tries
+`id_ed25519`, `id_rsa` and `id_ecdsa` unless told otherwise, so with
+the key above `ssh root@THE_IP` never offers it, falls through to
+asking for a password that was never set, and reports `Permission
+denied (publickey,password)` — which reads like the key was rejected
+when it was never sent. Write it down once instead:
+
+```bash
+printf '\nHost newsintel\n    HostName THE_SERVER_IP\n    User root\n    IdentityFile ~/.ssh/id_ed25519_newsintel\n    IdentitiesOnly yes\n' >> ~/.ssh/config
+```
+
+Fill in the address once the server exists, and from then on the whole
+of this runbook is reachable as `ssh newsintel`.
 
 At `console.hetzner.cloud`: new project, then **Add Server**.
 
 | Field | Choose |
 |---|---|
 | Location | Nuremberg or Helsinki |
-| Image | Ubuntu 24.04 |
+| Image | Ubuntu 26.04 LTS |
 | Type | **Shared vCPU, CPX22** (2 vCPU, 4 GB, 80 GB) |
 | Networking | IPv4 and IPv6 |
 | SSH key | paste the public half from above |
@@ -159,7 +174,7 @@ Both must print the server's address.
 ### Setting it up
 
 ```bash
-ssh root@YOUR_SERVER_IP
+ssh newsintel
 ```
 
 ```bash
@@ -173,12 +188,21 @@ apt install -y docker.io docker-compose-v2 docker-buildx git
 **The package is `docker-compose-v2`, not `docker-compose-plugin`.**
 `docker-compose-plugin` is the name in Docker's own apt repository at
 download.docker.com; Ubuntu's archive does not have it, and an earlier
-draft of this file said it. On stock 24.04 that fails with `Unable to
-locate package` at the very first thing you do on the server.
+draft of this file said it. It fails with `Unable to locate package`
+at the very first thing you do on the server.
 
-Checked against Ubuntu's package index on 4 December 2026, for noble:
-`docker.io` 29.1.3 on amd64, `docker-compose-v2` 2.24.6,
-`docker-buildx` 0.20.1. All three are in **universe**, which is
+Verified 4 December 2026 against both releases, because the name is
+the kind of thing that gets renamed and this file had it wrong once:
+
+| | 24.04 (noble) | 26.04 (deployed) |
+|---|---|---|
+| `docker.io` | 29.1.3 | 29.1.3 |
+| `docker-compose-v2` | 2.24.6 | 2.40.3 |
+| `docker-buildx` | 0.20.1 | 0.30.1 |
+| `docker-compose-plugin` | absent | absent |
+
+The 26.04 column was read with `apt-cache policy` on the running
+server, not from a package index. All three are in **universe**,
 enabled by default on Hetzner's Ubuntu image. `docker.io` only
 *suggests* buildx, so name it: compose v2 builds through BuildKit and
 the build is most of §4.
