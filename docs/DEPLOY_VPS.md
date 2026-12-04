@@ -56,14 +56,42 @@ That must print a match. If it prints nothing, stop.
 ## 1. A hostname, free for now
 
 Two names are needed, one for the dashboard and one for the API.
-DuckDNS gives them away and works with Let's Encrypt:
+DuckDNS gives them away and works with Let's Encrypt.
+
+**Check they are free before you pick them.** DuckDNS is one global
+namespace, and a plain name is probably gone — on 4 December 2026
+`newsintel.duckdns.org` was already registered to a stranger,
+pointing at 5.189.139.142. An unregistered name answers with
+nothing, so:
+
+```bash
+dig +short newsintel-mk.duckdns.org newsintel-mk-api.duckdns.org
+```
+
+Silence means both are yours to take. Any address means somebody
+has it, and you need a different pair. Do not skip this: Caddy will
+cheerfully ask Let's Encrypt for a certificate on a name you do not
+control, and the error it gets back is about validation, not about
+ownership.
+
+Then:
 
 1. Sign in at duckdns.org with GitHub.
-2. Create `newsintel` and `newsintel-api`.
-3. Point both at the server's IPv4 address once you have it.
+2. Create both, for example `newsintel-mk` and `newsintel-mk-api`.
+3. Point both at the **server's** IPv4 address.
+
+Step 3 has a trap: the DuckDNS page pre-fills "current ip" with the
+address *you* are browsing from, and the button next to it says
+update. Replace it with the server's address, or you publish your
+own connection to the internet and Caddy gets nowhere.
 
 Both names resolving to the same box is correct — Caddy routes by
 name.
+
+Choose something you can live with for the length of the pilot. The
+dashboard compiles its API hostname in at build time, so changing
+either name later means rebuilding the frontend image, not
+restarting it (§4).
 
 ## 2. The server
 
@@ -119,12 +147,11 @@ loopback, but a firewall that says the same thing costs nothing.
 ### Pointing the names at it
 
 Back at duckdns.org, put the server's IPv4 address against both
-`newsintel` and `newsintel-api`. Check from your own Mac before
-going further, because Caddy cannot get a certificate for a name
-that does not resolve yet:
+names. Check from your own Mac before going further, because Caddy
+cannot get a certificate for a name that does not resolve yet:
 
 ```bash
-dig +short newsintel.duckdns.org newsintel-api.duckdns.org
+dig +short newsintel-mk.duckdns.org newsintel-mk-api.duckdns.org
 ```
 
 Both must print the server's address.
@@ -155,7 +182,7 @@ cd newsintel
 Generated on the server, so they never travel:
 
 ```bash
-python3 scripts/make_production_env.py --app-host newsintel.duckdns.org --api-host newsintel-api.duckdns.org --email you@example.com
+python3 scripts/make_production_env.py --app-host newsintel-mk.duckdns.org --api-host newsintel-mk-api.duckdns.org --email you@example.com
 ```
 
 It writes `.env.production` mode 600 and prints nothing secret. The
@@ -254,7 +281,7 @@ or no active source. Both were reported healthy before.
 Then from your own machine:
 
 ```bash
-python scripts/smoke_test.py --base-url https://newsintel-api.duckdns.org --email you@example.com --password THE_ADMIN_PASSWORD
+python scripts/smoke_test.py --base-url https://newsintel-mk-api.duckdns.org --email you@example.com --password THE_ADMIN_PASSWORD
 ```
 
 ## 6. The first sign-in asks for a code
