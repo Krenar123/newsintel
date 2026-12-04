@@ -54,6 +54,35 @@ PARTY_CONTEXT = (
 )
 
 
+ELLIPSIS = "..."
+
+
+def _fit(text: str, limit: int) -> str:
+    """`text`, never longer than `limit`, with an ellipsis if cut.
+
+    The ellipsis has to come out of the budget, not be added on top of
+    it. This read `text[:limit] + "..."` until 4 December 2026, which
+    returns `limit + 3` characters for anything long enough to need
+    cutting -- and `limit` here defaults to 500 because that is the
+    width of `EntityMention.context_snippet`. So every snippet that
+    was trimmed to fit the column was three characters too wide for
+    it.
+
+    SQLite does not enforce `VARCHAR` length, so in development the
+    503 characters went in and nothing happened. On PostgreSQL the
+    insert raises, the session is poisoned, and the whole processing
+    batch rolls back: in the first forty minutes of the live
+    deployment that left 988 of 1002 articles unprocessed.
+    """
+    if limit <= 0:
+        return ""
+    if len(text) <= limit:
+        return text
+    if limit <= len(ELLIPSIS):
+        return text[:limit]
+    return text[: limit - len(ELLIPSIS)] + ELLIPSIS
+
+
 def party_context_terms() -> list[str]:
     """Stems that mean a document is talking about party politics.
 
@@ -417,7 +446,7 @@ class EntityRegistry:
         ]
         sentence_end = min(right_positions) + 1 if right_positions else len(text)
         context = " ".join(text[sentence_start:sentence_end].split())
-        return context[:limit] + ("..." if len(context) > limit else "")
+        return _fit(context, limit)
 
 
 @functools.lru_cache(maxsize=4)

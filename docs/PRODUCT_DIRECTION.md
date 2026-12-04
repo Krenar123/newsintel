@@ -2880,6 +2880,80 @@ the script now refuses any count that is not digits, and the
 `version:` key is gone from both compose files. Six instances in one
 day, five of them in the checking rather than the code.
 
+## W. The product collected 1002 articles and processed 14 — 4 December 2026
+
+Forty minutes after launch, ingestion was working beautifully: 41 of
+44 sources returning, 1002 articles stored, duplicate detection
+behaving. **14 of them had been processed.** 1.4%.
+
+    ingestion_failed: StringDataRightTruncation
+    value too long for type character varying(500)
+    INSERT INTO entity_mentions (... context_snippet ...)
+
+`EntityRegistry.context_for_span` built the snippet as
+`context[:limit] + "..."` with `limit=500`, and
+`EntityMention.context_snippet` is `String(500)`. The cap was set to
+the column width and then three characters were added on top of it.
+Every snippet long enough to need trimming was too wide for the
+column it was trimmed to fit.
+
+The same file gets this right elsewhere: `_compact_url` checks
+`len > 95` and returns `text[:92] + "..."`.
+
+### Why 2340 passing tests did not notice
+
+**SQLite does not enforce `VARCHAR` length.** It stores 503
+characters in a `VARCHAR(500)` without a murmur. The entire suite
+ran on SQLite.
+
+This is the seventh SQLite/PostgreSQL divergence this project has
+hit, and the first that damages the product rather than the deploy.
+The others broke something visible on day one. This one let the
+product run, look healthy, report `0 errors` from
+`validate_env --strict --check-db`, and quietly process 1.4% of what
+it collected.
+
+It may also be the answer to an older question. The entity and chat
+evals were run against a corpus that was 6% processed and nothing
+ever explained why. That corpus was SQLite, so it cannot have been
+*this* failure — but "processing stalls and nothing reports it" is
+now a known shape with a known cause, and the eval baselines deserve
+re-reading once the corpus is whole.
+
+### One sentence cost two hundred articles
+
+`process_unprocessed` caught per-article exceptions and then
+committed **outside** the `try/except`. A failed flush leaves the
+session needing a rollback, so the recovery commit raised
+`PendingRollbackError` from outside the guard and aborted the batch.
+One unstorable sentence therefore cost 200 articles per cycle,
+forever, because the same articles came back next cycle.
+
+The commit is inside the guard now, after a rollback. Proven against
+real PostgreSQL with article 3 of 5 rigged to poison the session: 4
+processed, 1 recorded with its error.
+
+### The gate was green because it only tested half the product
+
+The real finding. `scripts/release_gate.py` runs `pytest -q`, which
+runs on SQLite. Every test of the PostgreSQL path skips without
+`NEWSINTEL_TEST_POSTGRES`. So the gate printed
+
+    PASS Python regression tests
+
+with **2340 tests passing and the production dialect untested**. The
+suite reported `27 skipped` and nobody read it as "the database
+production runs on has no coverage".
+
+With the variable set, the suite is `2393 passed, 0 skipped`. Those
+27 tests had never run.
+
+The gate now fails without it, `--skip-postgres` to opt out
+explicitly. This is the same defect as everything else in sections U
+and V — a check verifying something adjacent to what it claims — but
+promoted from one test to the release process, where it covered for
+all the others.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

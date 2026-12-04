@@ -26,6 +26,10 @@ def main() -> int:
     parser.add_argument("--check-active-env", action="store_true", help="Validate the active deployment environment and DB")
     parser.add_argument("--require-ai", action="store_true", help="Require a configured, grounded production AI provider")
     parser.add_argument("--skip-frontend", action="store_true", help="Skip the frontend production build")
+    parser.add_argument(
+        "--skip-postgres", action="store_true",
+        help="Do not require the PostgreSQL dialect tests to have run",
+    )
     args = parser.parse_args()
 
     checks: list[tuple[str, list[str], Path]] = [
@@ -40,6 +44,29 @@ def main() -> int:
             ROOT,
         ),
     ]
+    # The suite runs on SQLite unless told otherwise, and production
+    # is PostgreSQL. Every test that covers the production dialect
+    # skips without NEWSINTEL_TEST_POSTGRES -- so `pytest -q` reports
+    # green with the production path entirely uncovered. That is how
+    # a snippet three characters too wide for its column reached the
+    # live deployment on 4 December 2026 and stalled processing at
+    # 1.4% of the corpus, with 2340 tests passing.
+    #
+    # Default on, opt out explicitly, like the frontend build.
+    if not args.skip_postgres and not os.getenv("NEWSINTEL_TEST_POSTGRES"):
+        print(
+            "FAIL PostgreSQL dialect coverage: NEWSINTEL_TEST_POSTGRES is "
+            "not set, so every test of the production dialect skipped.\n"
+            "  Point it at a throwaway database, e.g.\n"
+            "    createdb newsintel_gate\n"
+            "    export NEWSINTEL_TEST_POSTGRES="
+            "postgresql+psycopg2://$(whoami)@127.0.0.1:5432/newsintel_gate\n"
+            "  The fixtures DROP SCHEMA public, so never point it at a "
+            "database you care about.\n"
+            "  Pass --skip-postgres to accept SQLite-only coverage."
+        )
+        return 1
+
     if not args.skip_frontend:
         npm = find_npm()
         if not npm:

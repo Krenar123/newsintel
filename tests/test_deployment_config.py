@@ -512,3 +512,32 @@ class TestTheBackupCommandCanActuallyRun:
         protecting a package nothing needs."""
         runbook = (ROOT / "docs" / "CLOUD_DEPLOYMENT_RUNBOOK.md").read_text(encoding="utf-8")
         assert "backup_database.py" in runbook
+
+
+class TestTheReleaseGateCoversTheProductionDialect:
+    """`pytest -q` runs on SQLite. Every test of the PostgreSQL path
+    skips without NEWSINTEL_TEST_POSTGRES, so the gate reported green
+    while the production dialect had no coverage at all -- which is
+    how a `String(500)` column received 503 characters, in a suite of
+    2340 passing tests, and stalled the live deployment at 1.4% of
+    its corpus processed."""
+
+    def test_the_gate_refuses_sqlite_only_coverage(self):
+        gate = (ROOT / "scripts" / "release_gate.py").read_text(encoding="utf-8")
+        assert "NEWSINTEL_TEST_POSTGRES" in gate, (
+            "the gate does not mention the variable the dialect tests need"
+        )
+        assert "--skip-postgres" in gate, (
+            "opting out of production-dialect coverage must be explicit"
+        )
+
+    def test_the_tests_it_is_protecting_still_use_that_variable(self):
+        """Anchors the guard above to the thing it guards. If the
+        dialect tests stop reading this variable, the gate's check
+        becomes decoration."""
+        users = [
+            path.name
+            for path in (ROOT / "tests").glob("test_*.py")
+            if "NEWSINTEL_TEST_POSTGRES" in path.read_text(encoding="utf-8")
+        ]
+        assert len(users) >= 2, f"only {users} read it"

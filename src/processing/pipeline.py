@@ -189,21 +189,44 @@ class ProcessingPipeline:
         logger.info("processing_batch", count=len(articles))
 
         for article in articles:
+            # Commit per article, inside the guard, so that one bad
+            # article costs one article.
+            #
+            # This used to commit *after* the try/except. A failure
+            # during flush leaves the session in a rolled-back state
+            # where every further statement raises PendingRollbackError
+            # -- so the recovery path itself threw, outside the except,
+            # and took the whole batch with it. On 4 December 2026 one
+            # over-long Macedonian sentence stopped 200 articles a
+            # cycle from being processed, and the live deployment sat
+            # at 14 of 1002 done.
+            article_id = article.id
             try:
                 self._process_single(article, translate_to)
                 article.is_processed = True
+                self.session.commit()
                 stats["processed"] += 1
-            except Exception as e:
+            except Exception as error:
+                self.session.rollback()
                 logger.error(
                     "processing_error",
-                    article_id=article.id,
-                    error=str(e),
+                    article_id=article_id,
+                    error=str(error),
                 )
-                article.processing_error = str(e)
                 stats["errors"] += 1
-
-            # Commit per article to avoid losing work
-            self.session.commit()
+                try:
+                    # After the rollback the instance is expired, so
+                    # this reloads it; `processing_error` is Text and
+                    # cannot overflow in turn.
+                    article.processing_error = str(error)
+                    self.session.commit()
+                except Exception as record_error:
+                    self.session.rollback()
+                    logger.error(
+                        "processing_error_unrecordable",
+                        article_id=article_id,
+                        error=str(record_error),
+                    )
 
         logger.info("processing_complete", **stats)
 
