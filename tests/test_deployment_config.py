@@ -386,6 +386,53 @@ class TestTheRunbookMatchesTheFiles:
         build = compose("docker-compose.production.yml")["services"]["frontend"]["build"]
         assert "VITE_API_BASE_URL" in build.get("args", {})
 
+    def _apt_installs(self):
+        """Every package named on an `apt install` line in a command
+        block. Reads the command the reader will paste, not the prose
+        around it: a page that merely discusses a package name is
+        fine, a page that tells you to install it is not."""
+        runbook = (ROOT / "docs" / "DEPLOY_VPS.md").read_text(encoding="utf-8")
+        packages = set()
+        for block in re.findall(r"```bash\n(.*?)```", runbook, re.DOTALL):
+            for line in block.splitlines():
+                match = re.search(r"\bapt(?:-get)?\s+install\s+(.*)", line)
+                if not match:
+                    continue
+                for word in match.group(1).split():
+                    if not word.startswith("-"):
+                        packages.add(word)
+        assert packages, "the runbook installs nothing at all"
+        return packages
+
+    def test_it_installs_docker_under_the_name_ubuntu_actually_has(self):
+        """`docker-compose-plugin` is the name in Docker's own apt
+        repository at download.docker.com. Ubuntu's archive does not
+        carry it, and this file said it until 4 December 2026 -- so
+        the very first command on a fresh server died with `Unable to
+        locate package`, before anything had been built.
+
+        Checked against packages.ubuntu.com for noble on that date:
+        docker.io 29.1.3 (amd64), docker-compose-v2 2.24.6,
+        docker-buildx 0.20.1, all in universe.
+        """
+        packages = self._apt_installs()
+        assert "docker-compose-plugin" not in packages, (
+            "that package exists only in Docker's own repository, "
+            "which these instructions never add"
+        )
+        assert "docker-compose-v2" in packages, (
+            "nothing would provide `docker compose`, which every "
+            "command from section 4 onwards begins with"
+        )
+
+    def test_it_installs_buildx_because_compose_builds_through_it(self):
+        """`docker.io` only *suggests* buildx, so apt does not pull it
+        in. Compose v2 builds through BuildKit and the runbook's own
+        bring-up line is `up --build`."""
+        runbook = (ROOT / "docs" / "DEPLOY_VPS.md").read_text(encoding="utf-8")
+        assert "up --build" in runbook, "this guard is anchored to nothing"
+        assert "docker-buildx" in self._apt_installs()
+
     def test_it_says_to_restore_a_backup_before_needing_one(self):
         runbook = (ROOT / "docs" / "DEPLOY_VPS.md").read_text(encoding="utf-8")
         body = re.sub(r"^\s*#.*$", "", runbook, flags=re.MULTILINE)

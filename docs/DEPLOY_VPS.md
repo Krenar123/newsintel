@@ -160,22 +160,62 @@ Both must print the server's address.
 
 ```bash
 ssh root@YOUR_SERVER_IP
+```
 
+```bash
 apt update && apt upgrade -y
-apt install -y docker.io docker-compose-plugin git
-systemctl enable --now docker
+```
 
+```bash
+apt install -y docker.io docker-compose-v2 docker-buildx git
+```
+
+**The package is `docker-compose-v2`, not `docker-compose-plugin`.**
+`docker-compose-plugin` is the name in Docker's own apt repository at
+download.docker.com; Ubuntu's archive does not have it, and an earlier
+draft of this file said it. On stock 24.04 that fails with `Unable to
+locate package` at the very first thing you do on the server.
+
+Checked against Ubuntu's package index on 4 December 2026, for noble:
+`docker.io` 29.1.3 on amd64, `docker-compose-v2` 2.24.6,
+`docker-buildx` 0.20.1. All three are in **universe**, which is
+enabled by default on Hetzner's Ubuntu image. `docker.io` only
+*suggests* buildx, so name it: compose v2 builds through BuildKit and
+the build is most of §4.
+
+```bash
+systemctl enable --now docker
+```
+
+Confirm all three are actually there before going further, because the
+next failure is twenty minutes later and looks like something else:
+
+```bash
+docker --version && docker compose version && docker buildx version
+```
+
+Then an unprivileged user to run it as:
+
+```bash
 adduser --disabled-password --gecos "" newsintel
+```
+
+```bash
 usermod -aG docker newsintel
 ```
 
-Then, as that user:
+Group membership is read at login, so become that user freshly — `su -`,
+with the dash:
 
 ```bash
 su - newsintel
-git clone https://github.com/Krenar123/newsintel.git
-cd newsintel
 ```
+
+```bash
+git clone https://github.com/Krenar123/newsintel.git && cd newsintel
+```
+
+The repository is public, so this needs no credentials.
 
 ## 3. Secrets
 
