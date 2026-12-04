@@ -2,6 +2,7 @@
 """Create a timestamped database backup for SQLite or PostgreSQL."""
 
 import argparse
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -11,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
-from src.operations.dsn import redact_url
+from src.operations.dsn import redact_url, split_password
 from src.clock import utc_now
 
 
@@ -72,16 +73,25 @@ def main() -> int:
         dump_url = database_url.replace(
             "postgresql+psycopg2://", "postgresql://", 1
         ).replace("postgresql+psycopg://", "postgresql://", 1)
-        command = [pg_dump or "pg_dump", "--format=custom", "--file", str(target), dump_url]
+        # The password goes in the environment, never in argv: a URL
+        # carrying it is readable by any user on the box via `ps`, and
+        # it lands in anything that echoes the command first.
+        connect_url, password = split_password(dump_url)
+        command = [pg_dump or "pg_dump", "--format=custom", "--file", str(target), connect_url]
         print("PostgreSQL backup command:")
         print(" ".join(command))
+        if password:
+            print("  (PGPASSWORD is taken from DATABASE_URL and passed in the environment)")
         if args.dry_run:
             return 0
         if pg_dump is None:
             print("ERROR: pg_dump could not be found.", file=sys.stderr)
             return 1
         output_dir.mkdir(parents=True, exist_ok=True)
-        subprocess.run(command, check=True)
+        env = dict(os.environ)
+        if password:
+            env["PGPASSWORD"] = password
+        subprocess.run(command, check=True, env=env)
         print(f"Backup created: {target}")
         return 0
 

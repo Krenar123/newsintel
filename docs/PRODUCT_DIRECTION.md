@@ -2768,6 +2768,62 @@ transcript and had to be rotated. Nothing else: the database is not
 published to the host or the internet by the compose file, so the
 exposure was to the transcript alone.
 
+### The guard was built on spelling, and leaked the second password
+
+Twenty minutes later, `backup_database.py --dry-run` printed the
+*new* password. The guard above had been written around how the
+variables are spelled, and missed two shapes:
+
+* `print(" ".join(command))`, where `command` is a list holding the
+  DSN. Not an f-string, so the AST walk never looked at it.
+* `print(f"... {restore_url} ...")`. An f-string, but the name
+  pattern knew `database_url` and a bare `url`, and `restore_url` and
+  `dump_url` are neither.
+
+So the guard matched the examples it was written from rather than the
+property it was meant to enforce — which is the same mistake as the
+port guard that split on `:`, and the Caddy guard that read source
+text instead of output.
+
+It now propagates taint from where a DSN enters a script, through the
+operations that carry a string along (f-strings, concatenation,
+`.replace()`, `str()`, list building, `" ".join()`) and **not**
+through arbitrary calls. Three wrong versions preceded the working
+one, each over-broad in a different way, and all three were caught
+only because the guard named scripts that obviously print row counts:
+
+1. tainting the target of every assignment, not only tainted ones;
+2. seeding the roots with a bare `url`, which is a connection string
+   in five scripts and a web address in a dozen;
+3. propagating through any call, so `engine = get_engine(url)` made
+   `engine` a secret, and then `session`, and then every count.
+
+A guard with 40 false positives gets deleted by the next person. That
+is a failure mode, not a safe default.
+
+**Also fixed: the password was in `argv`.** `backup_database.py` and
+`restore_database.py` passed the DSN to `pg_dump`/`pg_restore` as a
+command-line argument, where any user on the machine can read it out
+of `ps`. `split_password()` now takes it out of the URL and it goes
+through `PGPASSWORD` in the environment. A second guard fails any
+`subprocess` call whose argument list is tainted.
+
+### The backup the runbook tells you to take could not run
+
+`CLOUD_DEPLOYMENT_RUNBOOK.md` says to run
+`exec api python scripts/backup_database.py --label before-change`
+before a risky operation. The api image had no `pg_dump`, so the
+script printed the command it would have run and exited 1. The
+backup step you were told to perform before the dangerous thing was
+the one step that never happened.
+
+`postgresql-client` is now in the image. The guard for it initially
+searched the Dockerfile for the package name and passed with the
+package deleted, because the comment explaining why it is there also
+contains the word. It now parses the `apt-get install` line. That is
+the fourth instance of the same class in one day, three of them in
+guards written to catch the first.
+
 ## G. Small things that are already there
 
 Multiple users per client (`User.client_id`), so party seats work; per-seat

@@ -7,10 +7,19 @@ ENV NLTK_DATA=/usr/local/share/nltk_data \
 
 WORKDIR /app
 
-# System dependencies
+# System dependencies.
+#
+# postgresql-client is here for pg_dump and pg_restore, not for psql.
+# CLOUD_DEPLOYMENT_RUNBOOK.md tells you to take a backup with
+#   exec api python scripts/backup_database.py --label before-change
+# and on 4 December 2026 that command could not work: the image had no
+# pg_dump, so the script printed the command it would have run and then
+# exited 1. The backup you were told to take before a risky operation
+# was the one thing that never happened.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
+    postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
 # Python dependencies

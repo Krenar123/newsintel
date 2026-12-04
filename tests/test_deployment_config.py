@@ -437,3 +437,51 @@ class TestTheRunbookMatchesTheFiles:
         runbook = (ROOT / "docs" / "DEPLOY_VPS.md").read_text(encoding="utf-8")
         body = re.sub(r"^\s*#.*$", "", runbook, flags=re.MULTILINE)
         assert "Restore it once" in body
+
+
+class TestTheBackupCommandCanActuallyRun:
+    """`CLOUD_DEPLOYMENT_RUNBOOK.md` says to take a backup inside the
+    api container before a risky operation. On 4 December 2026 that
+    was impossible: the image had no pg_dump, so the script printed
+    the command it would have run and exited 1. A backup step that
+    silently does nothing is worse than no backup step, because you
+    proceed believing you have one."""
+
+    def _installed_packages(self):
+        """Packages named on the Dockerfile's apt-get install, with
+        line continuations joined and comments stripped.
+
+        The first version of this guard searched the whole file for
+        the string. It passed with the package deleted, because the
+        comment explaining why the package is there also contains the
+        word -- the guard was reading the justification instead of the
+        instruction."""
+        text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        text = re.sub(r"^\s*#.*$", "", text, flags=re.MULTILINE)
+        text = text.replace("\\\n", " ")
+        packages = set()
+        for line in text.splitlines():
+            match = re.search(r"apt-get\s+install\s+(.*)", line)
+            if not match:
+                continue
+            for word in match.group(1).split():
+                if word.startswith("-") or word in {"&&", "rm", "-rf"}:
+                    continue
+                if word.startswith("/"):
+                    break
+                packages.add(word)
+        assert packages, "the Dockerfile installs nothing at all"
+        return packages
+
+    def test_the_api_image_has_pg_dump(self):
+        assert "postgresql-client" in self._installed_packages(), (
+            "scripts/backup_database.py shells out to pg_dump and "
+            "scripts/restore_database.py to pg_restore"
+        )
+
+    def test_the_runbook_still_tells_you_to_use_it(self):
+        """Anchors the guard above: if that instruction is ever
+        dropped, this test should be reconsidered rather than quietly
+        protecting a package nothing needs."""
+        runbook = (ROOT / "docs" / "CLOUD_DEPLOYMENT_RUNBOOK.md").read_text(encoding="utf-8")
+        assert "backup_database.py" in runbook

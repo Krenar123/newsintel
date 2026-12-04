@@ -2,6 +2,7 @@
 """Plan or execute a database restore from a NewsIntel backup."""
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config import settings
-from src.operations.dsn import redact_url
+from src.operations.dsn import redact_url, split_password
 
 
 def find_postgres_tool(name: str) -> str | None:
@@ -73,7 +74,11 @@ def main() -> int:
         print("PostgreSQL restore plan:")
         print("1. Stop the API and scheduler.")
         print("2. Create a fresh backup before restoring.")
-        print(f"3. Run: pg_restore --clean --if-exists --dbname {restore_url} {backup}")
+        connect_url, password = split_password(restore_url)
+        print(f"3. Run: pg_restore --clean --if-exists --dbname {connect_url} {backup}")
+        if password:
+            print("   with PGPASSWORD set from DATABASE_URL; it is kept out of")
+            print("   the command so that `ps` cannot show it.")
         print("4. Restart the API and run scripts/smoke_test.py.")
         if not args.execute:
             print("\nDry run only. Add --execute --confirm RESTORE to run pg_restore.")
@@ -85,14 +90,17 @@ def main() -> int:
         if pg_restore is None:
             print("ERROR: pg_restore could not be found.", file=sys.stderr)
             return 1
+        env = dict(os.environ)
+        if password:
+            env["PGPASSWORD"] = password
         subprocess.run([
             pg_restore,
             "--clean",
             "--if-exists",
             "--dbname",
-            restore_url,
+            connect_url,
             str(backup),
-        ], check=True)
+        ], check=True, env=env)
         print("PostgreSQL restore completed.")
         return 0
 
