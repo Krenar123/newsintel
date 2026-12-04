@@ -194,6 +194,27 @@ next failure is twenty minutes later and looks like something else:
 docker --version && docker compose version && docker buildx version
 ```
 
+### Swap, before the first build
+
+The image has none, and 4 GB is enough to *run* this but tight while
+`npm ci` and `vite build` are going. An out-of-memory kill during a
+Docker build prints `Killed` or `exit code 137` and says nothing about
+memory, which is a bad thing to debug at the end of a long evening.
+Two gigabytes of swap costs nothing and the box will not touch it once
+the build is done:
+
+```bash
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+```
+
+```bash
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+```
+
+The second line is what keeps it after a reboot.
+
+### The user it runs as
+
 Then an unprivileged user to run it as:
 
 ```bash
