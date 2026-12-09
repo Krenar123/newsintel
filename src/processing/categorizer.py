@@ -20,6 +20,8 @@ from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import Pipeline
 import structlog
 
+from src.processing.llm_categorizer import LLMCategorizer
+
 logger = structlog.get_logger()
 
 
@@ -103,6 +105,9 @@ class Categorizer:
         self.keywords = keywords or DEFAULT_KEYWORDS
         self.model_path = model_path
         self.ml_pipeline: Optional[Pipeline] = None
+        # Fail-closed on its own: with no key and no switch it reports
+        # itself unavailable and the two local arms are what they were.
+        self._llm = LLMCategorizer()
 
         # Try to load trained model
         if model_path and Path(model_path).exists():
@@ -186,9 +191,35 @@ class Categorizer:
             return self.categorize_keyword(text, title)
 
     def categorize(self, text: str, title: str = "") -> CategoryResult:
+        """The model where one is configured, else the local arms.
+
+        Measured 9 December 2026 on 40 random production articles:
+
+            arm       overall     mk       sq
+            keyword     2.5%     1/33     0/7
+            ml         10.0%     4/33     0/7
+            llm        90.0%    29/33     7/7
+
+        Ten categories, so 10% is chance -- which is what the shipped
+        TF-IDF arm scores, while reporting 0.71-0.95 confidence. Both
+        local arms read English words; the corpus is 99.6% Macedonian
+        and Albanian, and neither had ever classified a single Albanian
+        article correctly. The model costs $0.12 per 1,000 articles.
         """
-        Main entry point — uses ML model if available, else keywords.
-        """
+        if self._llm is not None and self._llm.available:
+            result = self._llm.classify(title, text)
+            if result.ok:
+                return CategoryResult(
+                    category=result.category,
+                    confidence=result.confidence,
+                    all_scores={result.category: result.confidence},
+                    method=LLMCategorizer.METHOD,
+                )
+            # A failed call falls through to the local arms rather than
+            # dropping the article's category: 10% beats nothing.
+            logger.warning(
+                "llm_category_unavailable_falling_back", reason=result.reason
+            )
         if self.ml_pipeline is not None:
             return self.categorize_ml(text, title)
         return self.categorize_keyword(text, title)

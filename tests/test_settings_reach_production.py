@@ -31,6 +31,8 @@ COMPOSE = ROOT / "docker-compose.production.yml"
 EXTRACTION_MODULES = (
     ROOT / "src" / "processing" / "entities.py",
     ROOT / "src" / "processing" / "llm_entities.py",
+    ROOT / "src" / "processing" / "categorizer.py",
+    ROOT / "src" / "processing" / "llm_categorizer.py",
 )
 
 #: The services that import those modules.

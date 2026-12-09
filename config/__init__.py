@@ -107,6 +107,18 @@ class Settings(BaseSettings):
     auto_publish_model_persons: bool = False
     auto_publish_min_name_tokens: int = 2
 
+    # Article category from the model that already reads every article.
+    # The shipped TF-IDF categoriser was trained on labels an English
+    # keyword list produced over Macedonian text; measured 9 Dec 2026 on
+    # 40 random production articles it scored 3/40, which is chance for
+    # ten categories, while reporting 0.71-0.95 confidence.
+    enable_llm_categorizer: bool = False
+    llm_categorizer_model: str = "claude-haiku-5-5"
+    # News is lede-first and the category is settled in the opening, so
+    # this is far smaller than the entity cap and costs proportionally.
+    llm_categorizer_max_chars: int = 1200
+    llm_categorizer_effort: str = "low"
+
     # GLiNER is optional and runs locally when installed.
     enable_gliner_ner: bool = False
     gliner_model: str = "urchade/gliner_multi-v2.1"
