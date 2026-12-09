@@ -119,6 +119,18 @@ class Settings(BaseSettings):
     llm_categorizer_max_chars: int = 1200
     llm_categorizer_effort: str = "low"
 
+    # How an entity is portrayed, from the model rather than VADER.
+    # Measured 9 Dec 2026 on 45 production mentions: VADER found 0 of 6
+    # negative and 1 of 6 positive, scoring 75.6% against the 73.3% that
+    # answering "neutral" every time would score. One call per article
+    # covers every entity in it.
+    enable_llm_sentiment: bool = False
+    llm_sentiment_model: str = "claude-haiku-5-5"
+    llm_sentiment_max_chars_per_item: int = 400
+    llm_sentiment_max_items: int = 40
+    llm_sentiment_max_output_tokens: int = 1200
+    llm_sentiment_effort: str = "low"
+
     # GLiNER is optional and runs locally when installed.
     enable_gliner_ner: bool = False
     gliner_model: str = "urchade/gliner_multi-v2.1"

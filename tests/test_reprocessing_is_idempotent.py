@@ -169,3 +169,48 @@ class TestASuccessfulRetryStopsReportingTheFailure:
         refreshed = session.get(Article, article_id)
         assert refreshed.processing_error is not None
         assert "categoriser exploded" in refreshed.processing_error
+
+
+class TestTheMentionCounterDoesNotDrift:
+    """`total_mentions` is incremented by every run and decremented by
+    nothing, so reprocessing inflated it by one article's worth each
+    pass. The number only ever grows, so nothing looks wrong -- an
+    entity simply appears more talked about than it is.
+    """
+
+    def test_processing_twice_leaves_the_counter_where_it_was(self, session):
+        from sqlalchemy import func
+        from src.models.database import Entity
+
+        session, article_id = session
+        pipeline = ProcessingPipeline(session, languages=["mk"])
+        article = session.get(Article, article_id)
+
+        pipeline._process_single(article)
+        session.commit()
+        first = session.query(func.sum(Entity.total_mentions)).scalar() or 0
+        assert first > 0, "control: the first pass must record some mentions"
+
+        pipeline._process_single(article)
+        session.commit()
+        second = session.query(func.sum(Entity.total_mentions)).scalar() or 0
+
+        assert second == first, (
+            f"total_mentions drifted {first} -> {second} on a reprocess"
+        )
+
+    def test_the_counter_agrees_with_the_rows_after_a_reprocess(self, session):
+        from sqlalchemy import func
+        from src.models.database import Entity
+
+        session, article_id = session
+        pipeline = ProcessingPipeline(session, languages=["mk"])
+        article = session.get(Article, article_id)
+        pipeline._process_single(article)
+        session.commit()
+        pipeline._process_single(article)
+        session.commit()
+
+        stored = session.query(func.sum(Entity.total_mentions)).scalar() or 0
+        actual = session.query(func.sum(EntityMention.mention_count)).scalar() or 0
+        assert stored == actual, f"stored {stored} but the rows say {actual}"

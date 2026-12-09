@@ -28,12 +28,13 @@ COMPOSE = ROOT / "docker-compose.production.yml"
 
 #: The modules that run inside the api and scheduler containers and
 #: read configuration to decide what to send and what it may cost.
-EXTRACTION_MODULES = (
-    ROOT / "src" / "processing" / "entities.py",
-    ROOT / "src" / "processing" / "llm_entities.py",
-    ROOT / "src" / "processing" / "categorizer.py",
-    ROOT / "src" / "processing" / "llm_categorizer.py",
-)
+#: Every module in the processing package, not a hand-kept list. The
+#: list form had a blind spot for each new file on the day it was
+#: written -- twice in one afternoon -- which is the same failure this
+#: test exists to catch, one level up.
+EXTRACTION_MODULES = tuple(sorted(
+    (ROOT / "src" / "processing").glob("*.py")
+))
 
 #: The services that import those modules.
 SERVICES = ("api", "scheduler")
