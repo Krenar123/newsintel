@@ -11,6 +11,27 @@ from src.models.database import Entity, EntityStatus, EntityType
 from src.search.normalization import search_blob
 
 
+#: Why this product is willing to print this name.
+#:
+#: Three values, not two. A model-found person published on a measured
+#: precision has not been curated by anyone, and `trust_tier` is the
+#: field somebody points at when they ask why a named person appeared
+#: in a report about political attacks. Saying a model decided it is
+#: the honest answer, and it is what lets a reviewer find these again.
+CURATED = "curated"
+MODEL_AUTO_PUBLISHED = "model_auto_published"
+NEEDS_REVIEW = "candidate_requires_review"
+
+
+def trust_tier_for(publishable: bool, decision_reasons) -> str:
+    """The tier a stored entity carries, from how it came to be published."""
+    if not publishable:
+        return NEEDS_REVIEW
+    if "model_person_auto_published" in set(decision_reasons or ()):
+        return MODEL_AUTO_PUBLISHED
+    return CURATED
+
+
 def get_or_create_extracted_entity(session: Session, extracted) -> Entity:
     """Persist an extraction without promoting uncurated model output."""
     entity_type = EntityType(extracted.entity_type)
@@ -77,8 +98,8 @@ def get_or_create_extracted_entity(session: Session, extracted) -> Entity:
         int(metadata.get("evidence_count") or 0),
         int(getattr(extracted, "evidence_count", 1)),
     )
-    metadata["trust_tier"] = (
-        "curated" if extracted.publishable else "candidate_requires_review"
+    metadata["trust_tier"] = trust_tier_for(
+        extracted.publishable, metadata["decision_reasons"]
     )
     metadata["publishable"] = entity.status == EntityStatus.APPROVED
     entity.metadata_json = metadata

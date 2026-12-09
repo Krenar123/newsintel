@@ -656,6 +656,27 @@ class EntityExtractor:
                 if context and context not in candidate["contexts"] and len(candidate["contexts"]) < 3:
                     candidate["contexts"].append(context)
 
+    @staticmethod
+    def _may_auto_publish(name: str, entity_type: str) -> bool:
+        """Whether this model-found name may be published unreviewed.
+
+        Persons only, and only with at least `auto_publish_min_name_tokens`
+        name tokens. Measured over all 90 gold articles: two-or-more-token
+        persons were 106 right and 0 wrong; one-token persons 34 right and
+        1 wrong. Organisations (80% precision) and locations (89%) are not
+        eligible -- being the best type is not the same as being right
+        often enough to print about a named person.
+
+        Off unless `auto_publish_model_persons` says otherwise, so this
+        returns False on every install that has not chosen it.
+        """
+        if not settings.auto_publish_model_persons:
+            return False
+        if entity_type != "person":
+            return False
+        tokens = re.findall(r"[^\W_]+", name, re.UNICODE)
+        return len(tokens) >= int(settings.auto_publish_min_name_tokens)
+
     def _extract_llm_entities(
         self,
         text: str,
@@ -702,6 +723,11 @@ class EntityExtractor:
                 "model_score": 0.0,
                 "spans": set(),
             })
+            if self._may_auto_publish(name, entity_type):
+                candidate["publishable"] = True
+                candidate.setdefault("decision_reasons", set()).add(
+                    "model_person_auto_published"
+                )
             candidate.setdefault("spans", set()).update(proposal.spans)
             candidate["count"] = len(candidate["spans"])
             candidate.setdefault("provenance", set()).add(extractor.PROVENANCE)

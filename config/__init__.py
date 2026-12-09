@@ -92,6 +92,21 @@ class Settings(BaseSettings):
     # Default True, which is what every install did before the flag.
     enable_spacy_ner: bool = True
 
+    # Publishing a model-found person without a human reading it first.
+    # Measured 9 December 2026 across all 90 gold articles: of 141
+    # person predictions, those carrying two or more name tokens were
+    # 106 right and 0 wrong, while single-token ones were 34 right and
+    # 1 wrong ('влен', a fragment). So the token count, not the type
+    # alone, is what separates the safe ones.
+    #
+    # Off by default. Turning it on publishes names of real people on a
+    # measurement rather than a reading, and the gold set those numbers
+    # come from was labelled by a model and has never been checked by a
+    # Macedonian speaker. Organisations (80% precision) and locations
+    # (89%) are not eligible at any token count.
+    auto_publish_model_persons: bool = False
+    auto_publish_min_name_tokens: int = 2
+
     # GLiNER is optional and runs locally when installed.
     enable_gliner_ner: bool = False
     gliner_model: str = "urchade/gliner_multi-v2.1"
