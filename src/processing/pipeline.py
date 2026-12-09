@@ -329,6 +329,35 @@ class ProcessingPipeline:
             return False
         return published >= boundary
 
+    def _clear_derived_rows(self, article_id: int) -> None:
+        """Remove what a previous run of this article left behind.
+
+        `_process_single` adds rows rather than replacing them, so an
+        article could only ever be processed once. Reprocessing the
+        corpus -- after an extractor change, which is the whole reason
+        the switch exists -- hit `uq_article_category` on the first
+        article that already had a category and failed 31 of 50 before
+        this existed. The failure was not even about the thing that had
+        changed: entity extraction was working fine.
+
+        Only rows derived from this article, and only the ones a run
+        recreates. Cluster membership is not here: clustering is a
+        cross-article decision that the clusterer owns, and deleting
+        one article's row would corrupt the rest of its cluster.
+        """
+        self.session.query(Summary).filter(
+            Summary.article_id == article_id
+        ).delete(synchronize_session=False)
+        self.session.query(ArticleCategory).filter(
+            ArticleCategory.article_id == article_id
+        ).delete(synchronize_session=False)
+        self.session.query(EntityMention).filter(
+            EntityMention.article_id == article_id
+        ).delete(synchronize_session=False)
+        # So the inserts that follow cannot trip over rows that are
+        # deleted but not yet flushed.
+        self.session.flush()
+
     def _process_single(
         self, article: Article, translate_to: Optional[str] = None
     ):
@@ -336,6 +365,8 @@ class ProcessingPipeline:
         text = article.content or ""
         if not text:
             return
+
+        self._clear_derived_rows(article.id)
 
         # 1. Summary. Extractive is free and always available; new
         #    articles additionally get the written one.
