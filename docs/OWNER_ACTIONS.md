@@ -203,17 +203,39 @@ article or it is discarded, and every name it finds goes to the review
 queue exactly as a spaCy discovery does -- turning this on widens what
 a reviewer sees, never what a client sees.
 
-**Measure it before trusting it.** Nobody has: no key has ever been
-configured on the development machine, so this path has never sent a
-request. One run over the gold set answers it, records every response,
-and prints what it cost:
+**Measured, 9 December 2026.** It beats both other arms on the holdout
+split, and it is the first thing in this product to raise recall
+without costing precision:
+
+| arm | precision | recall |
+| --- | --- | --- |
+| registry only | 81.1% | 20.8% |
+| registry + spaCy | 54.9% | 43.1% |
+| **+ Haiku** | **65.3%** | **75.7%** |
+
+21 articles, 14 sources, 21 calls, **0 failed and 0 candidates
+refused** -- across the whole split the model did not once return a
+name the article does not contain, so the span guard dropped nothing.
+Cost **$0.0106**, which the harness reports as **$0.51 per 1,000
+articles**: about **$1.50 a month** at the observed 95-150 articles a
+day.
+
+Read the gain for what it is. Recall rises 43.1% -> 75.7% in what a
+*reviewer* sees. Publishable precision and recall do not move at all
+(81.1% / 20.8%), because a model discovery is never publishable -- so
+the key raises what can be found, and the review queue decides what
+is published. Discovery was the binding constraint; review throughput
+is the next one.
+
+Every response is recorded in `evals/entity_extraction/responses` and
+committed, so the run above is reproducible for nothing:
 
 ```powershell
-python scripts/evaluate_entity_annotations.py evals/entity_extraction/gold.jsonl --split holdout --extractor llm --cache evals/entity_extraction/responses
+python scripts/evaluate_entity_annotations.py evals/entity_extraction/gold.jsonl --split holdout --extractor llm --cache evals/entity_extraction/responses --offline
 ```
 
-Compare its precision and recall against the figures above. If it does
-not beat them, leave the switch off.
+Re-record (and pay again) only after changing the prompt, the schema,
+or the model.
 
 ## 6b. Publish The First Weekly Brief
 
