@@ -26,6 +26,10 @@ ARMS = {
     "registry": "Curated registry only -- what shipped while no NER model was installed.",
     "local": "Registry plus the local spaCy models (and GLiNER when enabled).",
     "llm": "Registry, local models, and the configured extraction model.",
+    "registry+llm": (
+        "Registry and the extraction model, with the local models off -- "
+        "asks whether spaCy still earns its place once a model is answering."
+    ),
 }
 
 
@@ -93,7 +97,7 @@ def build_extractor(arm: str, *, cache: Path = None, offline: bool = False):
     """An extractor restricted to one arm, and the cache it is using."""
     extractor = EntityExtractor(languages=["mk", "sq", "en"])
     recorder = None
-    if arm == "registry":
+    if arm in ("registry", "registry+llm"):
         extractor._nlp_models = {}
         extractor._gliner = None
     if arm in ("registry", "local"):

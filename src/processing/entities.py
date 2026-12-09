@@ -317,6 +317,18 @@ class EntityExtractor:
         # Fail-closed on its own: with no key and no switch it returns
         # nothing and the ensemble is exactly what it was before.
         self._llm = LLMEntityExtractor()
+        if self._llm.available and self._nlp_models:
+            # The measured-worst configuration, and the one you land on
+            # by turning the model on and changing nothing else. Say so
+            # rather than quietly scoring 23 points below what this
+            # install could.
+            logger.warning(
+                "spacy_and_model_both_on",
+                hint=(
+                    "Measured: registry+model scores P86/R77, "
+                    "registry+spaCy+model P65/R76. Set ENABLE_SPACY_NER=false."
+                ),
+            )
 
     def _load_lexicon(self) -> list:
         """Load and validate the curated entity registry."""
@@ -336,9 +348,16 @@ class EntityExtractor:
 
     def _load_models(self):
         """Load local entity candidate models configured for this worker."""
-        import spacy
-
         self._gliner = None
+
+        if not settings.enable_spacy_ner:
+            # Not an optimisation: with a model answering, spaCy lowers
+            # both precision and recall (see `enable_spacy_ner`). Leave
+            # `_nlp_models` empty and every spaCy path becomes a no-op.
+            logger.info("spacy_ner_disabled", reason="enable_spacy_ner=false")
+            return
+
+        import spacy
 
         # Always try English model
         try:

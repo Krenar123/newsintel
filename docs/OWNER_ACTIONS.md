@@ -207,11 +207,20 @@ a reviewer sees, never what a client sees.
 split, and it is the first thing in this product to raise recall
 without costing precision:
 
-| arm | precision | recall |
+| arm | holdout P / R | calibration P / R |
 | --- | --- | --- |
-| registry only | 81.1% | 20.8% |
-| registry + spaCy | 54.9% | 43.1% |
-| **+ Haiku** | **65.3%** | **75.7%** |
+| registry only | 81.1 / 20.8 | 82.4 / 19.3 |
+| registry + spaCy | 54.9 / 43.1 | 53.0 / 44.0 |
+| registry + spaCy + Haiku | 65.3 / 75.7 | 62.3 / 71.7 |
+| **registry + Haiku, spaCy off** | **86.1 / 77.1** | **88.3 / 75.8** |
+
+**Turn spaCy off when you turn the model on** (`ENABLE_SPACY_NER=false`).
+Keeping both costs ~23 points of precision *and* loses recall: when the
+two disagree on a type, `_resolve_type_conflicts` can let the spaCy
+guess win, and every disagreement in the holdout was spaCy calling a
+person or an organisation a location -- Муса ал-Кони, Натали Вуд, 4TV,
+Лукоил, and the EU. Each costs twice, as a wrong type and a missing
+right one. Running with both on logs `spacy_and_model_both_on`.
 
 21 articles, 14 sources, 21 calls, **0 failed and 0 candidates
 refused** -- across the whole split the model did not once return a

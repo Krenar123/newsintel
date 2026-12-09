@@ -39,6 +39,26 @@ settings.database_url = f"sqlite:///{_SUITE_DB}"
 settings.require_second_factor_for_staff = False
 settings.require_second_factor_for_plans = ""
 
+# No test sends a billable request, ever. `config` reads `.env`, so on a
+# machine where the owner has configured a real key -- which is now the
+# normal state, not an exotic one -- any test that builds a plain
+# `EntityExtractor` would call the API for real: non-deterministic,
+# network-dependent, and billed to whoever ran `pytest`. One run of the
+# suite spent $0.000221 before this existed, which is cheap only because
+# the suite is small and the arm is new.
+#
+# Tests that mean to exercise the model path inject a fake client and
+# pass `enabled=True` explicitly, which still works with this off.
+#
+# Every switch that can turn a test into a paid request, not only the
+# one that caught us: guarding the instance rather than the property is
+# how this project keeps rediscovering the same bug.
+settings.enable_llm_ner = False
+settings.enable_ai_summaries = False
+settings.enable_ai_intelligence = False
+settings.ai_api_key = None
+settings.anthropic_api_key = None
+
 
 @pytest.fixture(scope="session", autouse=True)
 def _suite_database():

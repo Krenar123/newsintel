@@ -74,6 +74,24 @@ class Settings(BaseSettings):
     # Listing names is not a reasoning problem and thinking bills as output.
     llm_ner_effort: str = "low"
 
+    # The local spaCy models. Measured 9 December 2026 on all 90 gold
+    # articles, holdout and calibration agreeing: spaCy earns its place
+    # only while no model is answering, and costs dearly once one is.
+    #
+    #     arm                        holdout P/R    calibration P/R
+    #     registry                   81.1 / 20.8    82.4 / 19.3
+    #     registry + spaCy           54.9 / 43.1    53.0 / 44.0
+    #     registry + spaCy + Haiku   65.3 / 75.7    62.3 / 71.7
+    #     registry + Haiku           86.1 / 77.1    88.3 / 75.8
+    #
+    # Adding spaCy to the model arm costs ~23 points of precision and
+    # *loses* recall, because `_resolve_type_conflicts` lets a spaCy
+    # guess overwrite a correct model answer -- every disagreement in
+    # the holdout was spaCy calling a person or an organisation a
+    # location. So: on where there is no key, off where there is.
+    # Default True, which is what every install did before the flag.
+    enable_spacy_ner: bool = True
+
     # GLiNER is optional and runs locally when installed.
     enable_gliner_ner: bool = False
     gliner_model: str = "urchade/gliner_multi-v2.1"
