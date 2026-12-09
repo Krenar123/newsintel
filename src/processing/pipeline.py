@@ -204,6 +204,12 @@ class ProcessingPipeline:
             try:
                 self._process_single(article, translate_to)
                 article.is_processed = True
+                # A retry that works must stop the article reporting the
+                # failure it no longer has. All 31 articles that died on
+                # uq_article_category succeeded on the next pass and kept
+                # their old error text, so every count of "articles with
+                # errors" read 31 while the true number was 0.
+                article.processing_error = None
                 self.session.commit()
                 stats["processed"] += 1
             except Exception as error:

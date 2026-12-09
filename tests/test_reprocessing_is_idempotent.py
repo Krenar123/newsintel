@@ -122,3 +122,50 @@ class TestProcessingTwiceIsSafe:
         counts = _counts(session, article_id)
         assert counts["summaries"] > 0, counts
         assert counts["categories"] > 0, counts
+
+
+class TestASuccessfulRetryStopsReportingTheFailure:
+    """An article that works on the second pass is not a failed article.
+
+    All 31 articles that died on `uq_article_category` succeeded on
+    retry and kept their error text, so every count of "articles with
+    errors" said 31 while the true number was 0. Monitoring that lies
+    in the safe-looking direction is worse than no monitoring.
+    """
+
+    def test_processing_clears_a_previous_error(self, session):
+        session, article_id = session
+        pipeline = ProcessingPipeline(session, languages=["mk"])
+        article = session.get(Article, article_id)
+
+        article.processing_error = "UniqueViolation: uq_article_category"
+        article.is_processed = False
+        session.commit()
+
+        stats = pipeline.process_unprocessed()
+
+        refreshed = session.get(Article, article_id)
+        assert refreshed.is_processed is True
+        assert refreshed.processing_error is None, (
+            "the article processed successfully but still reports "
+            f"{refreshed.processing_error!r}"
+        )
+        assert stats["errors"] == 0
+
+    def test_a_real_failure_still_records_itself(self, session):
+        """The control: clearing must not swallow genuine failures."""
+        session, article_id = session
+        pipeline = ProcessingPipeline(session, languages=["mk"])
+        article = session.get(Article, article_id)
+        article.is_processed = False
+        session.commit()
+
+        def boom(*_args, **_kwargs):
+            raise RuntimeError("categoriser exploded")
+
+        pipeline._process_single = boom
+        pipeline.process_unprocessed()
+
+        refreshed = session.get(Article, article_id)
+        assert refreshed.processing_error is not None
+        assert "categoriser exploded" in refreshed.processing_error
